@@ -462,6 +462,15 @@ body { font-family: var(--font); color: var(--ink-900); background: var(--bg); -
   .muted-note { font-size: 13px; color: var(--ink-500); line-height: 1.6; }
   .h5 { font-size: 12px; color: var(--ink-400); margin: 18px 0 8px; }
   .stats { grid-template-columns: repeat(3, 1fr); }
+  .opt.rec { border-color: var(--ok-700); background: var(--ok-100); }
+  .opt small { display: block; font-size: 11px; font-weight: 700; color: var(--ok-700); margin-bottom: 2px; }
+  .menuwrap { position: relative; }
+  .menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 200px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(20,26,38,.16); padding: 6px; z-index: 40; display: grid; }
+  .menu button { display: flex; align-items: center; gap: 10px; font: inherit; font-size: 14px; text-align: left; background: none; border: 0; border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+  .menu button:hover { background: var(--bg); }
+  .menu span { margin-left: auto; font-size: 12px; color: var(--ink-400); }
+  .facts2.wide { grid-template-columns: 110px 1fr; font-size: 14px; }
+  .facts2 dd small { display: block; font-size: 11px; color: var(--ink-400); font-family: var(--mono); }
   .edu { display: grid; gap: 14px; margin-bottom: 16px; }
   .edu > div { display: grid; grid-template-columns: 28px 1fr; gap: 2px 12px; }
   .edu span { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; background: var(--ink-900); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
@@ -497,9 +506,28 @@ const STEP2 = [
 const STEP3 = [
   { sp: 'C', html: '真的喔……可是 <mark class="good">165 要怎麼打</mark>？我手機不太會用。', fx: 'want165' },
   { sp: 'X', html: '（擴音）檢察官<mark class="good">不會要民眾把錢匯到監管帳戶</mark>，這是常見的假檢警手法，請您不要匯款。', fx: 'call165', need: 'dialed' },
-  { sp: 'C', html: '原來是這樣……那我今天<mark class="good">先不要匯了</mark>。', fx: 'decide' },
 ];
-const SPK = { T: '行員', C: '客戶', X: '165 專員' };
+/* 步驟 3 結尾：客戶的三種回應（由 Demo 控制列選擇） */
+const CHOICES = {
+  withdraw: { btn: '決定不匯', html: '原來是這樣……那我今天<mark class="good">先不要匯了</mark>。', ev: '客戶表示今日不匯款' },
+  hold:     { btn: '想回家問家人', html: '我想說<mark class="good">先回家問我女兒</mark>，明天再來好了。', ev: '客戶表示要先回家與女兒討論' },
+  insist:   { btn: '還是要匯', html: '可是他說今天不匯，<mark class="risk">帳戶就會被凍結</mark>……我還是要匯。', ev: '客戶仍堅持今日匯款' },
+};
+/* 行員不開案後，對話繼續 */
+const MORE1 = [
+  { sp: 'T', html: '好的，那我先幫您辦。這個收款帳戶是外孫本人的嗎？' },
+  { sp: 'C', html: '不是耶，是<mark class="risk">檢察官給的帳戶</mark>，他說<mark class="risk">今天一定要匯</mark>，不然帳戶會被凍結。', fx: 'urgent' },
+];
+const MORE2 = [
+  { sp: 'T', html: '好的，我了解，那我繼續幫您處理。' },
+  { sp: 'C', html: '好，要快一點，他說<mark class="risk">三點前要匯好</mark>。', fx: 'ready' },
+];
+/* 主管覆核後（客戶仍要匯款的分支） */
+const SUP_TURNS = [
+  { sp: 'S', html: '林伯伯您好，我是這裡的主任。這筆我們<mark class="good">先幫您暫緩</mark>，等您女兒來了再一起決定，好嗎？' },
+  { sp: 'C', html: '……好啦，那<mark class="good">等我女兒來</mark>再說。' },
+];
+const SPK = { T: '行員', C: '客戶', X: '165 專員', S: '主管' };
 
 const SAY2 = [
   '「林伯伯，您剛剛提到檢察官，他是打電話給您的嗎？有沒有給您正式的公文？我們一起確認一下，您也比較安心。」',
@@ -572,10 +600,14 @@ const FOLLOWS = [
 ];
 
 const OUTCOMES = [
-  { id: 'withdrew', t: '模擬交易已撤回（客戶決定）', d: '客戶自行決定不匯款，交易狀態改為 CANCELLED_BY_CUSTOMER' },
-  { id: 'safe', t: '安全結案', d: '已取得充分資訊，交易背景合理' },
-  { id: 'escalated', t: '轉主管／既有人工流程', d: '交由主管或既有流程處理' },
-  { id: 'unresolved', t: '無法判定', d: '資訊不足或客戶不願繼續' },
+  { id: 'withdrew', t: '模擬交易已撤回（客戶決定）' },
+  { id: 'held', t: '交易暫緩（客戶回家與家人討論）' },
+  { id: 'escalated', t: '主管覆核後暫緩交易' },
+  { id: 'safe', t: '安全結案（交易背景合理）' },
+  { id: 'unresolved', t: '無法判定' },
+  { id: 'nc_done', t: '交易照常完成', nc: true },
+  { id: 'nc_hold', t: '交易暫緩', nc: true },
+  { id: 'nc_sup', t: '轉主管處理', nc: true },
 ];
 
 let S;
@@ -585,7 +617,7 @@ function init() {
     t: 10 * 3600 + 11 * 60 + 40,
     events: [], turns: [], qi: 0, fx: new Set(),
     caseId: null, step: 0, recording: true,
-    proposalDeclined: false, notes: [],
+    proposalDeclined: false, declines: 0, declineReasons: [], choice: null, dialRejected: false, notes: [],
     sayIdx: 0, adopted2: false, adopted3: false, editing: false, sayText: null,
     checks: { prewarned: false, hangup: false },
     filter: 'all', warn: 'active', warnReason: '',
@@ -620,18 +652,23 @@ const has = (k) => S.fx.has(k);
 
 /* ---------- dialogue queue ---------- */
 function queue() {
-  if (S.phase === 'listening') return LISTEN;
+  if (S.phase === 'listening') return LISTEN.concat(S.declines >= 1 ? MORE1 : [], S.declines >= 2 ? MORE2 : []);
   if (S.phase === 'sop' && S.step === 1) return S.adopted2 ? STEP2 : null;
-  if (S.phase === 'sop' && S.step === 2) return (S.push === 'read' && S.adopted3) ? STEP3 : null;
+  if (S.phase === 'sop' && S.step === 2) return (S.push === 'read' && S.adopted3) ? (S.dialRejected ? STEP3.filter(x => !x.need) : STEP3) : null;
   return null;
 }
 function queueBlockReason() {
   if (!S.recording) return '錄音已暫停';
   const q = queue(); if (q && q[S.qi] && q[S.qi].need && !S[q[S.qi].need]) return '等待行員核准撥打 165';
-  if (S.phase === 'sop' && S.step === 1 && !S.adopted2) return '等待行員採用或修改建議說法';
-  if (S.phase === 'sop' && S.step === 2 && !S.adopted3) return '等待行員採用建議說法';
+  if (needChoice()) return '請選擇客戶的回應 →';
+  if (S.phase === 'listening' && has('ready')) return '對話結束，請決定是否繼續辦理';
+  if (S.phase === 'sop' && S.step === 1 && !S.adopted2) return '等待行員詢問客戶';
+  if (S.phase === 'sop' && S.step === 2 && !S.adopted3) return '等待行員向客戶說明';
   if (S.phase === 'sop' && S.step === 2 && S.push !== 'read') return '等待推送內容並由客戶閱讀';
   return '目前沒有下一句對話';
+}
+function needChoice() {
+  return S.phase === 'sop' && S.step === 2 && !has('decide') && S.recording && (has('call165') || (S.dialRejected && has('want165')));
 }
 function nextTurnAvailable() {
   const q = queue(); if (!q || !S.recording || S.modal) return false;
@@ -644,9 +681,9 @@ function playNext() {
   S.turns.push({ ...turn, t: S.t, isNew: true });
   log('transcript.finalized', `${SPK[turn.sp]}：${turn.html.replace(/<[^>]+>/g, '')}`);
   if (turn.fx) applyFx(turn.fx);
-  if (S.phase === 'listening' && S.qi >= q.length && !S.proposalDeclined) {
+  if (S.phase === 'listening' && (turn.fx === 'authority' || turn.fx === 'urgent')) {
     tick(3);
-    log('case_proposal.created', 'AI 提議開案：疑似假冒檢警（對話線索＋交易訊號）');
+    log('case_proposal.created', turn.fx === 'urgent' ? 'AI 再次提議開案：新增「收款帳戶由對方指定」「要求當天匯款」' : 'AI 提議開案：疑似假冒檢警（對話線索＋交易訊號）');
     S.modal = 'proposal';
   }
   render();
@@ -656,6 +693,7 @@ function curPatterns() {
   if (has('authority')) p.push('AUTHORITY_CLAIM', 'SECRECY_REQUEST');
   if (has('safeacct')) p.push('SAFE_ACCOUNT', 'COVER_STORY', 'UNOFFICIAL_CALLER');
   if (has('prewarned')) p.push('PRE_WARNED');
+  if (has('urgent')) p.push('URGENCY', 'SAFE_ACCOUNT');
   S.notes.forEach(n => NOTE_PATTERN[n] && p.push(NOTE_PATTERN[n]));
   return [...new Set(p)];
 }
@@ -713,7 +751,9 @@ function applyFx(k) {
     toast('AI 提議：撥打 165');
   }
   if (k === 'call165') { log('evidence.updated', '165 專員說明此為常見假檢警手法（擴音通話）'); }
-  if (k === 'decide') { log('evidence.updated', '客戶表示今日暫不匯款（客戶陳述）'); if (S.dialed) { S.screen = '服務進行中'; log('call.ended', '165 擴音通話結束'); } }
+  if (k === 'urgent') { log('warning.updated', '新增 URGENCY：要求當天匯款、收款帳戶由對方指定'); runSearch(); }
+  if (k === 'ready') { log('evidence.updated', '客戶要求儘快完成匯款'); }
+  if (k === 'decide') { log('evidence.updated', `${CHOICES[S.choice].ev}（客戶陳述）`); if (S.dialed) { S.screen = '服務進行中'; log('call.ended', '165 擴音通話結束'); } }
 }
 
 /* ---------- actions ---------- */
@@ -730,7 +770,7 @@ const A = {
   },
   declineCase() { S.modal = 'decline'; S.declineReason = null; },
   pickDecline(e) { S.declineReason = e.dataset.v; },
-  confirmDecline() { if (!S.declineReason) return; tick(5); S.modal = null; S.proposalDeclined = true; log('case_proposal.declined', `行員不開案，理由：${S.declineReason}`); toast('已記錄不開案理由', 'case_proposal.declined'); },
+  confirmDecline() { if (!S.declineReason) return; tick(5); S.modal = null; S.proposalDeclined = true; S.declines++; S.declineReasons.push(S.declineReason); log('case_proposal.declined', `行員不開案，理由：${S.declineReason}`); toast('已記錄不開案理由', 'case_proposal.declined'); },
   backToProposal() { S.modal = 'proposal'; },
   manualOpen() { S.modal = 'proposal'; },
   adopt() {
@@ -766,7 +806,15 @@ const A = {
       toast('已送主管覆核', 'review.requested');
     }
   },
-  rejectTool(e) { const tc = toolById(e.dataset.v); tick(3); tc.status = 'rej'; log('tool.rejected', `行員拒絕 ${tc.name}(${tc.args})`); toast('已拒絕 Agent 請求', 'tool.rejected'); },
+  custChoice(e) {
+    const v = e.dataset.v; S.choice = v; tick(11);
+    S.screen = '服務進行中';
+    S.turns.push({ sp: 'C', html: CHOICES[v].html, fx: 'decide', t: S.t, isNew: true });
+    log('transcript.finalized', `客戶：${CHOICES[v].html.replace(/<[^>]+>/g, '')}`);
+    applyFx('decide');
+  },
+  finishNoCase(e) { tick(5); S.phase = 'close'; S.outcome = e.dataset.v || 'nc_done'; S.closeReason = ncReason(); },
+  rejectTool(e) { const tc = toolById(e.dataset.v); tick(3); tc.status = 'rej'; if (tc.name === 'dial_165_speaker') { S.dialRejected = true; S.qi = STEP3.filter(x => !x.need).length; tick(8); const h = '那我把 165 和地檢署的官方電話抄給您，您可以自己打去問。'; S.turns.push({ sp: 'T', html: h, t: S.t, isNew: true }); log('transcript.finalized', `行員：${h}`); } log('tool.rejected', `行員拒絕 ${tc.name}(${tc.args})`); toast('已拒絕 Agent 請求', 'tool.rejected'); },
   confirmCompare() {
     tick(5); const tc = pendingTool('show_customer_comparison');
     if (tc) { tc.status = 'ok'; tc.res = '行員 T-0123 核准，已顯示於客戶螢幕'; log('tool.approved', '行員核准 show_customer_comparison'); }
@@ -795,6 +843,11 @@ const A = {
   reviewDone() {
     tick(40); S.review = 'done'; log('review.decided', '主管 S-007 覆核：同意依客戶意願處理；同意通知指定聯絡人'); toast('主管已回覆', 'review.decided');
     S.tools.filter(x => x.status === 'waitsup').forEach(x => { x.status = 'ok'; x.res = '主管 S-007 覆核通過，已發送簡訊通知女兒（模擬）'; log('tool.executed', `notify_trusted_contact → ${x.res}`); });
+    if (S.decision === 'review') {
+      toolCall('hold_transaction', 'txn=X-002, reason=supervisor_review', { by: 'teller', res: 'ON_HOLD（主管 S-007 核定）' });
+      log('transaction.updated', 'Mock 交易 X-002 → ON_HOLD（主管覆核）'); S.screen = '交易暫緩（模擬）';
+      SUP_TURNS.forEach(x => { tick(10); S.turns.push({ ...x, t: S.t, isNew: true }); log('transcript.finalized', `${SPK[x.sp]}：${x.html.replace(/<[^>]+>/g, '')}`); });
+    }
   },
   toggleRec() { tick(2); S.recording = !S.recording; log(S.recording ? 'recording.resumed' : 'recording.paused', S.recording ? '恢復錄音' : '暫停錄音'); },
   stepDone() {
@@ -821,27 +874,33 @@ const A = {
   },
   toClose() {
     tick(5); S.phase = 'close';
-    S.outcome = { withdraw: 'withdrew', review: 'escalated', hold: 'unresolved' }[S.decision] || 'withdrew';
-    S.closeReason = '客戶表示接到自稱檢察官來電，被要求將資金轉入「監管帳戶」並對家人保密，前後用途說法不一致。收款帳戶有人頭帳戶特徵、來電號碼有多筆詐騙回報。客戶看過相似案例後，行員以櫃台電話撥打 165 並開擴音，客戶聽取說明後決定今日不匯款。';
+    S.outcome = { withdraw: 'withdrew', review: 'escalated', hold: 'held' }[S.decision] || 'unresolved';
+    S.closeReason = caseReason();
   },
   pickOutcome(e) { S.outcome = e.dataset.v; },
-  backToSop() { S.phase = 'sop'; },
+  backToSop() { S.phase = S.caseId ? 'sop' : S.declines ? 'listening' : 'declined'; },
   confirmClose() {
     S.closeReason = $('#closeTa').value.trim();
     if (!S.closeReason) { toast('請填寫結案理由'); return 'nore'; }
     tick(10); S.phase = 'closed'; S.screen = '待機畫面';
     const o = OUTCOMES.find(x => x.id === S.outcome);
-    log('case.closed', `結案：${o.t}`); log('customer.screen', '客戶螢幕清空，回到待機畫面');
-    S.doneFollows = FOLLOWS.filter(f => S.follow[f.k]);
+    log(S.caseId ? 'case.closed' : 'session.ended', `${S.caseId ? '結案' : '服務結束（未開案）'}：${o.t}`); log('customer.screen', '客戶螢幕清空，回到待機畫面');
+    if (S.outcome === 'nc_done') log('transaction.completed', 'Mock 交易 X-002 → COMPLETED（行員未開案，依客戶指示辦理）');
+    S.doneFollows = S.caseId ? FOLLOWS.filter(f => S.follow[f.k]) : [];
     S.doneFollows.forEach(f => { tick(1); toolCall(f.tool, f.args, { by: 'teller', res: f.res }); });
   },
   drawer() { S.drawer = !S.drawer; },
+  menu() { S.menu = !S.menu; },
+  openTools() { S.menu = false; S.modal = 'tools'; },
+  openLog() { S.menu = false; S.drawer = true; },
   closeModal() { S.modal = S.modal === 'decline' ? 'proposal' : null; },
   reset() { init(); return 'nore'; },
 };
 
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
+  const el = e.target.closest('[data-a]');
+  if (S.menu && (!el || el.dataset.a !== 'menu') && !e.target.closest('.menu')) { S.menu = false; if (!el) { render(); return; } }
+  if (!el || el.disabled) return;
   const r = A[el.dataset.a](el);
   if (r !== 'nore') render();
 });
@@ -851,6 +910,21 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (S.modal || S.drawer)) { if (S.modal && S.modal !== 'proposal') A.closeModal(); S.drawer = false; render(); }
 });
 
+/* ---------- 結案理由草稿（依實際分支組合） ---------- */
+function caseReason() {
+  const a = ['客戶表示接到自稱檢察官來電，被要求將資金轉入「監管帳戶」並對家人保密，前後用途說法不一致。收款帳戶有人頭帳戶特徵、來電號碼有多筆詐騙回報。'];
+  if (S.pushItem && S.pushItem.startsWith('相似案例') || S.tools.some(x => x.name === 'show_customer_case' && x.status === 'ok')) a.push('客戶看過相似案例。');
+  a.push(S.dialed ? '行員以櫃台電話撥打 165 並開擴音，' : '行員向客戶說明官方查證管道，');
+  a.push({ withdraw: '客戶聽取說明後決定今日不匯款，交易已撤回。',
+    hold: '客戶決定先回家與女兒討論，交易暫緩。',
+    review: `客戶仍堅持匯款，經主管覆核後暫緩交易${S.tools.some(x => x.name === 'notify_trusted_contact' && x.status === 'ok') ? '，並通知客戶登記的指定聯絡人（女兒）' : ''}。` }[S.decision] || '客戶尚未表達明確決定。');
+  return a.join('');
+}
+function ncReason() {
+  if (!S.declines) return '客戶未同意錄音，AI 未聆聽。行員依一般流程辦理。';
+  return `AI 提議開案 ${S.declines} 次，行員判斷不開案（理由：${S.declineReasons.join('、')}）。客戶提到「檢察官」與當天必須匯款，交易依客戶指示辦理。`;
+}
+
 /* ---------- views ---------- */
 function demobar() {
   const b = [];
@@ -858,8 +932,9 @@ function demobar() {
   if (S.phase === 'listening' || S.phase === 'sop') {
     const ok = nextTurnAvailable();
     b.push(`<button class="dbtn ${ok ? 'hot' : ''}" data-a="next" ${ok ? '' : 'disabled'}>▶ 播放下一句對話 <kbd>→</kbd></button>`);
-    if (!ok && !S.modal) b.push(`<span class="wait">${queueBlockReason()}</span>`);
+    if (!ok && !S.modal && !needChoice()) b.push(`<span class="wait">${queueBlockReason()}</span>`);
   }
+  if (needChoice() && !S.modal) b.push(`<span class="wait">模擬客戶回應：</span>` + Object.entries(CHOICES).map(([k, c]) => `<button class="dbtn hot" data-a="custChoice" data-v="${k}">${c.btn}</button>`).join(''));
   if (S.push === 'sent') b.push(`<button class="dbtn hot" data-a="customerRead">模擬：客戶按「我看完了」</button>`);
   if (S.review === 'pending') b.push(`<button class="dbtn" data-a="reviewDone">模擬：主管完成覆核</button>`);
   return `<div class="demobar"><span class="lbl">DEMO 控制列<small>模擬客戶端與外部事件・正式系統中不存在</small></span>${b.join('')}<div class="spacer"></div><button class="dbtn" data-a="reset">↺ 重新開始</button></div>`;
@@ -879,13 +954,15 @@ function topbar() {
     <div class="spacer"></div>
     <span class="screenchip">客戶螢幕：<b>${S.screen}</b></span>
     ${pill}
-    <button class="btn btn-ghost topbtn" data-a="drawer">紀錄</button>
+    <div class="menuwrap"><button class="btn btn-ghost topbtn" data-a="menu">紀錄 ▾</button>${S.menu ? `<div class="menu">
+      <button data-a="openTools">AI 查詢的資料<span>${S.tools.filter(x => x.auto).length}</span></button>
+      <button data-a="openLog">稽核紀錄<span>${S.events.length}</span></button></div>` : ''}</div>
     <span class="who">櫃台 03・${hhmm(S.t)}</span>
   </header>`;
 }
 
 function caseStrip() {
-  const steps = S.phase === 'sop' || S.phase === 'close' ? `<div class="steps">${STEPS.map((n, i) => {
+  const steps = S.caseId && (S.phase === 'sop' || S.phase === 'close') ? `<div class="steps">${STEPS.map((n, i) => {
     const done = i < S.step || S.phase === 'close', cur = i === S.step && S.phase === 'sop';
     return `${i ? '<span class="sep"></span>' : ''}<span class="st ${done ? 'done' : cur ? 'cur' : ''}"><span class="n">${done ? '✓' : i + 1}</span>${n}</span>`;
   }).join('')}</div>` : '';
@@ -910,7 +987,7 @@ function wave() {
 }
 
 function transcriptPanel() {
-  const rows = S.turns.map((x) => `<div class="turn ${x.sp === 'C' ? 'c' : x.sp === 'X' ? 'x' : 'old'} ${x.fx === 'banned' ? 'ban' : ''} ${x.isNew ? 'new' : ''}"><span class="sp">${SPK[x.sp]}</span><div><p>${x.html}</p>${x.fx === 'banned' ? '<div class="ban-note">建議避免說「詐騙」</div>' : ''}</div><span class="t">${hhmmss(x.t)}</span></div>`).join('');
+  const rows = S.turns.map((x) => `<div class="turn ${x.sp === 'C' ? 'c' : x.sp === 'X' || x.sp === 'S' ? 'x' : 'old'} ${x.fx === 'banned' ? 'ban' : ''} ${x.isNew ? 'new' : ''}"><span class="sp">${SPK[x.sp]}</span><div><p>${x.html}</p>${x.fx === 'banned' ? '<div class="ban-note">建議避免說「詐騙」</div>' : ''}</div><span class="t">${hhmmss(x.t)}</span></div>`).join('');
   const live = S.recording ? `<div class="turn"><span class="sp"></span><p class="live">聆聽中…</p><span class="t"></span></div>` : '';
   const recOn = S.phase === 'listening' || S.phase === 'sop';
   return `<section class="panel tx">
@@ -923,9 +1000,11 @@ function transcriptPanel() {
 /* 右欄：案件重點（只放結論與關鍵事實） */
 function findPanel() {
   let st;
-  if (has('decide')) st = ['ok', '客戶決定今日不匯款'];
+  if (S.review === 'done' && S.decision === 'review') st = ['ok', '主管覆核後暫緩交易'];
+  else if (has('decide')) st = S.choice === 'insist' ? ['warn', '客戶仍要匯款'] : ['ok', S.choice === 'hold' ? '客戶想先回家問家人' : '客戶決定今日不匯款'];
   else if (S.caseId) st = ['warn', '疑似假冒檢警・尚未確認'];
-  else if (S.proposalDeclined) st = ['muted', '已記錄不開案・AI 持續聆聽'];
+  else if (S.modal === 'proposal' && S.declines) st = ['warn', 'AI 再次提議開案・等你決定'];
+  else if (S.proposalDeclined) st = ['muted', has('ready') ? `已記錄不開案（${S.declines} 次）` : '已記錄不開案・AI 持續聆聽'];
   else if (has('authority')) st = ['warn', 'AI 提議開案・等你決定'];
   else st = ['muted', 'AI 聆聽中・尚無具體線索'];
   const summary = has('safeacct') ? '客戶接到自稱地檢署檢察官的電話，被要求把錢轉到「監管帳戶」，並對家人保密。'
@@ -934,18 +1013,17 @@ function findPanel() {
   const facts = [];
   if (has('safeacct')) facts.push(['用途說法', '外孫買房 → 監管帳戶', 'flag']);
   if (has('safeacct')) facts.push(['來電號碼', '37 筆詐騙回報・非官方', 'flag']);
+  if (has('urgent')) facts.push(['對方要求', '今天一定要匯・帳戶由對方指定', 'flag']);
   facts.push(['收款帳戶', '開戶 21 天・7 日內 6 人匯入', 'flag']);
   facts.push(['資金來源', '今日解約定存', '']);
   if (has('call165')) facts.push(['165 專員', '說明為常見假檢警手法', 'ok']);
   S.notes.forEach(n => facts.push(['行員觀察', n, '']));
-  const auto = S.tools.filter(x => x.auto).length;
   return `<section class="panel find">
     <h3>案件重點</h3>
     <div class="status ${st[0]}"><i></i>${st[1]}</div>
     ${S.proposalDeclined && !S.caseId ? `<button class="btn btn-outline" data-a="manualOpen" style="height:34px;font-size:13px;justify-self:start">改為開案</button>` : ''}
     <p class="summary">${summary}</p>
     <dl class="facts2">${facts.map(([a, b, c]) => `<dt>${a}</dt><dd class="${c}">${b}</dd>`).join('')}</dl>
-    <button class="link more" data-a="drawer">AI 已自動查詢 ${auto} 項資料 ›</button>
   </section>`;
 }
 
@@ -972,7 +1050,7 @@ const ASK = {
   notify_trusted_contact: ['通知客戶登記的聯絡人（女兒）', '客戶仍要匯款・需要你和主管都核准', '核准，送主管'],
 };
 function hero(title, body, foot, eyebrow) {
-  return `<section class="panel donow"><div class="eyebrow">${eyebrow || `現在請做・步驟 ${S.step + 1} ${STEPS[S.step]}`}</div><h1>${title}</h1>${body}${foot ? `<div class="donow-foot">${foot}</div>` : ''}</section>`;
+  return `<section class="panel donow"><div class="eyebrow">${eyebrow || '現在做'}</div><h1>${title}</h1>${body}${foot ? `<div class="donow-foot">${foot}</div>` : ''}</section>`;
 }
 function doNow() {
   const tc = pendingTools()[0];
@@ -984,23 +1062,25 @@ function doNow() {
   const wait = (t) => `<div class="waiting-line"><span class="dots"><i></i><i></i><i></i></span>${t}</div>`;
   const next = (t) => `<button class="btn btn-primary" data-a="stepDone">${t} →</button>`;
   if (S.step === 1) {
-    if (!S.adopted2) return hero('請客戶說說「檢察官」怎麼聯絡他', `<div class="say">${SAY2[0]}</div>`, `<button class="btn btn-primary" data-a="adopt">採用這個說法</button>`);
-    if (has('prewarned')) return hero('收款人說法前後不一致', S.push === 'sent' ? wait('客戶正在看相似案例') : '', next('下一步：官方查證'));
+    if (!S.adopted2) return hero('問客戶「檢察官」是怎麼聯絡他的', '', `<button class="btn btn-primary" data-a="adopt">問好了</button>`);
+    if (has('prewarned')) return hero('說法前後不一致，進入官方查證', S.push === 'sent' ? wait('客戶正在看相似案例') : '', next('下一步'));
     return hero('仔細聽客戶說明', wait('等待客戶回應'), '');
   }
   if (S.step === 2) {
-    if (!S.adopted3) return hero('陪客戶一起查證，邀請他打 165', `<div class="say">${SAY3}</div>` + (S.push === 'sent' ? wait(`客戶正在看${S.pushItem}`) : ''), `<button class="btn btn-primary" data-a="adopt">採用這個說法</button>`);
+    if (!S.adopted3) return hero('告訴客戶真的檢察官不會要人匯款，邀他打 165', S.push === 'sent' ? wait(`客戶正在看${S.pushItem}`) : '', `<button class="btn btn-primary" data-a="adopt">說好了</button>`);
     if (S.push === 'sent') return hero('等客戶看完畫面', wait(`客戶正在看${S.pushItem}`), '');
     if (S.push !== 'read') return hero('讓客戶看官方說明', '', `<button class="btn btn-primary" data-a="openPush">預覽並推送到客戶螢幕</button>`);
-    if (has('decide')) return hero('客戶已自行查證，決定先不匯款', '', next('下一步：處置決定'));
-    if (S.dialed) return hero('165 擴音通話中', wait('陪客戶一起聽'), '');
+    if (has('decide')) return hero({ withdraw: '客戶決定先不匯款，進入處置決定', hold: '客戶想先回家問家人，進入處置決定', insist: '客戶仍想匯款，進入處置決定' }[S.choice], '', next('下一步'));
+    if (needChoice()) return hero('聽客戶怎麼決定', wait('等待客戶回應'), '');
+    if (S.dialed) return hero('陪客戶聽 165 說明', wait('擴音通話中'), '');
     return hero('聽客戶怎麼說', wait('等待客戶回應'), '');
   }
   if (!S.decision) {
     const o = [['withdraw', '撤回交易'], ['hold', '暫緩，回家跟家人討論'], ['review', '客戶仍要匯款 → 主管覆核']];
-    return hero('依客戶的決定處理這筆交易', `<div class="opts">${o.map(([v, t]) => `<button class="opt" data-a="decide" data-v="${v}"><b>${t}</b></button>`).join('')}</div>`, '');
+    const rec = { withdraw: 'withdraw', hold: 'hold', insist: 'review' }[S.choice];
+    return hero('依客戶的決定處理這筆交易', `<div class="opts">${o.map(([v, t]) => `<button class="opt ${v === rec ? 'rec' : ''}" data-a="decide" data-v="${v}">${v === rec ? '<small>符合客戶說法</small>' : ''}<b>${t}</b></button>`).join('')}</div>`, '');
   }
-  const done = { withdraw: '交易已撤回', hold: '交易已暫緩', review: '已送主管覆核' }[S.decision];
+  const done = { withdraw: '交易已撤回', hold: '交易已暫緩', review: S.review === 'done' ? '主管已暫緩交易，客戶同意等女兒來' : '已送主管覆核' }[S.decision];
   return hero(done, S.review === 'pending' ? wait('等待主管回覆') : '', `<button class="btn btn-primary" data-a="toClose">前往結案 →</button>`);
 }
 
@@ -1060,8 +1140,10 @@ function vDeclined() {
   return demobar() + topbar() + caseStrip() + `<main class="main center"><div style="width:100%;max-width:820px">
     <section class="card">
       <h2>客戶未同意錄音</h2>
-      <p class="lead">AI 不會聆聽，請依一般流程辦理。客戶改變心意時可以重新詢問。</p>
-      <div class="actions"><button class="btn btn-outline" data-a="reask">重新詢問客戶</button><button class="btn btn-primary" data-a="reset">結束服務</button></div>
+      <p class="lead">AI 不會聆聽，請依一般流程關懷與辦理。客戶改變心意時可以重新詢問。</p>
+      <h5 class="h5">辦理結果</h5>
+      <div class="opts">${OUTCOMES.filter(o => o.nc).map(o => `<button class="opt" data-a="finishNoCase" data-v="${o.id}"><b>${o.t}</b></button>`).join('')}</div>
+      <div class="actions"><button class="btn btn-outline" data-a="reask">重新詢問客戶</button></div>
     </section></div></main>` + bottombar('', '');
 }
 
@@ -1070,7 +1152,7 @@ function vListening() {
   return demobar() + topbar() + caseStrip() + `<main class="main two">
     ${transcriptPanel()}
     ${findPanel()}
-  </main>` + bottombar('', '');
+  </main>` + bottombar('', S.proposalDeclined ? `${has('ready') ? `<button class="btn btn-outline" data-a="finishNoCase" data-v="nc_sup">轉主管處理</button><button class="btn btn-outline" data-a="finishNoCase" data-v="nc_hold">暫緩交易</button>` : ''}<button class="btn ${has('ready') ? 'btn-primary' : 'btn-outline'}" data-a="finishNoCase" data-v="nc_done">完成匯款・結束服務</button>` : '');
 }
 
 /* close：說明與教育內容集中在這裡 */
@@ -1085,19 +1167,22 @@ function timeline(evts) {
 function vClose() {
   return demobar() + topbar() + caseStrip() + `<main class="main center"><div class="close-wrap">
     <section class="card">
-      <h2>確認結果與理由</h2>
+      <h2>${S.caseId ? '確認結果與理由' : '結束服務（未開案）'}</h2>
       <p class="lead">會寫入稽核紀錄。不需要標記「確定詐騙」。</p>
-      <div style="display:grid;gap:8px">${OUTCOMES.map(o => `<div class="radio ${S.outcome === o.id ? 'on' : ''}" data-a="pickOutcome" data-v="${o.id}"><i></i><div><b>${o.t}</b></div></div>`).join('')}</div>
-      <h5 class="h5">結案理由（AI 草擬，可修改）</h5>
+      <div style="display:grid;gap:8px">${OUTCOMES.filter(o => !o.nc === !!S.caseId).map(o => `<div class="radio ${S.outcome === o.id ? 'on' : ''}" data-a="pickOutcome" data-v="${o.id}"><i></i><div><b>${o.t}</b></div></div>`).join('')}</div>
+      <h5 class="h5">${S.caseId ? '結案理由（AI 草擬，可修改）' : '理由（可修改）'}</h5>
       <textarea class="ta" id="closeTa">${S.closeReason}</textarea>
-      <h5 class="h5">後續動作（可取消）</h5>
-      <div class="follow">${FOLLOWS.map(f => `<div class="fitem ${S.follow[f.k] ? 'on' : ''}" data-a="toggleFollow" data-v="${f.k}"><span class="box">${S.follow[f.k] ? '✓' : ''}</span><div><b>${f.t}</b>${f.draft ? `<details onclick="event.stopPropagation()"><summary>查看草稿</summary><pre>${f.draft}</pre></details>` : ''}</div></div>`).join('')}</div>
-      <div class="actions"><button class="btn btn-outline" data-a="backToSop">返回</button><button class="btn btn-primary" data-a="confirmClose">確認結案</button></div>
+      ${S.caseId ? `<h5 class="h5">後續動作（可取消）</h5>
+      <div class="follow">${FOLLOWS.map(f => `<div class="fitem ${S.follow[f.k] ? 'on' : ''}" data-a="toggleFollow" data-v="${f.k}"><span class="box">${S.follow[f.k] ? '✓' : ''}</span><div><b>${f.t}</b>${f.draft ? `<details onclick="event.stopPropagation()"><summary>查看草稿</summary><pre>${f.draft}</pre></details>` : ''}</div></div>`).join('')}</div>` : ''}
+      <div class="actions"><button class="btn btn-outline" data-a="backToSop">返回</button><button class="btn btn-primary" data-a="confirmClose">${S.caseId ? '確認結案' : '確認結束'}</button></div>
     </section>
     <section class="card">
-      <h2>這個案子的重點</h2>
+      ${S.caseId ? `<h2>這個案子的重點</h2>
       <p class="lead">服務中的提示只有一句話，原因整理在這裡。</p>
-      <div class="edu">${LESSONS.map(([a, b], i) => `<div><span>${i + 1}</span><b>${a}</b><p>${b}</p></div>`).join('')}</div>
+      <div class="edu">${LESSONS.map(([a, b], i) => `<div><span>${i + 1}</span><b>${a}</b><p>${b}</p></div>`).join('')}</div>` : S.declines ? `<h2>不開案紀錄</h2>
+      <p class="lead">行員有權不開案；AI 的提議與行員理由都會保留。</p>
+      <dl class="facts2 wide">${S.declineReasons.map((x, i) => `<dt>第 ${i + 1} 次提議</dt><dd>${x}</dd>`).join('')}</dl>
+      <p class="muted-note" style="margin-top:14px">之後若有相同收款帳戶的交易，AI 會再次提示。</p>` : `<h2>未錄音</h2><p class="lead">客戶未同意錄音，本次沒有任何 AI 分析。</p>`}
       <button class="link more" data-a="drawer">完整時間軸（${S.events.length} 筆）›</button>
     </section>
   </div></main>` + bottombar('', '');
@@ -1107,8 +1192,8 @@ function vClosed() {
   const mins = Math.round((S.events.at(-1).t - S.events[0].t) / 60);
   return demobar() + topbar() + caseStrip() + `<main class="main center"><div style="width:100%;max-width:860px">
     <section class="card">
-      <div class="status ok" style="margin-bottom:12px"><i></i>已結案</div>
-      <h2>${S.caseId}：${o.t}</h2>
+      <div class="status ok" style="margin-bottom:12px"><i></i>${S.caseId ? '已結案' : '服務已結束'}</div>
+      <h2>${S.caseId || '未開案'}：${o.t}</h2>
       <p class="lead">模擬案例，非真實交易攔阻。客戶螢幕已回到待機畫面。</p>
       <div class="stats">
         <div class="stat"><b>${mins} 分</b><span>服務時間</span></div>
@@ -1116,8 +1201,8 @@ function vClosed() {
         <div class="stat"><b>${S.events.length}</b><span>稽核紀錄</span></div>
       </div>
       <div class="script" style="font-size:14px">${S.closeReason}</div>
-      <h5 class="h5">已執行的後續動作</h5>
-      <ul class="donelist">${S.doneFollows.length ? S.doneFollows.map(f => `<li>✓ ${f.t}</li>`).join('') : '<li class="empty">無</li>'}</ul>
+      ${S.caseId ? `<h5 class="h5">已執行的後續動作</h5>
+      <ul class="donelist">${S.doneFollows.length ? S.doneFollows.map(f => `<li>✓ ${f.t}</li>`).join('') : '<li class="empty">無</li>'}</ul>` : ''}
       <div class="actions"><button class="btn btn-outline" data-a="drawer">查看稽核紀錄</button><button class="btn btn-primary" data-a="reset">開始下一位客戶</button></div>
     </section></div></main>` + bottombar('', '');
 }
@@ -1128,8 +1213,8 @@ function modal() {
   let h = '';
   const spk = `<label class="spk"><input type="checkbox" id="spk"> 同時用台語唸給客戶聽</label>`;
   if (S.modal === 'proposal') {
-    const q = S.turns.filter(x => x.fx === 'authority');
-    h = `<h2>AI 建議開案：疑似假冒檢警</h2>
+    const q = S.turns.filter(x => x.fx === 'authority' || x.fx === 'urgent');
+    h = `<h2>AI ${S.declines ? '再次' : ''}建議開案：疑似假冒檢警</h2>
       <p class="lead">AI 不會自行開案，由你決定。</p>
       <div class="sec">${q.map(x => `<div class="quote">「${x.html.replace(/<[^>]+>/g, '')}」<span>客戶・${hhmmss(x.t)}</span></div>`).join('')}</div>
       <div class="sec"><div class="sigs" style="flex-wrap:wrap"><span class="sig">首次往來收款人</span><span class="sig">今日解約定存</span><span class="sig">收款帳戶 7 日內 6 人匯入</span></div></div>
@@ -1162,6 +1247,12 @@ function modal() {
         <table class="cmp"><tr><th>您遇到的</th><th>真正的檢察官、警察</th></tr>${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
         <div class="tip">不確定的話，可以打 165 問問看。</div></div>
       <div class="foot">${spk}<button class="btn btn-ghost" data-a="closeModal">取消</button><button class="btn btn-primary" data-a="confirmCompare">核准並顯示</button></div>`;
+  }
+  if (S.modal === 'tools') {
+    const NAME = { get_customer_baseline: '客戶往來基準', get_prior_care_cases: '過往關懷紀錄', check_beneficiary_account: '收款帳戶', extract_caller_info: '對方資訊', check_phone_number: '來電號碼', lookup_official_contact: '官方聯絡電話', search_similar_cases: '相似案例比對', draft_review_packet: '覆核摘要' };
+    h = `<h2>AI 查詢的資料</h2><p class="lead">唯讀查詢，全部為模擬資料。</p>
+      <dl class="facts2 wide">${S.tools.filter(x => x.auto).map(x => `<dt>${NAME[x.name] || x.name}</dt><dd>${x.res}<small>${hhmmss(x.t)}</small></dd>`).join('')}</dl>
+      <div class="foot"><button class="btn btn-primary" data-a="closeModal">關閉</button></div>`;
   }
   if (S.modal === 'note') {
     h = `<h2>記錄行員觀察</h2><p class="lead">現場看到、但錄音聽不到的情況。</p>

@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>饒炸165｜行員 Instruction 頁（靜態 Mock・假檢警案例）</title>
+<style>
+/* 饒炸165 Demo 設計 token
+   色彩參考華南銀行官網 styles.css 的調性（深紅、深藍黑、暖灰、米黃），
+   但不使用其 Logo 與行名。語意色另訂：品牌紅 ≠ 危險。 */
+:root {
+  /* brand */
+  --brand-700: #8f000b;
+  --brand-600: #b3000e;   /* 主色：品牌、主要按鈕 */
+  --brand-500: #df0011;
+  --brand-050: #ffeff0;
+
+  /* neutrals */
+  --ink-900: #141a26;     /* 主要文字 */
+  --ink-700: #3a4150;
+  --ink-500: #565656;     /* 次要文字 */
+  --ink-400: #787878;
+  --line:    #dee2e6;
+  --bg:      #f4f4f4;
+  --surface: #ffffff;
+  --cream:   #fffaed;
+
+  /* semantic（不與品牌紅混用） */
+  --warn-700: #8a4b00;
+  --warn-500: #c77700;
+  --warn-100: #fff1d6;
+  --warn-050: #fffaed;
+  --ok-700:   #1f6b45;
+  --ok-100:   #e3f3ea;
+  --info-700: #1d4f7a;
+  --info-100: #e6eff7;
+
+  --radius-lg: 1rem;
+  --radius-md: .625rem;
+  --radius-pill: 20rem;
+  --shadow: 0 1px 2px rgba(20,26,38,.06), 0 4px 12px rgba(20,26,38,.06);
+
+  --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "微軟正黑體", Roboto, system-ui, sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font); color: var(--ink-900); background: var(--bg); -webkit-font-smoothing: antialiased; }
+.demo-tag { display: inline-flex; align-items: center; gap: .35em; font-size: 12px; font-weight: 600; color: var(--info-700); background: var(--info-100); border-radius: var(--radius-pill); padding: 3px 10px; letter-spacing: .02em; }
+.pill { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-pill); padding: 4px 12px; font-size: 13px; font-weight: 600; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius-pill); font-family: inherit; font-weight: 600; cursor: default; border: 1px solid transparent; white-space: nowrap; }
+.btn-primary { background: var(--brand-600); color: #fff; }
+.btn-outline { background: #fff; color: var(--ink-900); border-color: var(--line); }
+.btn-ghost { background: transparent; color: var(--ink-500); }
+</style>
+<style>
+  html, body { height: 100%; }
+  body { min-width: 1180px; min-height: 720px; display: flex; flex-direction: column; font-size: 14px; }
+
+  /* ── top bar ── */
+  .topbar { height: 56px; flex: none; background: var(--surface); border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 28px; gap: 14px; position: relative; }
+  .topbar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--brand-600); }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+  .logo-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--brand-600); color: #fff; display: grid; place-items: center; font-size: 14px; font-weight: 800; }
+  .logo small { font-weight: 500; color: var(--ink-500); font-size: 14px; margin-left: 2px; }
+  .spacer { flex: 1; }
+  .rec { background: var(--ok-100); color: var(--ok-700); }
+  .rec i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok-700); box-shadow: 0 0 0 3px rgba(31,107,69,.18); }
+  .who { color: var(--ink-500); font-size: 13px; }
+
+  /* ── case strip + stepper ── */
+  .case { flex: none; background: var(--surface); border-bottom: 1px solid var(--line); padding: 14px 28px; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 32px; }
+  .kv b, .sig, .st, .steps .ver { white-space: nowrap; }
+  h1, .say { text-wrap: pretty; }
+  .kv span { display: block; font-size: 12px; color: var(--ink-400); margin-bottom: 4px; }
+  .kv b { font-size: 15px; font-weight: 600; }
+  .amount b { font-size: 19px; font-family: Roboto, var(--font); }
+  .sigs { display: flex; gap: 6px; }
+  .sig { font-size: 12px; padding: 3px 10px; border-radius: var(--radius-pill); background: var(--bg); color: var(--ink-700); border: 1px solid var(--line); }
+  .steps { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .st { display: flex; align-items: center; gap: 6px; color: var(--ink-400); }
+  .st .n { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+  .st.done { color: var(--ink-700); } .st.done .n { background: var(--ok-700); border-color: var(--ok-700); color: #fff; }
+  .st.cur { color: var(--brand-700); font-weight: 700; } .st.cur .n { background: var(--brand-600); border-color: var(--brand-600); color: #fff; }
+  .steps .sep { width: 18px; height: 1.5px; background: var(--line); }
+  .steps .ver { color: var(--ink-400); font-size: 11px; margin-left: 6px; }
+
+  /* ── main ── */
+  .main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr) minmax(300px, .95fr); gap: 20px; padding: 20px 28px; }
+  .col { display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+  .panel { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+
+  /* do-now hero */
+  .donow { padding: 22px 24px 20px; background: linear-gradient(180deg, #fff 0%, #fff7f7 100%); border: 1px solid #f3d6d8; }
+  .donow .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--brand-700); letter-spacing: .04em; }
+  .donow h1 { font-size: 26px; line-height: 1.4; margin: 10px 0 16px; }
+  .say { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 14px 16px; font-size: 16px; line-height: 1.6; }
+  .say small { display: block; font-size: 12px; color: var(--ink-400); font-weight: 600; margin-bottom: 6px; }
+  .donow-foot { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+  .donow-foot .btn { height: 36px; padding: 0 16px; font-size: 13px; }
+  .auto { font-size: 12px; color: var(--ink-400); margin-left: auto; }
+
+  /* transcript */
+  .tx { flex: 1; min-height: 0; padding: 18px 24px; display: flex; flex-direction: column; overflow: auto; }
+  .tx-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .tx-head b { font-size: 15px; }
+  .legend { margin-left: auto; display: flex; gap: 12px; font-size: 12px; color: var(--ink-500); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .turn { display: grid; grid-template-columns: 52px 1fr 64px; gap: 12px; padding: 9px 0; border-top: 1px solid #f0f1f3; line-height: 1.6; font-size: 14px; }
+  .turn .sp { font-size: 12px; font-weight: 700; color: var(--ink-400); padding-top: 2px; }
+  .turn.c .sp { color: var(--ink-900); }
+  .turn .t { font-size: 11px; color: var(--ink-400); font-family: var(--mono); text-align: right; padding-top: 3px; }
+  .turn.old p { color: var(--ink-400); }
+  mark.risk { background: var(--warn-100); color: var(--warn-700); padding: 1px 3px; border-radius: 3px; }
+  mark.good { background: var(--ok-100); color: var(--ok-700); padding: 1px 3px; border-radius: 3px; }
+  .obs { font-size: 12px; color: var(--info-700); background: var(--info-100); border-radius: var(--radius-pill); padding: 2px 10px; }
+
+  /* guidance cards */
+  .guide { padding: 18px 20px; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+  .guide-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .guide-head b { font-size: 15px; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs span { font-size: 12px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); color: var(--ink-500); }
+  .tabs span.on { background: var(--ink-900); color: #fff; border-color: var(--ink-900); }
+  .g { border-radius: var(--radius-md); padding: 14px 16px; position: relative; line-height: 1.6; }
+  .g .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: var(--radius-pill); background: #fff; margin-bottom: 8px; }
+  .g p { font-size: 14px; }
+  .g p b { font-weight: 700; }
+  .g.care { background: #fdf0ec; } .g.care .tag { color: #9a3b1c; }
+  .g.act { background: var(--info-100); } .g.act .tag { color: var(--info-700); }
+  .g.info { background: var(--ok-100); } .g.info .tag { color: var(--ok-700); }
+  .g:has(.chk) { padding-right: 46px; }
+  .g .chk { position: absolute; right: 16px; top: 16px; width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid var(--ink-400); background: #fff; }
+  .g .chk.on { background: var(--ink-900); border-color: var(--ink-900); color: #fff; font-size: 12px; display: grid; place-items: center; }
+  .push-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .push-row .btn { height: 30px; padding: 0 14px; font-size: 12px; }
+
+  /* findings */
+  .find { padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow: auto; }
+  .find h3 { font-size: 15px; }
+  .alert { border: 1px solid #f0d49b; background: var(--warn-050); border-radius: var(--radius-md); padding: 14px 16px; }
+  .alert-head { display: flex; align-items: center; gap: 8px; }
+  .sev { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: var(--radius-pill); background: var(--warn-100); color: var(--warn-700); border: 1px solid #f0c36d; }
+  .alert-head b { font-size: 14px; }
+  .alert .note { font-size: 12px; color: var(--warn-700); margin-top: 6px; }
+  .codes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .code { font-size: 11px; font-family: var(--mono); color: var(--ink-500); background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 2px 7px; }
+  .contra { border: 1px solid #c9d9ea; background: #f5f9fd; border-radius: var(--radius-md); padding: 14px 16px; }
+  .contra .lbl { font-size: 12px; font-weight: 700; color: var(--info-700); margin-bottom: 10px; }
+  .contra .v { display: grid; grid-template-columns: 62px 1fr; gap: 6px 10px; font-size: 13px; line-height: 1.5; }
+  .contra .v span { color: var(--ink-400); font-family: var(--mono); font-size: 11px; padding-top: 2px; }
+  .summary { font-size: 13px; line-height: 1.7; color: var(--ink-700); padding: 0 2px; }
+  .approach { background: var(--cream); border: 1px solid #efe1bf; border-radius: var(--radius-md); padding: 14px 16px; }
+  .approach .lbl { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .approach p { font-size: 13px; line-height: 1.6; color: var(--ink-700); }
+
+  /* bottom */
+  .bottombar { height: 60px; flex: none; background: var(--surface); border-top: 1px solid var(--line); display: flex; align-items: center; padding: 0 28px; gap: 12px; }
+  .bottombar .btn { height: 38px; padding: 0 18px; font-size: 14px; }
+  .bottombar .hint { color: var(--ink-400); font-size: 12px; margin-left: 6px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo"><span class="logo-mark">饒</span>饒炸165<small>臨櫃關懷工作台</small></div>
+  <span class="demo-tag">DEMO・模擬資料</span>
+  <div class="spacer"></div>
+  <span class="pill rec"><i></i>聆聽中・客戶已同意錄音 10:12</span>
+  <span class="who">櫃台 03・行員 T-0123</span>
+</header>
+
+<section class="case">
+  <div class="kv"><span>案件</span><b>CASE-002</b></div>
+  <div class="kv"><span>客戶</span><b>林○○・78 歲</b></div>
+  <div class="kv amount"><span>臨櫃匯出</span><b>NT$ 800,000</b></div>
+  <div class="kv"><span>交易訊號（規則 R1）</span>
+    <div class="sigs"><span class="sig">首次往來收款人</span><span class="sig">今日提前解約定存</span><span class="sig">金額為 3 年內最高</span></div>
+  </div>
+  <div class="steps">
+    <span class="st done"><span class="n">✓</span>了解用途</span><span class="sep"></span>
+    <span class="st cur"><span class="n">2</span>確認收款人</span><span class="sep"></span>
+    <span class="st"><span class="n">3</span>官方查證</span><span class="sep"></span>
+    <span class="st"><span class="n">4</span>處置決定</span>
+    <span class="ver">Demo SOP v0.1</span>
+  </div>
+</section>
+
+<main class="main">
+  <!-- LEFT: do now + transcript -->
+  <div class="col">
+    <section class="panel donow">
+      <div class="eyebrow">● 現在請做・步驟 2 確認收款人</div>
+      <h1>放慢節奏，請客戶說說「檢察官」怎麼聯絡他</h1>
+      <div class="say"><small>建議說法（可修改）</small>「林伯伯，您剛剛提到檢察官，他是打電話給您的嗎？有沒有給您正式的公文？我們一起確認一下，您也比較安心。」</div>
+      <div class="donow-foot">
+        <span class="btn btn-primary">採用這個說法</span>
+        <span class="btn btn-outline">修改</span>
+        <span class="btn btn-ghost">換一個問法</span>
+        <span class="auto">✦ 依對話自動更新・rev 9</span>
+      </div>
+    </section>
+
+    <section class="panel tx">
+      <div class="tx-head"><b>逐字稿</b><span class="obs">行員註記：客戶手機持續通話中</span>
+        <div class="legend"><span><i style="background:var(--warn-100)"></i>風險線索</span><span><i style="background:var(--ok-100)"></i>可查證資訊</span></div>
+      </div>
+      <div class="turn old"><span class="sp">行員</span><p>林伯伯，這筆錢是要做什麼用的呢？</p><span class="t">10:13:05</span></div>
+      <div class="turn c"><span class="sp">客戶</span><p>要匯給我外孫，他要<mark class="good">買房子</mark>。</p><span class="t">10:13:11</span></div>
+      <div class="turn old"><span class="sp">行員</span><p>外孫知道您今天來匯款嗎？</p><span class="t">10:13:30</span></div>
+      <div class="turn c"><span class="sp">客戶</span><p><mark class="risk">不能跟他講</mark>，<mark class="risk">檢察官說案子還在查</mark>，講了會害到他。</p><span class="t">10:13:41</span></div>
+      <div class="turn c"><span class="sp">客戶</span><p>他們說我的帳戶被拿去洗錢，<mark class="risk">錢要先放到監管帳戶</mark>，查完就會還我。</p><span class="t">10:13:58</span></div>
+      <div class="turn c"><span class="sp">客戶</span><p>他還說<mark class="risk">銀行的人會說我被騙，叫我不要理</mark>……</p><span class="t">10:14:12</span></div>
+    </section>
+  </div>
+
+  <!-- MIDDLE: guidance -->
+  <section class="panel guide">
+    <div class="guide-head"><b>AI 建議</b>
+      <div class="tabs"><span>關懷</span><span>行動</span><span>資訊</span><span class="on">全部</span></div>
+    </div>
+    <div class="g care"><span class="tag">關懷</span>
+      <p><b>客戶提到「講了會害到他」，可能正承受壓力。</b>先肯定他願意說出來，不要急著反駁。</p></div>
+    <div class="g act"><span class="tag">行動</span>
+      <p><b>避免說「詐騙」兩個字。</b>對方已預先告訴客戶「銀行會說你被騙」，直接警告會讓他更相信對方。</p><span class="chk on">✓</span></div>
+    <div class="g act"><span class="tag">行動</span>
+      <p>可以邀請客戶<b>先掛掉電話</b>，說明「我們辦手續需要您專心一下」。</p><span class="chk"></span></div>
+    <div class="g info"><span class="tag">資訊</span>
+      <p>「檢警辦案<b>不會要求民眾匯款到監管帳戶</b>，也不會用電話辦案或要求保密。」</p>
+      <div class="push-row"><span class="btn btn-primary">預覽並推送到客戶螢幕</span><span class="code">TPL-POLICE-01</span></div>
+    </div>
+  </section>
+
+  <!-- RIGHT: findings -->
+  <section class="panel find">
+    <h3>案件重點</h3>
+    <div class="alert">
+      <div class="alert-head"><span class="sev">⚠ 警示・高</span><b>疑似假冒檢警</b></div>
+      <div class="note">尚未確認為詐騙・需行員判斷</div>
+      <div class="codes"><span class="code">AUTHORITY_CLAIM</span><span class="code">SECRECY_REQUEST</span><span class="code">SAFE_ACCOUNT</span><span class="code">PRE_WARNED</span></div>
+    </div>
+    <div class="contra">
+      <div class="lbl">↔ 前後說法不一致</div>
+      <div class="v"><span>10:13:11</span><div>用途是「匯給外孫買房」</div><span>10:13:58</span><div>用途是「放到監管帳戶」</div></div>
+    </div>
+    <p class="summary">客戶表示接到自稱檢察官的電話，被告知帳戶涉及洗錢，需把資金轉入監管帳戶，且被要求對家人保密。收款帳戶首次往來，資金來自今日解約的定存。</p>
+    <div class="approach">
+      <div class="lbl">➤ 溝通策略：先問，不要先警告</div>
+      <p>用問題讓客戶自己發現矛盾，例如「真的檢察官會要您把錢匯出去嗎？」比直接說「這是詐騙」更容易被接受。</p>
+    </div>
+  </section>
+</main>
+
+<footer class="bottombar">
+  <span class="btn btn-outline">記錄客戶口頭回應</span>
+  <span class="btn btn-outline">請求主管覆核</span>
+  <span class="hint">AI 只提供建議；所有決定由行員確認並留存紀錄。</span>
+  <div class="spacer"></div>
+  <span class="btn btn-ghost">暫停錄音</span>
+  <span class="btn btn-primary">確認此步驟完成 →</span>
+</footer>
+
+</body>
+</html>

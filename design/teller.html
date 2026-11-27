@@ -1,0 +1,1239 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>饒炸165｜行員工作台（互動 Demo・假檢警案例）</title>
+<style>
+/* 饒炸165 Demo 設計 token
+   色彩參考華南銀行官網 styles.css 的調性（深紅、深藍黑、暖灰、米黃），
+   但不使用其 Logo 與行名。語意色另訂：品牌紅 ≠ 危險。 */
+:root {
+  /* brand */
+  --brand-700: #8f000b;
+  --brand-600: #b3000e;   /* 主色：品牌、主要按鈕 */
+  --brand-500: #df0011;
+  --brand-050: #ffeff0;
+
+  /* neutrals */
+  --ink-900: #141a26;     /* 主要文字 */
+  --ink-700: #3a4150;
+  --ink-500: #565656;     /* 次要文字 */
+  --ink-400: #787878;
+  --line:    #dee2e6;
+  --bg:      #f4f4f4;
+  --surface: #ffffff;
+  --cream:   #fffaed;
+
+  /* semantic（不與品牌紅混用） */
+  --warn-700: #8a4b00;
+  --warn-500: #c77700;
+  --warn-100: #fff1d6;
+  --warn-050: #fffaed;
+  --ok-700:   #1f6b45;
+  --ok-100:   #e3f3ea;
+  --info-700: #1d4f7a;
+  --info-100: #e6eff7;
+
+  --radius-lg: 1rem;
+  --radius-md: .625rem;
+  --radius-pill: 20rem;
+  --shadow: 0 1px 2px rgba(20,26,38,.06), 0 4px 12px rgba(20,26,38,.06);
+
+  --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "微軟正黑體", Roboto, system-ui, sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font); color: var(--ink-900); background: var(--bg); -webkit-font-smoothing: antialiased; }
+.demo-tag { display: inline-flex; align-items: center; gap: .35em; font-size: 12px; font-weight: 600; color: var(--info-700); background: var(--info-100); border-radius: var(--radius-pill); padding: 3px 10px; letter-spacing: .02em; }
+.pill { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-pill); padding: 4px 12px; font-size: 13px; font-weight: 600; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius-pill); font-family: inherit; font-weight: 600; cursor: default; border: 1px solid transparent; white-space: nowrap; }
+.btn-primary { background: var(--brand-600); color: #fff; }
+.btn-outline { background: #fff; color: var(--ink-900); border-color: var(--line); }
+.btn-ghost { background: transparent; color: var(--ink-500); }
+</style>
+<style>
+  html, body { height: 100%; }
+  body { min-width: 1180px; min-height: 720px; display: flex; flex-direction: column; font-size: 14px; }
+
+  /* ── top bar ── */
+  .topbar { height: 56px; flex: none; background: var(--surface); border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 28px; gap: 14px; position: relative; }
+  .topbar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--brand-600); }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+  .logo-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--brand-600); color: #fff; display: grid; place-items: center; font-size: 14px; font-weight: 800; }
+  .logo small { font-weight: 500; color: var(--ink-500); font-size: 14px; margin-left: 2px; }
+  .spacer { flex: 1; }
+  .rec { background: var(--ok-100); color: var(--ok-700); }
+  .rec i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok-700); box-shadow: 0 0 0 3px rgba(31,107,69,.18); }
+  .who { color: var(--ink-500); font-size: 13px; }
+
+  /* ── case strip + stepper ── */
+  .case { flex: none; background: var(--surface); border-bottom: 1px solid var(--line); padding: 14px 28px; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 32px; }
+  .kv b, .sig, .st, .steps .ver { white-space: nowrap; }
+  h1, .say { text-wrap: pretty; }
+  .kv span { display: block; font-size: 12px; color: var(--ink-400); margin-bottom: 4px; }
+  .kv b { font-size: 15px; font-weight: 600; }
+  .amount b { font-size: 19px; font-family: Roboto, var(--font); }
+  .sigs { display: flex; gap: 6px; }
+  .sig { font-size: 12px; padding: 3px 10px; border-radius: var(--radius-pill); background: var(--bg); color: var(--ink-700); border: 1px solid var(--line); }
+  .steps { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .st { display: flex; align-items: center; gap: 6px; color: var(--ink-400); }
+  .st .n { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+  .st.done { color: var(--ink-700); } .st.done .n { background: var(--ok-700); border-color: var(--ok-700); color: #fff; }
+  .st.cur { color: var(--brand-700); font-weight: 700; } .st.cur .n { background: var(--brand-600); border-color: var(--brand-600); color: #fff; }
+  .steps .sep { width: 18px; height: 1.5px; background: var(--line); }
+  .steps .ver { color: var(--ink-400); font-size: 11px; margin-left: 6px; }
+
+  /* ── main ── */
+  .main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr) minmax(300px, .95fr); gap: 20px; padding: 20px 28px; }
+  .col { display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+  .panel { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+
+  /* do-now hero */
+  .donow { padding: 22px 24px 20px; background: linear-gradient(180deg, #fff 0%, #fff7f7 100%); border: 1px solid #f3d6d8; }
+  .donow .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--brand-700); letter-spacing: .04em; }
+  .donow h1 { font-size: 26px; line-height: 1.4; margin: 10px 0 16px; }
+  .say { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 14px 16px; font-size: 16px; line-height: 1.6; }
+  .say small { display: block; font-size: 12px; color: var(--ink-400); font-weight: 600; margin-bottom: 6px; }
+  .donow-foot { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+  .donow-foot .btn { height: 36px; padding: 0 16px; font-size: 13px; }
+  .auto { font-size: 12px; color: var(--ink-400); margin-left: auto; }
+
+  /* transcript */
+  .tx { flex: 1; min-height: 0; padding: 18px 24px; display: flex; flex-direction: column; overflow: auto; }
+  .tx-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .tx-head b { font-size: 15px; }
+  .legend { margin-left: auto; display: flex; gap: 12px; font-size: 12px; color: var(--ink-500); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .turn { display: grid; grid-template-columns: 60px 1fr 64px; gap: 12px; padding: 9px 0; border-top: 1px solid #f0f1f3; line-height: 1.6; font-size: 14px; }
+  .turn .sp { font-size: 12px; font-weight: 700; color: var(--ink-400); padding-top: 2px; }
+  .turn.c .sp { color: var(--ink-900); }
+  .turn .t { font-size: 11px; color: var(--ink-400); font-family: var(--mono); text-align: right; padding-top: 3px; }
+  .turn.old p { color: var(--ink-400); }
+  mark.risk { background: var(--warn-100); color: var(--warn-700); padding: 1px 3px; border-radius: 3px; }
+  mark.good { background: var(--ok-100); color: var(--ok-700); padding: 1px 3px; border-radius: 3px; }
+  .obs { font-size: 12px; color: var(--info-700); background: var(--info-100); border-radius: var(--radius-pill); padding: 2px 10px; }
+
+  /* guidance cards */
+  .guide { padding: 18px 20px; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+  .guide-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .guide-head b { font-size: 15px; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs span { font-size: 12px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); color: var(--ink-500); }
+  .tabs span.on { background: var(--ink-900); color: #fff; border-color: var(--ink-900); }
+  .g { border-radius: var(--radius-md); padding: 14px 16px; position: relative; line-height: 1.6; }
+  .g .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: var(--radius-pill); background: #fff; margin-bottom: 8px; }
+  .g p { font-size: 14px; }
+  .g p b { font-weight: 700; }
+  .g.care { background: #fdf0ec; } .g.care .tag { color: #9a3b1c; }
+  .g.act { background: var(--info-100); } .g.act .tag { color: var(--info-700); }
+  .g.info { background: var(--ok-100); } .g.info .tag { color: var(--ok-700); }
+  .g:has(.chk) { padding-right: 46px; }
+  .g .chk { position: absolute; right: 16px; top: 16px; width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid var(--ink-400); background: #fff; }
+  .g .chk.on { background: var(--ink-900); border-color: var(--ink-900); color: #fff; font-size: 12px; display: grid; place-items: center; }
+  .push-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .push-row .btn { height: 30px; padding: 0 14px; font-size: 12px; }
+
+  /* findings */
+  .find { padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow: auto; }
+  .find h3 { font-size: 15px; }
+  .alert { border: 1px solid #f0d49b; background: var(--warn-050); border-radius: var(--radius-md); padding: 14px 16px; }
+  .alert-head { display: flex; align-items: center; gap: 8px; }
+  .sev { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: var(--radius-pill); background: var(--warn-100); color: var(--warn-700); border: 1px solid #f0c36d; }
+  .alert-head b { font-size: 14px; }
+  .alert .note { font-size: 12px; color: var(--warn-700); margin-top: 6px; }
+  .codes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .code { font-size: 11px; font-family: var(--mono); color: var(--ink-500); background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 2px 7px; }
+  .contra { border: 1px solid #c9d9ea; background: #f5f9fd; border-radius: var(--radius-md); padding: 14px 16px; }
+  .contra .lbl { font-size: 12px; font-weight: 700; color: var(--info-700); margin-bottom: 10px; }
+  .contra .v { display: grid; grid-template-columns: 62px 1fr; gap: 6px 10px; font-size: 13px; line-height: 1.5; }
+  .contra .v span { color: var(--ink-400); font-family: var(--mono); font-size: 11px; padding-top: 2px; }
+  .summary { font-size: 13px; line-height: 1.7; color: var(--ink-700); padding: 0 2px; }
+  .approach { background: var(--cream); border: 1px solid #efe1bf; border-radius: var(--radius-md); padding: 14px 16px; }
+  .approach .lbl { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .approach p { font-size: 13px; line-height: 1.6; color: var(--ink-700); }
+
+  /* bottom */
+  .bottombar { height: 60px; flex: none; background: var(--surface); border-top: 1px solid var(--line); display: flex; align-items: center; padding: 0 28px; gap: 12px; }
+  .bottombar .btn { height: 38px; padding: 0 18px; font-size: 14px; }
+  .bottombar .hint { color: var(--ink-400); font-size: 12px; margin-left: 6px; }
+</style>
+<style>
+  /* ── flow additions ── */
+  .demobar { height: 40px; flex: none; background: #1b1f27; color: #cfd5df; display: flex; align-items: center; gap: 10px; padding: 0 28px; font-size: 12px; }
+  .demobar .lbl { font-weight: 700; color: #fff; letter-spacing: .04em; }
+  .demobar .lbl small { font-weight: 500; color: #8a93a3; margin-left: 6px; letter-spacing: 0; }
+  .demobar .spacer { flex: 1; }
+  .dbtn { height: 26px; padding: 0 12px; border-radius: 6px; border: 1px solid #3a414f; background: #262b35; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .dbtn:hover:not(:disabled) { background: #333a47; }
+  .dbtn.hot { background: #f2b544; color: #1b1f27; border-color: #f2b544; }
+  .dbtn:disabled { opacity: .45; cursor: not-allowed; }
+  .demobar .wait { color: #8a93a3; }
+  .demobar kbd { font-family: var(--mono); font-size: 11px; background: #333a47; border-radius: 4px; padding: 1px 6px; color: #cfd5df; }
+
+  button.btn { cursor: pointer; font-size: inherit; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary:hover:not(:disabled) { background: var(--brand-700); }
+  .btn-outline:hover:not(:disabled) { background: var(--bg); }
+  .btn-ghost:hover:not(:disabled) { color: var(--ink-900); }
+  .link { background: none; border: 0; color: var(--info-700); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+  .pill.wait { background: var(--warn-100); color: var(--warn-700); }
+  .pill.off { background: var(--bg); color: var(--ink-500); border: 1px solid var(--line); }
+  .pill.paused { background: var(--warn-100); color: var(--warn-700); }
+  .screenchip { font-size: 12px; color: var(--ink-500); display: flex; align-items: center; gap: 6px; }
+  .screenchip b { color: var(--ink-900); font-weight: 600; }
+  .screenchip a { color: var(--info-700); }
+  .topbtn { height: 30px; padding: 0 12px; font-size: 12px; }
+
+  .kv .muted { color: var(--ink-400); font-weight: 500; }
+  .review-chip { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: var(--radius-pill); background: var(--info-100); color: var(--info-700); }
+
+  /* generic layouts */
+  .main.two { grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); }
+  .main.center { display: flex; align-items: flex-start; justify-content: center; overflow: auto; }
+  .card { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 24px 28px; }
+  .card h2 { font-size: 20px; margin-bottom: 6px; }
+  .card .lead { color: var(--ink-500); line-height: 1.6; margin-bottom: 18px; }
+  .eyebrow2 { font-size: 12px; font-weight: 700; color: var(--brand-700); letter-spacing: .04em; margin-bottom: 8px; }
+
+  /* idle screen */
+  .idle-wrap { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: 20px; width: 100%; max-width: 1180px; }
+  .form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+  .field label { display: block; font-size: 12px; color: var(--ink-400); font-weight: 600; margin-bottom: 6px; }
+  .field .inp { height: 40px; border: 1px solid var(--line); border-radius: 8px; display: flex; align-items: center; padding: 0 12px; font-size: 15px; background: #fbfbfb; }
+  .field.wide { grid-column: 1 / -1; }
+  .sig-list { display: grid; gap: 10px; margin: 12px 0 18px; }
+  .sig-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .sig-row .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn-500); flex: none; }
+  .sig-row em { font-style: normal; font-size: 12px; color: var(--ink-400); margin-left: auto; }
+  .callout { background: var(--info-100); color: var(--info-700); border-radius: var(--radius-md); padding: 12px 14px; font-size: 13px; line-height: 1.6; }
+  .actions { display: flex; gap: 10px; margin-top: 22px; }
+  .actions .btn { height: 42px; padding: 0 22px; font-size: 15px; }
+
+  /* consent */
+  .consent-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, .9fr); gap: 20px; width: 100%; max-width: 1180px; }
+  .waiting { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: var(--warn-700); margin-bottom: 18px; }
+  .dots i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn-500); margin-right: 4px; animation: blink 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .2 } 40% { opacity: 1 } }
+  .mini { border: 1px solid #efe1bf; background: var(--cream); border-radius: 12px; padding: 18px 20px; }
+  .mini .mt { font-size: 11px; color: var(--ink-400); font-weight: 700; letter-spacing: .04em; margin-bottom: 10px; }
+  .mini h4 { font-size: 20px; line-height: 1.4; margin-bottom: 8px; }
+  .mini p { font-size: 14px; color: var(--ink-700); line-height: 1.6; }
+  .mini .mbtns { display: flex; gap: 10px; margin-top: 14px; }
+  .mini .mbtns span { flex: 1; height: 40px; border-radius: 20px; display: grid; place-items: center; font-weight: 700; font-size: 15px; }
+  .mini .yes { background: var(--brand-600); color: #fff; } .mini .no { background: #fff; border: 1.5px solid var(--ink-900); }
+  .script { background: var(--bg); border-radius: var(--radius-md); padding: 14px 16px; font-size: 15px; line-height: 1.7; }
+  .banner { display: flex; align-items: center; gap: 12px; border-radius: var(--radius-md); padding: 12px 16px; font-size: 14px; line-height: 1.5; }
+  .banner.warn { background: var(--warn-050); border: 1px solid #f0d49b; color: var(--warn-700); }
+  .banner.info { background: var(--info-100); color: var(--info-700); }
+  .banner .btn { height: 32px; padding: 0 14px; font-size: 13px; margin-left: auto; }
+
+  /* listening side */
+  .watch { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow: auto; }
+  .watch h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .status-box { border: 1px dashed var(--line); border-radius: var(--radius-md); padding: 14px 16px; color: var(--ink-500); font-size: 13px; line-height: 1.6; }
+  .ob { display: grid; grid-template-columns: 8px 1fr; gap: 10px; font-size: 13px; line-height: 1.55; }
+  .ob i { width: 8px; height: 8px; border-radius: 2px; margin-top: 6px; }
+  .ob em { display: block; font-style: normal; font-size: 11px; color: var(--ink-400); }
+
+  /* facts list (shared) */
+  .facts { display: grid; gap: 12px; }
+  .facts h5 { font-size: 12px; color: var(--ink-400); font-weight: 700; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .facts h5 i { width: 8px; height: 8px; border-radius: 2px; }
+  .facts ul { list-style: none; display: grid; gap: 4px; }
+  .facts li { font-size: 13px; line-height: 1.5; display: flex; gap: 6px; }
+  .facts li em { font-style: normal; font-size: 11px; color: var(--ink-400); margin-left: auto; white-space: nowrap; }
+
+  /* sop additions */
+  .say textarea { width: 100%; border: 0; outline: 0; resize: vertical; font: inherit; font-size: 16px; line-height: 1.6; min-height: 78px; background: transparent; }
+  .say.editing { border-color: var(--info-700); box-shadow: 0 0 0 3px var(--info-100); }
+  .hint-done { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--ok-700); background: var(--ok-100); border-radius: 8px; padding: 8px 12px; }
+  .waiting-line { font-size: 14px; color: var(--ink-500); background: #fff; border: 1px dashed var(--line); border-radius: var(--radius-md); padding: 12px 14px; }
+  .tabs button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); color: var(--ink-500); background: #fff; cursor: pointer; }
+  .tabs button.on { background: var(--ink-900); color: #fff; border-color: var(--ink-900); }
+  button.chk { cursor: pointer; padding: 0; }
+  .g.new { animation: pop .5s ease; }
+  @keyframes pop { from { transform: translateY(6px); opacity: 0 } to { transform: none; opacity: 1 } }
+  .push-state { font-size: 12px; font-weight: 600; }
+  .push-state.sent { color: var(--warn-700); } .push-state.read { color: var(--ok-700); }
+  .alert.dismissed { opacity: .6; }
+  .alert.dismissed .alert-head b { text-decoration: line-through; }
+  .alert-actions { display: flex; gap: 6px; margin-top: 12px; align-items: center; }
+  .alert-actions .btn { height: 30px; padding: 0 12px; font-size: 12px; }
+  .alert-actions small { font-size: 12px; color: var(--ink-400); }
+  .empty { color: var(--ink-400); font-size: 13px; padding: 4px 2px; }
+  .opts { display: grid; gap: 10px; }
+  .opt { text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: var(--radius-md); padding: 12px 14px; font: inherit; cursor: pointer; line-height: 1.5; }
+  .opt b { display: block; font-size: 15px; }
+  .opt span { font-size: 13px; color: var(--ink-500); }
+  .opt:hover { border-color: var(--ink-400); }
+  .opt.on { border-color: var(--brand-600); background: var(--brand-050); }
+  .turn.new { animation: pop .4s ease; }
+  .panel.tx { overflow: hidden; }
+  .tx-body { flex: 1; min-height: 0; overflow: auto; margin: 0 -24px; padding: 0 24px; }
+  .turn .live { color: var(--ok-700); }
+
+  /* middle panel tabs */
+  .mtabs { display: flex; gap: 2px; background: var(--bg); border-radius: 10px; padding: 3px; }
+  .mtabs button { flex: 1; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 8px; border-radius: 8px; border: 0; background: transparent; color: var(--ink-500); cursor: pointer; white-space: nowrap; }
+  .mtabs button.on { background: #fff; color: var(--ink-900); box-shadow: 0 1px 3px rgba(20,26,38,.12); }
+  .mtabs .n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--ink-900); color: #fff; font-size: 11px; margin-left: 4px; padding: 0 5px; }
+  .mtabs .n.alert { background: var(--brand-600); }
+  .subtabs { display: flex; gap: 4px; }
+  .subtabs button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); color: var(--ink-500); background: #fff; cursor: pointer; }
+  .subtabs button.on { background: var(--ink-900); color: #fff; border-color: var(--ink-900); }
+
+  /* agent approval */
+  .approve { border: 1.5px solid var(--brand-600); background: #fff; border-radius: var(--radius-md); padding: 14px 16px; box-shadow: 0 0 0 4px var(--brand-050); }
+  .approve .who2 { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--brand-700); }
+  .approve .who2 .bot { width: 20px; height: 20px; border-radius: 6px; background: var(--ink-900); color: #fff; display: grid; place-items: center; font-size: 11px; }
+  .approve .call { font-family: var(--mono); font-size: 12px; background: var(--bg); border-radius: 6px; padding: 6px 8px; margin: 8px 0; color: var(--ink-700); word-break: break-all; }
+  .approve p { font-size: 13px; line-height: 1.6; color: var(--ink-700); }
+  .approve .row { display: flex; gap: 8px; margin-top: 12px; }
+  .approve .row .btn { height: 32px; padding: 0 14px; font-size: 13px; }
+
+  /* similar cases */
+  .detect { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pchip { font-size: 12px; padding: 3px 9px; border-radius: var(--radius-pill); border: 1px solid var(--line); background: #fff; color: var(--ink-700); display: inline-flex; gap: 5px; align-items: center; }
+  .pchip small { font-size: 10px; color: var(--ink-400); }
+  .pchip.hit { background: var(--warn-100); border-color: #f0c36d; color: var(--warn-700); font-weight: 600; }
+  .pchip.miss { color: var(--ink-400); background: var(--bg); border-style: dashed; }
+  .sec-lbl { font-size: 12px; font-weight: 700; color: var(--ink-400); margin: 2px 0 -2px; }
+  .kcase { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 14px 16px; display: grid; gap: 8px; }
+  .kcase.top { border-color: #f0c36d; background: var(--warn-050); }
+  .kcase .kh { display: flex; align-items: center; gap: 8px; }
+  .kcase .kid { font-family: var(--mono); font-size: 11px; color: var(--ink-400); }
+  .kcase .ktype { font-size: 11px; font-weight: 700; color: var(--brand-700); background: var(--brand-050); border-radius: var(--radius-pill); padding: 1px 8px; }
+  .kcase .score { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--warn-700); }
+  .kcase h4 { font-size: 14px; line-height: 1.5; }
+  .kcase .ksum { font-size: 12px; color: var(--ink-500); line-height: 1.6; }
+  .bar { height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--warn-500); border-radius: 3px; }
+  .kcase .row { display: flex; gap: 8px; align-items: center; }
+  .kcase .row .btn { height: 30px; padding: 0 12px; font-size: 12px; }
+  .src-note { font-size: 11px; color: var(--ink-400); line-height: 1.5; }
+
+  /* agent tool log */
+  .tool { border-left: 3px solid var(--line); padding: 6px 0 6px 12px; display: grid; gap: 4px; }
+  .tool.ok { border-color: var(--ok-700); } .tool.pending { border-color: var(--brand-600); } .tool.rej { border-color: var(--ink-400); }
+  .tool .th { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 12px; }
+  .tool .th code { font-family: var(--mono); font-weight: 700; color: var(--ink-900); }
+  .tool .th .t { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--ink-400); }
+  .tool .args { font-family: var(--mono); font-size: 11px; color: var(--ink-500); word-break: break-all; }
+  .tool .res { font-size: 12px; color: var(--ink-700); line-height: 1.5; }
+  .tstat { white-space: nowrap; font-size: 11px; font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; }
+  .tstat.ok { background: var(--ok-100); color: var(--ok-700); } .tstat.pending { background: var(--brand-050); color: var(--brand-700); } .tstat.rej { background: var(--bg); color: var(--ink-500); } .tstat.auto { background: var(--info-100); color: var(--info-700); }
+  .perm { background: var(--bg); border-radius: var(--radius-md); padding: 12px 14px; font-size: 12px; line-height: 1.7; color: var(--ink-500); }
+  .perm b { color: var(--ink-900); }
+
+  /* customer case preview (elder-friendly) */
+  .cpreview { border: 1px solid #efe1bf; background: var(--cream); border-radius: 14px; padding: 22px 24px; }
+  .cpreview .ck { display: inline-block; font-size: 13px; font-weight: 700; color: var(--brand-700); background: var(--brand-050); border-radius: var(--radius-pill); padding: 3px 12px; margin-bottom: 10px; }
+  .cpreview h4 { font-size: 24px; line-height: 1.4; margin-bottom: 12px; }
+  .cpreview ol { list-style: none; display: grid; gap: 10px; counter-reset: c; }
+  .cpreview li { counter-increment: c; display: grid; grid-template-columns: 30px 1fr; gap: 10px; font-size: 17px; line-height: 1.55; }
+  .cpreview li::before { content: counter(c); width: 28px; height: 28px; border-radius: 50%; background: var(--ink-900); color: #fff; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+  .cpreview .end { margin-top: 14px; font-size: 18px; font-weight: 700; color: var(--ok-700); }
+  .cpreview .tip { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e3d2a8; font-size: 16px; font-weight: 600; }
+  .cpreview .src-note { margin-top: 10px; }
+
+  /* tool result cards */
+  .tcard { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 12px 14px; display: grid; gap: 6px; }
+  .tcard .lbl { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--ink-700); }
+  .tcard .lbl code { margin-left: auto; font-family: var(--mono); font-size: 10px; font-weight: 500; color: var(--ink-400); }
+  .tcard .kvl { display: grid; grid-template-columns: 64px 1fr; gap: 4px 10px; font-size: 13px; line-height: 1.5; }
+  .tcard .kvl span { color: var(--ink-400); font-size: 12px; }
+  .tcard .flag { color: var(--warn-700); font-weight: 600; }
+  .tcard .src-note { margin-top: 2px; }
+  .tcard.warnish { border-color: #f0d49b; background: var(--warn-050); }
+  .turn.x .sp { color: var(--info-700); }
+  .turn.x p { color: var(--ink-900); }
+  label.spk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-700); margin-right: auto; cursor: pointer; }
+  label.spk input { width: 16px; height: 16px; accent-color: var(--brand-600); }
+  label.spk code { font-family: var(--mono); font-size: 11px; color: var(--ink-400); }
+  .cmp { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 17px; line-height: 1.5; }
+  .cmp th { text-align: left; font-size: 14px; padding: 8px 12px; }
+  .cmp th:first-child { color: var(--warn-700); } .cmp th:last-child { color: var(--ok-700); }
+  .cmp td { padding: 10px 12px; border-top: 1px dashed #e3d2a8; vertical-align: top; font-weight: 600; }
+  .cmp td:last-child { color: var(--ok-700); }
+  .follow { display: grid; gap: 8px; margin-top: 6px; }
+  .fitem { display: grid; grid-template-columns: 18px 1fr; gap: 10px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: var(--radius-md); cursor: pointer; }
+  .fitem.on { border-color: var(--ok-700); background: var(--ok-100); }
+  .fitem .box { width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--ink-400); display: grid; place-items: center; font-size: 12px; color: #fff; margin-top: 2px; }
+  .fitem.on .box { background: var(--ok-700); border-color: var(--ok-700); }
+  .fitem b { font-size: 14px; } .fitem b code { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--ink-400); margin-left: 6px; }
+  .fitem span { display: block; font-size: 12px; color: var(--ink-500); line-height: 1.5; margin-top: 2px; }
+  .fitem details { margin-top: 6px; font-size: 12px; color: var(--ink-700); }
+  .fitem pre { white-space: pre-wrap; font-family: var(--mono); font-size: 11px; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-top: 6px; line-height: 1.6; }
+  .donelist { list-style: none; display: grid; gap: 6px; margin: 4px 0 18px; font-size: 13px; }
+  .donelist code { font-family: var(--mono); font-size: 11px; background: var(--bg); border-radius: 4px; padding: 0 6px; margin-right: 6px; }
+
+  /* close */
+  .close-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr); gap: 20px; width: 100%; max-width: 1280px; }
+  .radio { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: var(--radius-md); cursor: pointer; line-height: 1.5; }
+  .radio.on { border-color: var(--brand-600); background: var(--brand-050); }
+  .radio i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink-400); margin-top: 3px; flex: none; }
+  .radio.on i { border-color: var(--brand-600); box-shadow: inset 0 0 0 3px #fff; background: var(--brand-600); }
+  .radio b { display: block; font-size: 14px; } .radio span { font-size: 12px; color: var(--ink-500); }
+  .ta { width: 100%; min-height: 110px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 14px; line-height: 1.6; resize: vertical; }
+  .tl { list-style: none; display: grid; gap: 0; max-height: 560px; overflow: auto; }
+  .tl li { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid #f0f1f3; font-size: 13px; line-height: 1.5; }
+  .tl li > span { font-family: var(--mono); font-size: 11px; color: var(--ink-400); padding-top: 2px; }
+  .tl code { display: inline-block; font-family: var(--mono); font-size: 11px; color: var(--ink-500); background: var(--bg); border-radius: 4px; padding: 0 6px; margin-right: 6px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
+  .stat { background: var(--bg); border-radius: var(--radius-md); padding: 14px; }
+  .stat b { display: block; font-size: 24px; font-family: Roboto, var(--font); }
+  .stat span { font-size: 12px; color: var(--ink-500); }
+
+  /* modal / drawer / toast */
+  .scrim { position: fixed; inset: 0; background: rgba(20,26,38,.42); display: grid; place-items: center; z-index: 50; animation: fade .2s; }
+  @keyframes fade { from { opacity: 0 } }
+  .modal { width: 600px; max-width: calc(100vw - 48px); max-height: calc(100vh - 48px); overflow: auto; background: #fff; border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.25); padding: 26px 28px; }
+  .modal h2 { font-size: 21px; margin-bottom: 6px; }
+  .modal .lead { color: var(--ink-500); line-height: 1.6; margin-bottom: 16px; font-size: 14px; }
+  .modal .sec { margin-bottom: 16px; }
+  .modal .sec h5 { font-size: 12px; color: var(--ink-400); font-weight: 700; margin-bottom: 8px; }
+  .modal .quote { font-size: 14px; line-height: 1.6; background: var(--warn-050); border: 1px solid #f3e3bf; border-radius: 8px; padding: 10px 12px; margin-top: 6px; }
+  .modal .quote span { display: block; font-size: 11px; color: var(--ink-400); font-family: var(--mono); margin-top: 2px; }
+  .modal .foot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; align-items: center; }
+  .modal .foot .note { margin-right: auto; font-size: 12px; color: var(--ink-400); }
+  .modal .foot .btn { height: 40px; padding: 0 20px; font-size: 14px; }
+  .chipset { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chipbtn { font: inherit; font-size: 13px; padding: 7px 14px; border-radius: var(--radius-pill); border: 1.5px solid var(--line); background: #fff; cursor: pointer; }
+  .chipbtn.on { border-color: var(--brand-600); background: var(--brand-050); color: var(--brand-700); font-weight: 600; }
+  .preview { border: 1px solid #efe1bf; background: var(--cream); border-radius: 12px; padding: 20px 22px; }
+  .preview h4 { font-size: 22px; line-height: 1.35; margin-bottom: 8px; }
+  .preview h4 em { font-style: normal; color: var(--brand-600); }
+  .preview p { font-size: 14px; color: var(--ink-700); line-height: 1.6; }
+  .preview ul { list-style: none; display: grid; gap: 6px; margin-top: 12px; font-size: 15px; font-weight: 600; }
+  .preview .pbtn { margin-top: 14px; height: 36px; width: 150px; border-radius: 18px; background: var(--brand-600); color: #fff; display: grid; place-items: center; font-weight: 700; }
+
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 440px; background: #fff; box-shadow: -10px 0 40px rgba(0,0,0,.15); z-index: 60; display: flex; flex-direction: column; animation: slide .25s ease; }
+  @keyframes slide { from { transform: translateX(30px); opacity: 0 } }
+  .drawer header { padding: 18px 22px; border-bottom: 1px solid var(--line); display: flex; align-items: center; }
+  .drawer header b { font-size: 16px; }
+  .drawer header .btn { margin-left: auto; height: 30px; padding: 0 12px; font-size: 12px; }
+  .drawer .tl { padding: 6px 22px 22px; max-height: none; flex: 1; }
+
+  .toasts { position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; z-index: 70; pointer-events: none; }
+  .toast { background: var(--ink-900); color: #fff; border-radius: 10px; padding: 10px 16px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.2); animation: pop .25s ease; }
+  .toast code { font-family: var(--mono); font-size: 11px; color: #f2b544; margin-left: 6px; }
+</style>
+</head>
+<body>
+<div id="app" style="display:contents"></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+/* ============================================================
+   饒炸165 行員端互動 Demo（靜態 HTML，無後端）
+   流程：準備服務 → 錄音同意 → 聆聽 → 開案提議 → SOP 導引 → 結案
+   所有資料皆為模擬資料。
+   ============================================================ */
+
+const STEPS = ['了解用途', '確認收款人', '官方查證', '處置決定'];
+
+const LISTEN = [
+  { sp: 'T', html: '林伯伯您好，今天是要辦匯款對嗎？' },
+  { sp: 'C', html: '對，要匯八十萬。' },
+  { sp: 'T', html: '好的，請問這筆錢是要做什麼用的呢？' },
+  { sp: 'C', html: '要匯給我外孫，他要<mark class="good">買房子</mark>。', fx: 'purpose' },
+  { sp: 'T', html: '外孫知道您今天來匯款嗎？' },
+  { sp: 'C', html: '<mark class="risk">不能跟他講</mark>，<mark class="risk">檢察官說案子還在查</mark>，講了會害到他。', fx: 'authority' },
+];
+const STEP2 = [
+  { sp: 'C', html: '是打電話來的，說是<mark class="risk">地檢署的陳檢察官</mark>，電話是 (02) 2■■■-5566……他們說我的帳戶被拿去洗錢，<mark class="risk">錢要先放到監管帳戶</mark>，查完就會還我。', fx: 'safeacct' },
+  { sp: 'C', html: '他還說<mark class="risk">銀行的人會說我被騙，叫我不要理</mark>……', fx: 'prewarned' },
+];
+const STEP3 = [
+  { sp: 'C', html: '真的喔……可是 <mark class="good">165 要怎麼打</mark>？我手機不太會用。', fx: 'want165' },
+  { sp: 'X', html: '（擴音）檢察官<mark class="good">不會要民眾把錢匯到監管帳戶</mark>，這是常見的假檢警手法，請您不要匯款。', fx: 'call165', need: 'dialed' },
+  { sp: 'C', html: '原來是這樣……那我今天<mark class="good">先不要匯了</mark>。', fx: 'decide' },
+];
+const SPK = { T: '行員', C: '客戶', X: '165 專員' };
+
+const SAY2 = [
+  '「林伯伯，您剛剛提到檢察官，他是打電話給您的嗎？有沒有給您正式的公文？我們一起確認一下，您也比較安心。」',
+  '「林伯伯，這位檢察官是怎麼跟您聯絡的？他有說要您把錢匯到哪裡嗎？」',
+  '「您慢慢說沒關係。對方有留下名字或單位嗎？我們可以一起查查看。」',
+];
+const SAY3 = '「林伯伯，我請您看一下這個畫面。真的檢察官、警察不會要您匯款。我們可以一起打 165 問問看，確認一下比較放心。」';
+
+const NOTE_CHIPS = ['客戶手機持續通話中', '客戶一直看手機上的指示', '客戶帶著寫好帳號的紙條', '有人陪同但在門外等候'];
+
+/* ── 特徵（pattern）定義：src = 偵測來源 ── */
+const PATTERNS = {
+  FIRST_BENEFICIARY: { t: '首次往來收款人', src: '交易' },
+  TD_TERMINATION:    { t: '提前解約定存', src: '交易' },
+  LARGE_AMOUNT:      { t: '金額異常偏高', src: '交易' },
+  AUTHORITY_CLAIM:   { t: '自稱檢警／公務機關', src: '對話' },
+  SECRECY_REQUEST:   { t: '要求對家人保密', src: '對話' },
+  SAFE_ACCOUNT:      { t: '「監管／安全帳戶」說法', src: '對話' },
+  COVER_STORY:       { t: '用途說法前後不一致', src: '對話' },
+  PRE_WARNED:        { t: '被預告「銀行會說你被騙」', src: '對話' },
+  ON_CALL:           { t: '辦理時持續通話／看手機指示', src: '行員觀察' },
+  NOTE_SCRIPT:       { t: '帶著寫好帳號的紙條', src: '行員觀察' },
+  URGENCY:           { t: '催促當天完成', src: '對話' },
+  CASH_HANDOVER:     { t: '要求領現金交給專人', src: '對話' },
+  FAMILY_EMERGENCY:  { t: '親友急需用錢', src: '對話' },
+  NEW_PHONE:         { t: '對方換了新號碼', src: '對話' },
+  ONLINE_ONLY:       { t: '網路認識、未見過面', src: '對話' },
+  HIGH_RETURN:       { t: '保證高獲利', src: '對話' },
+  MULE_SIGNALS:      { t: '收款帳戶有人頭帳戶特徵', src: '帳戶查詢' },
+  UNOFFICIAL_CALLER: { t: '來電號碼非官方、有詐騙回報', src: '號碼查詢' },
+};
+/* 只有這些來源的特徵能「觸發」案例比對；交易與查詢結果只能加分 */
+const TRIGGER_SRC = ['對話', '行員觀察'];
+const NOTE_PATTERN = { '客戶手機持續通話中': 'ON_CALL', '客戶一直看手機上的指示': 'ON_CALL', '客戶帶著寫好帳號的紙條': 'NOTE_SCRIPT' };
+
+/* ── 示範案例庫：依 165 公開宣導常見手法改寫，非真實新聞 ── */
+const CASES = [
+  { id: 'K-031', type: '假冒檢警', title: '接到「檢察官」電話，被要求解約定存匯到「監管帳戶」',
+    p: ['AUTHORITY_CLAIM', 'SECRECY_REQUEST', 'SAFE_ACCOUNT', 'TD_TERMINATION', 'ON_CALL', 'PRE_WARNED', 'UNOFFICIAL_CALLER', 'MULE_SIGNALS'],
+    sum: '長者接到自稱地檢署的來電，被告知帳戶涉及洗錢，要求解約定存並匯入「監管帳戶」，辦理時全程保持通話、不得告訴家人。',
+    cust: { h: '有一位阿嬤，也接到「檢察官」的電話', s: ['對方說她的帳戶被拿去洗錢，要她把定存解約，匯到「監管帳戶」。', '對方叫她不要跟家人講，還說「銀行的人會說你被騙，不要理他們」。', '後來她打 165 問，才知道真的檢察官不會這樣做。'], end: '她沒有匯款，錢保住了。' } },
+  { id: 'K-027', type: '假冒檢警', title: '假警察要求臨櫃提領現金，交給「專人」保管',
+    p: ['AUTHORITY_CLAIM', 'SECRECY_REQUEST', 'CASH_HANDOVER', 'URGENCY', 'ON_CALL', 'UNOFFICIAL_CALLER'],
+    sum: '自稱警察的人要求長者領出現金交給「專人」代為保管，並要求當天完成、不可告訴任何人。',
+    cust: { h: '有一位阿公，被要求把現金交給「專人」', s: ['對方自稱警察，說他的錢不安全，要先領出來交給專人保管。', '對方一直催他今天就要辦好。', '行員陪他打 165 確認，才發現是假的。'], end: '他沒有交出現金。' } },
+  { id: 'K-052', type: '假冒檢警', title: '收到假「地檢署公文」，被要求匯「保證金」',
+    p: ['AUTHORITY_CLAIM', 'SAFE_ACCOUNT', 'FIRST_BENEFICIARY', 'URGENCY', 'MULE_SIGNALS'],
+    sum: '詐騙者以 LINE 傳送偽造公文，要求被害人匯款作為「保證金」，承諾查清後退還。',
+    cust: { h: '有人收到一張很像真的「公文」', s: ['對方用 LINE 傳來公文，要他先匯「保證金」。', '說查清楚就會還他。'], end: '真的公文不會叫您匯款。' } },
+  { id: 'K-019', type: '假冒親友', title: '「猜猜我是誰」：自稱孫子換新號碼，急需用錢',
+    p: ['FAMILY_EMERGENCY', 'NEW_PHONE', 'URGENCY', 'FIRST_BENEFICIARY', 'SECRECY_REQUEST'],
+    sum: '詐騙者冒充孫子，稱換了新號碼、遇到急事需要借錢，並要求不要告訴父母。',
+    cust: { h: '「阿嬤，是我啦，我換電話了」', s: ['對方說是孫子，換了新號碼，急著要用錢。', '還叫她不要跟孫子的爸媽說。'], end: '打原本的號碼給孫子，就知道是假的。' } },
+  { id: 'K-044', type: '假投資', title: 'LINE 群組「老師」保證獲利，要求匯到個人帳戶',
+    p: ['ONLINE_ONLY', 'HIGH_RETURN', 'FIRST_BENEFICIARY', 'LARGE_AMOUNT', 'SECRECY_REQUEST'],
+    sum: '投資群組中的「老師」保證高報酬，要求匯款到個人帳戶加碼，並叫被害人不要告訴家人。',
+    cust: { h: '網路上的「老師」說一定會賺錢', s: ['對方保證會賺很多錢，要他匯到個人帳戶。'], end: '保證賺錢的投資，幾乎都是騙局。' } },
+  { id: 'K-008', type: '假交友', title: '網路認識的「外國醫生」要求代付包裹關稅',
+    p: ['ONLINE_ONLY', 'FIRST_BENEFICIARY', 'URGENCY', 'COVER_STORY'],
+    sum: '網路交友對象稱寄送禮物遭海關扣留，要求被害人代付關稅，前後說法反覆。',
+    cust: { h: '網路上認識的朋友，說包裹被海關扣住', s: ['對方要她先幫忙付關稅。'], end: '沒見過面的人要錢，請先停下來。' } },
+];
+
+/* 結案後續動作（第三層工具） */
+const FOLLOWS = [
+  { k: 'followup', tool: 'schedule_followup', t: '3 天後由行員電話關懷', d: '長者當天被勸阻後，詐騙集團常會再次聯絡。排定回訪，確認客戶沒有再被要求匯款。', args: 'customer=C-002, in_days=3, assignee=T-0123', res: '已排程 3 天後回訪（模擬）' },
+  { k: 'report', tool: 'draft_police_report', t: '草擬警示帳戶通報', d: '依對方資訊卡與收款帳戶查詢結果草擬，送交銀行既有通報窗口；不由系統直接通報警方。', args: 'beneficiary=***-***-4417, caller=(02) 2■■■-5566', res: '已產生通報草稿，送交既有通報窗口（模擬）',
+    draft: '通報類型：疑似詐欺收款帳戶（草稿）\n收款帳戶：某銀行 ***-***-4417（開戶 21 天，近 7 日 6 位不同客戶匯入）\n來電號碼：(02) 2■■■-5566（模擬詐騙電話資料庫 37 筆回報）\n自稱身分：地檢署 陳檢察官\n手法：要求解約定存匯入「監管帳戶」、要求對家人保密、預告「銀行會說你被騙」\n客戶結果：客戶經 165 說明後，決定不匯款\n※ 本草稿須經通報窗口審核後才會送出' },
+  { k: 'pattern', tool: 'submit_case_pattern', t: '回饋案例庫', d: '本案的特徵組合（預告銀行勸阻＋人頭帳戶特徵）送交內容管理員審核，通過後才會加入案例庫。', args: 'patterns=[PRE_WARNED, MULE_SIGNALS, UNOFFICIAL_CALLER, ...], case=CASE-002', res: '已送交內容管理員審核（DRAFT）' },
+];
+
+const OUTCOMES = [
+  { id: 'withdrew', t: '模擬交易已撤回（客戶決定）', d: '客戶自行決定不匯款，交易狀態改為 CANCELLED_BY_CUSTOMER' },
+  { id: 'safe', t: '安全結案', d: '已取得充分資訊，交易背景合理' },
+  { id: 'escalated', t: '轉主管／既有人工流程', d: '交由主管或既有流程處理' },
+  { id: 'unresolved', t: '無法判定', d: '資訊不足或客戶不願繼續' },
+];
+
+let S;
+function init() {
+  S = {
+    phase: 'idle',          // idle | consent | declined | listening | sop | close | closed
+    t: 10 * 3600 + 11 * 60 + 40,
+    events: [], turns: [], qi: 0, fx: new Set(),
+    caseId: null, step: 0, recording: true,
+    proposalDeclined: false, notes: [],
+    sayIdx: 0, adopted2: false, adopted3: false, editing: false, sayText: null,
+    checks: { prewarned: false, hangup: false },
+    filter: 'all', warn: 'active', warnReason: '',
+    push: null,               // null | sent | read
+    screen: '待機畫面',
+    review: null,             // null | pending | done
+    decision: null, outcome: null, closeReason: '',
+    modal: null, drawer: false, dismissDraft: '', declineReason: null,
+    adoptCount: 0, suggestCount: 0, newGuide: new Set(),
+    mtab: 'advice', tools: [], pushItem: null, pushCase: null, seenTools: 0,
+    dialed: false, approveId: null, follow: { followup: true, report: true, pattern: true }, doneFollows: [],
+  };
+  /* 交易輸入時，Agent 先以唯讀工具查詢背景（不需錄音） */
+  toolCall('get_customer_baseline', 'customer=C-002, months=36', { res: '近 3 年單筆最高 NT$120,000；常用收款人 2 位（家人）；近 30 天無解約紀錄' });
+  toolCall('get_prior_care_cases', 'customer=C-002', { res: '無過往關懷紀錄' });
+  toolCall('check_beneficiary_account', 'account=***-***-4417', { res: '未列警示帳戶；開戶 21 天；近 7 日有 6 位不同客戶匯入（人頭帳戶特徵）' });
+  render();
+}
+
+/* ---------- helpers ---------- */
+const $ = (s) => document.querySelector(s);
+function hhmmss(t) { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60; return [h, m, s].map(n => String(n).padStart(2, '0')).join(':'); }
+function hhmm(t) { return hhmmss(t).slice(0, 5); }
+function tick(s = 8) { S.t += s; }
+function log(type, text) { S.events.push({ t: S.t, type, text }); }
+function toast(msg, code) {
+  const el = document.createElement('div'); el.className = 'toast';
+  el.innerHTML = msg + (code ? `<code>${code}</code>` : '');
+  $('#toasts').appendChild(el); setTimeout(() => el.remove(), 2600);
+}
+const has = (k) => S.fx.has(k);
+
+/* ---------- dialogue queue ---------- */
+function queue() {
+  if (S.phase === 'listening') return LISTEN;
+  if (S.phase === 'sop' && S.step === 1) return S.adopted2 ? STEP2 : null;
+  if (S.phase === 'sop' && S.step === 2) return (S.push === 'read' && S.adopted3) ? STEP3 : null;
+  return null;
+}
+function queueBlockReason() {
+  if (!S.recording) return '錄音已暫停';
+  const q = queue(); if (q && q[S.qi] && q[S.qi].need && !S[q[S.qi].need]) return '等待行員核准撥打 165';
+  if (S.phase === 'sop' && S.step === 1 && !S.adopted2) return '等待行員採用或修改建議說法';
+  if (S.phase === 'sop' && S.step === 2 && !S.adopted3) return '等待行員採用建議說法';
+  if (S.phase === 'sop' && S.step === 2 && S.push !== 'read') return '等待推送內容並由客戶閱讀';
+  return '目前沒有下一句對話';
+}
+function nextTurnAvailable() {
+  const q = queue(); if (!q || !S.recording || S.modal) return false;
+  if (S.qi >= q.length) return false;
+  const nx = q[S.qi]; return !(nx.need && !S[nx.need]);
+}
+function playNext() {
+  if (!nextTurnAvailable()) return;
+  const q = queue(); const turn = q[S.qi++]; tick(turn.sp === 'C' ? 11 : 7);
+  S.turns.push({ ...turn, t: S.t, isNew: true });
+  log('transcript.finalized', `${SPK[turn.sp]}：${turn.html.replace(/<[^>]+>/g, '')}`);
+  if (turn.fx) applyFx(turn.fx);
+  if (S.phase === 'listening' && S.qi >= q.length && !S.proposalDeclined) {
+    tick(3);
+    log('case_proposal.created', 'AI 提議開案：疑似假冒檢警（對話線索＋交易訊號）');
+    S.modal = 'proposal';
+  }
+  render();
+}
+function curPatterns() {
+  const p = ['FIRST_BENEFICIARY', 'TD_TERMINATION', 'LARGE_AMOUNT', 'MULE_SIGNALS'];
+  if (has('authority')) p.push('AUTHORITY_CLAIM', 'SECRECY_REQUEST');
+  if (has('safeacct')) p.push('SAFE_ACCOUNT', 'COVER_STORY', 'UNOFFICIAL_CALLER');
+  if (has('prewarned')) p.push('PRE_WARNED');
+  S.notes.forEach(n => NOTE_PATTERN[n] && p.push(NOTE_PATTERN[n]));
+  return [...new Set(p)];
+}
+/* 只有交易或查詢訊號不觸發比對：至少命中一個「對話」或「行員觀察」特徵 */
+function matches() {
+  const cur = new Set(curPatterns());
+  return CASES.map(c => { const hit = c.p.filter(x => cur.has(x)); return { ...c, hit, score: hit.length / c.p.length }; })
+    .filter(c => c.hit.some(x => TRIGGER_SRC.includes(PATTERNS[x].src)) && c.hit.length >= 2)
+    .sort((a, b) => b.score - a.score || b.hit.length - a.hit.length).slice(0, 3);
+}
+function toolCall(name, args, o = {}) {
+  const tc = { id: 'tc' + (S.tools.length + 1), name, args, t: S.t, status: o.approval ? 'pending' : 'ok', auto: !o.approval && !o.by, by: o.by, why: o.why || '', res: o.res || '', caseId: o.caseId, title: o.title || '' };
+  S.tools.push(tc);
+  const who = o.by === 'teller' ? '行員核准後執行' : o.approval ? 'Agent 提議' : 'Agent 執行';
+  log(o.approval ? 'tool.proposed' : 'tool.executed', `${who} ${name}(${args})${o.res ? ' → ' + o.res : ''}`);
+  return tc;
+}
+function pendingTools() { return S.tools.filter(x => x.status === 'pending'); }
+function toolById(id) { return S.tools.find(x => x.id === id); }
+function speakIfChecked(what) {
+  const el = $('#spk'); if (el && el.checked) toolCall('speak_to_customer', `lang=nan-TW, content=${what}`, { by: 'teller', res: '已用台語語音唸出（模擬）' });
+}
+function runSearch() {
+  const m = matches();
+  toolCall('search_similar_cases', `patterns=[${curPatterns().join(', ')}]`, { res: m.length ? `${m.length} 筆相似：${m.map(c => `${c.id}(${c.hit.length}/${c.p.length})`).join('、')}` : '無相似案例' });
+}
+function pendingTool(name) { return S.tools.find(x => x.status === 'pending' && (!name || x.name === name)); }
+function applyFx(k) {
+  S.fx.add(k);
+  const g = { authority: 'care', safeacct: 'info', prewarned: 'prewarned' };
+  if (k === 'authority') { log('warning.created', '警示・高：疑似假冒檢警（AUTHORITY_CLAIM, SECRECY_REQUEST）'); runSearch(); }
+  if (k === 'safeacct') {
+    log('evidence.updated', '偵測前後說法不一致：用途「外孫買房」→「監管帳戶」'); log('warning.updated', '新增 SAFE_ACCOUNT'); S.newGuide.add('info'); S.newGuide.add('hangup'); S.suggestCount += 2;
+    toolCall('extract_caller_info', 'turn=latest', { res: '自稱：地檢署 陳檢察官｜來電：(02) 2■■■-5566｜要求：匯至監管帳戶、對家人保密' });
+    toolCall('check_phone_number', 'number=(02) 2■■■-5566', { res: '模擬詐騙電話資料庫 37 筆回報；非官方號碼' });
+    toolCall('lookup_official_contact', 'org=地檢署', { res: '已取得官方總機（模擬通訊錄），可由行員獨立回撥查證' });
+    runSearch();
+  }
+  if (k === 'prewarned') {
+    log('warning.updated', '新增 PRE_WARNED；建議避免使用「詐騙」字眼'); S.newGuide.add('prewarned'); S.suggestCount += 1;
+    runSearch();
+    const top = matches()[0];
+    if (top && !S.push) {
+      toolCall('show_customer_case', `case_id=${top.id}, format=elder_large_text`, { approval: true, caseId: top.id,
+        why: `客戶已被預告「銀行會說你被騙」，行員口頭說明可能被排斥。讓客戶看一則特徵相似的案例（符合 ${top.hit.length}/${top.p.length}），由客戶自己比對。` });
+      S.suggestCount += 1;
+      toast('Agent 請求核准：顯示相似案例給客戶', 'tool.proposed');
+    }
+  }
+  if (k === 'want165') {
+    toolCall('dial_165_speaker', 'line=counter_03, speaker=on', { approval: true, title: '用櫃台電話撥打 165，開擴音陪客戶一起聽',
+      why: '客戶表示不會操作手機。由行員用櫃台電話撥打 165 並開擴音，客戶不用自己找號碼、按按鍵。' });
+    toast('Agent 請求核准：撥打 165', 'tool.proposed');
+  }
+  if (k === 'call165') { log('evidence.updated', '165 專員說明此為常見假檢警手法（擴音通話）'); }
+  if (k === 'decide') { log('evidence.updated', '客戶表示今日暫不匯款（客戶陳述）'); if (S.dialed) { S.screen = '服務進行中'; log('call.ended', '165 擴音通話結束'); } }
+}
+
+/* ---------- actions ---------- */
+const A = {
+  start() { tick(20); S.phase = 'consent'; S.screen = '錄音與資料使用告知'; log('session.started', '行員開始臨櫃服務，交易已輸入'); log('customer.screen', '客戶螢幕顯示錄音與資料使用告知'); },
+  consentYes() { tick(14); S.phase = 'listening'; S.screen = '服務進行中'; log('consent.granted', '客戶於螢幕確認同意錄音（告知版本 demo-1.0）'); toast('客戶已同意錄音，AI 開始聆聽', 'consent.granted'); },
+  consentNo() { tick(14); S.phase = 'declined'; S.screen = '服務進行中'; log('consent.declined', '客戶未同意錄音；不擷取音訊'); },
+  reask() { tick(5); S.phase = 'consent'; S.screen = '錄音與資料使用告知'; log('customer.screen', '重新顯示錄音告知'); },
+  next() { playNext(); return 'nore'; },
+  acceptCase() {
+    tick(6); S.caseId = 'CASE-002'; S.modal = null; S.phase = 'sop'; S.step = 1; S.qi = 0; S.suggestCount += 2;
+    log('case.created', '行員 T-0123 同意開案：CASE-002'); log('sop.step_changed', '進入步驟 2：確認收款人（步驟 1 已由對話完成）');
+    toast('已開案 CASE-002', 'case.created');
+  },
+  declineCase() { S.modal = 'decline'; S.declineReason = null; },
+  pickDecline(e) { S.declineReason = e.dataset.v; },
+  confirmDecline() { if (!S.declineReason) return; tick(5); S.modal = null; S.proposalDeclined = true; log('case_proposal.declined', `行員不開案，理由：${S.declineReason}`); toast('已記錄不開案理由', 'case_proposal.declined'); },
+  backToProposal() { S.modal = 'proposal'; },
+  manualOpen() { S.modal = 'proposal'; },
+  adopt() {
+    tick(4); S.adoptCount++;
+    const text = S.step === 1 ? (S.sayText ?? SAY2[S.sayIdx]) : SAY3;
+    if (S.step === 1) S.adopted2 = true; else S.adopted3 = true;
+    S.turns.push({ sp: 'T', html: text.replace(/^「|」$/g, ''), t: S.t, isNew: true });
+    log('question.decided', `行員採用建議說法${S.sayText ? '（已修改）' : ''}`);
+    S.editing = false; S.sayText = null;
+  },
+  edit() { S.editing = true; S.sayText = S.sayText ?? SAY2[S.sayIdx]; },
+  saveEdit() { const v = $('#sayEdit').value.trim(); if (v) S.sayText = v; S.editing = false; log('question.edited', '行員修改建議說法'); return A.adopt(); },
+  cancelEdit() { S.editing = false; S.sayText = null; },
+  alt() { S.sayIdx = (S.sayIdx + 1) % SAY2.length; S.sayText = null; log('question.alternative', `切換替代問法 ${S.sayIdx + 1}/3`); },
+  filter(e) { S.filter = e.dataset.v; },
+  check(e) { const k = e.dataset.v; S.checks[k] = !S.checks[k]; log('guidance.checked', `${S.checks[k] ? '已執行' : '取消'}：${k === 'prewarned' ? '避免說「詐騙」' : '邀請客戶先掛掉電話'}`); },
+  openPush() { S.modal = 'push'; },
+  mtab(e) { S.mtab = e.dataset.v; if (S.mtab === 'agent') S.seenTools = S.tools.length; },
+  previewCase(e) { S.pushCase = e.dataset.v; S.modal = 'case'; },
+  approveTool(e) {
+    const tc = toolById(e.dataset.v); S.approveId = tc.id;
+    if (tc.name === 'show_customer_case') { S.pushCase = tc.caseId; S.modal = 'case'; return; }
+    if (tc.name === 'show_customer_comparison') { S.modal = 'compare'; return; }
+    tick(3);
+    if (tc.name === 'dial_165_speaker') {
+      tc.status = 'ok'; tc.res = '行員 T-0123 核准；櫃台電話已撥出 165，擴音中（模擬）'; S.dialed = true; S.screen = '165 通話中（擴音）';
+      log('tool.approved', '行員核准 dial_165_speaker'); log('call.started', '櫃台電話撥打 165（擴音，行員陪同）'); toast('已撥打 165（擴音）', 'call.started');
+    }
+    if (tc.name === 'notify_trusted_contact') {
+      tc.status = 'waitsup'; tc.res = '行員已核准，等待主管覆核後發送';
+      log('tool.approved', '行員核准 notify_trusted_contact，送主管覆核');
+      if (!S.review) { S.review = 'pending'; log('review.requested', '通知指定聯絡人需主管覆核'); }
+      toast('已送主管覆核', 'review.requested');
+    }
+  },
+  rejectTool(e) { const tc = toolById(e.dataset.v); tick(3); tc.status = 'rej'; log('tool.rejected', `行員拒絕 ${tc.name}(${tc.args})`); toast('已拒絕 Agent 請求', 'tool.rejected'); },
+  confirmCompare() {
+    tick(5); const tc = pendingTool('show_customer_comparison');
+    if (tc) { tc.status = 'ok'; tc.res = '行員 T-0123 核准，已顯示於客戶螢幕'; log('tool.approved', '行員核准 show_customer_comparison'); }
+    speakIfChecked('對照表');
+    S.modal = null; S.push = 'sent'; S.pushItem = '對照表'; S.screen = '「您遇到的」vs「真正的檢察官」對照表';
+    log('customer.prompt.created', '客戶螢幕顯示對照表（大字版）'); toast('已顯示到客戶螢幕', 'customer.prompt.created');
+  },
+  toggleFollow(e) { const k = e.dataset.v; S.follow[k] = !S.follow[k]; },
+  confirmCase() {
+    tick(5); const tc = pendingTool('show_customer_case'); const c = CASES.find(x => x.id === S.pushCase);
+    if (tc && tc.caseId === c.id) { tc.status = 'ok'; tc.res = '行員 T-0123 核准，已顯示於客戶螢幕'; log('tool.approved', `行員核准 show_customer_case(${c.id})`); }
+    else toolCall('show_customer_case', `case_id=${c.id}, format=elder_large_text`, { by: 'teller', res: '行員主動推送，已顯示於客戶螢幕' });
+    speakIfChecked(c.id);
+    S.modal = null; S.push = 'sent'; S.pushItem = `相似案例 ${c.id}`; S.screen = `相似案例 ${c.id}`;
+    log('customer.prompt.created', `客戶螢幕顯示示範案例 ${c.id}（大字版）`); toast('已顯示到客戶螢幕', 'customer.prompt.created');
+  },
+  confirmPush() { tick(5); speakIfChecked('TPL-POLICE-01'); S.modal = null; S.push = 'sent'; S.pushItem = 'TPL-POLICE-01'; S.screen = '安全提醒 TPL-POLICE-01'; log('customer.prompt.created', '行員確認推送 TPL-POLICE-01 至客戶螢幕'); toast('已推送到客戶螢幕', 'customer.prompt.created'); },
+  customerRead() { tick(18); S.push = 'read'; log('customer.acknowledged', `客戶看完 ${S.pushItem}，按「我看完了」`); toast('客戶已閱讀', 'customer.acknowledged'); },
+  warnRead() { tick(2); S.warn = 'ack'; log('warning.acknowledged', '行員已讀警示'); },
+  warnDismiss() { S.modal = 'dismiss'; S.dismissDraft = ''; },
+  confirmDismiss() { const v = $('#dismissTa').value.trim(); if (!v) { toast('排除警示需要填寫理由'); return 'nore'; } tick(4); S.warn = 'dismissed'; S.warnReason = v; S.modal = null; log('warning.dismissed', `行員排除警示，理由：${v}`); },
+  note() { S.modal = 'note'; },
+  addNote(e) { const v = e.dataset.v; if (S.notes.includes(v)) return; tick(2); S.notes.push(v); log('teller.note', `行員註記：${v}`); S.modal = null; if (S.phase === 'sop' && NOTE_PATTERN[v]) runSearch(); },
+  review() { S.modal = 'review'; if (!S.tools.some(x => x.name === 'draft_review_packet')) toolCall('draft_review_packet', 'case=CASE-002', { res: '已整理覆核摘要（警示、對方資訊卡、帳戶查詢、對話重點）' }); },
+  sendReview() { tick(4); S.review = 'pending'; S.modal = null; toolCall('request_supervisor_review', 'case=CASE-002, packet=draft_review_packet', { by: 'teller', res: '已送出，主管 S-007 收件' }); log('review.requested', '請求主管覆核：疑似假冒檢警，客戶仍在考慮'); toast('已送出主管覆核', 'review.requested'); },
+  reviewDone() {
+    tick(40); S.review = 'done'; log('review.decided', '主管 S-007 覆核：同意依客戶意願處理；同意通知指定聯絡人'); toast('主管已回覆', 'review.decided');
+    S.tools.filter(x => x.status === 'waitsup').forEach(x => { x.status = 'ok'; x.res = '主管 S-007 覆核通過，已發送簡訊通知女兒（模擬）'; log('tool.executed', `notify_trusted_contact → ${x.res}`); });
+  },
+  toggleRec() { tick(2); S.recording = !S.recording; log(S.recording ? 'recording.resumed' : 'recording.paused', S.recording ? '恢復錄音' : '暫停錄音'); },
+  stepDone() {
+    tick(5);
+    log('sop.step_completed', `行員確認步驟 ${S.step + 1}「${STEPS[S.step]}」完成`);
+    pendingTools().filter(x => x.name !== 'notify_trusted_contact').forEach(x => { x.status = 'expired'; x.res = '行員未處理，步驟已變更，提議自動過期'; log('tool.expired', `${x.name} 提議已過期（步驟變更）`); });
+    S.step++; S.qi = 0;
+    log('sop.step_changed', `進入步驟 ${S.step + 1}：${STEPS[S.step]}`);
+    if (S.step === 2 && S.pushItem && S.pushItem.startsWith('相似案例')) {
+      toolCall('show_customer_comparison', 'left=customer_situation, right=official_practice, format=elder_large_text', { approval: true, title: '在客戶螢幕顯示「您遇到的」vs「真正的檢察官」對照表',
+        why: '客戶已看過相似案例。對照表讓客戶逐項比對自己遇到的狀況，比再聽一次說明更直接。' });
+    }
+  },
+  decide(e) {
+    tick(6); const v = e.dataset.v; S.decision = v;
+    if (v === 'withdraw') { S.screen = '交易已撤回（模擬）'; toolCall('cancel_mock_transaction', 'txn=X-002, confirmed_by=customer', { by: 'teller', res: 'CANCELLED_BY_CUSTOMER' }); log('transaction.cancelled', 'Mock 交易 X-002 → CANCELLED_BY_CUSTOMER（客戶於螢幕確認）'); toast('模擬交易已撤回', 'transaction.cancelled'); }
+    if (v === 'review') {
+      if (!S.review) { toolCall('draft_review_packet', 'case=CASE-002', { res: '已整理覆核摘要' }); toolCall('request_supervisor_review', 'case=CASE-002', { by: 'teller', res: '已送出，主管 S-007 收件' }); S.review = 'pending'; log('review.requested', '客戶仍要匯款，請求主管覆核'); }
+      toast('已請求主管覆核', 'review.requested');
+      if (!S.tools.some(x => x.name === 'notify_trusted_contact')) toolCall('notify_trusted_contact', 'contact=女兒 林○○（2025 年登記）, channel=sms', { approval: true, title: '通知客戶事先登記的指定聯絡人（女兒）',
+        why: '客戶仍堅持匯款。客戶曾於 2025 年登記女兒為指定聯絡人並同意在疑似詐騙時通知。依 Demo Policy，需行員與主管雙重核准。' });
+    }
+    if (v === 'hold') { S.screen = '交易暫緩（模擬）'; toolCall('hold_transaction', 'txn=X-002, reason=family_discussion', { by: 'teller', res: 'ON_HOLD' }); log('transaction.updated', 'Mock 交易 X-002 → ON_HOLD，客戶回家與家人討論'); }
+  },
+  toClose() {
+    tick(5); S.phase = 'close';
+    S.outcome = { withdraw: 'withdrew', review: 'escalated', hold: 'unresolved' }[S.decision] || 'withdrew';
+    S.closeReason = '客戶表示接到自稱檢察官來電，被要求將資金轉入「監管帳戶」並對家人保密，前後用途說法不一致。收款帳戶有人頭帳戶特徵、來電號碼有多筆詐騙回報。客戶看過相似案例後，行員以櫃台電話撥打 165 並開擴音，客戶聽取說明後決定今日不匯款。';
+  },
+  pickOutcome(e) { S.outcome = e.dataset.v; },
+  backToSop() { S.phase = 'sop'; },
+  confirmClose() {
+    S.closeReason = $('#closeTa').value.trim();
+    if (!S.closeReason) { toast('請填寫結案理由'); return 'nore'; }
+    tick(10); S.phase = 'closed'; S.screen = '待機畫面';
+    const o = OUTCOMES.find(x => x.id === S.outcome);
+    log('case.closed', `結案：${o.t}`); log('customer.screen', '客戶螢幕清空，回到待機畫面');
+    S.doneFollows = FOLLOWS.filter(f => S.follow[f.k]);
+    S.doneFollows.forEach(f => { tick(1); toolCall(f.tool, f.args, { by: 'teller', res: f.res }); });
+  },
+  drawer() { S.drawer = !S.drawer; },
+  closeModal() { S.modal = S.modal === 'decline' ? 'proposal' : null; },
+  reset() { init(); return 'nore'; },
+};
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
+  const r = A[el.dataset.a](el);
+  if (r !== 'nore') render();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('textarea, input')) return;
+  if (e.key === 'ArrowRight' || e.key === 'n') { e.preventDefault(); playNext(); }
+  if (e.key === 'Escape' && (S.modal || S.drawer)) { if (S.modal && S.modal !== 'proposal') A.closeModal(); S.drawer = false; render(); }
+});
+
+/* ---------- views ---------- */
+function demobar() {
+  const b = [];
+  if (S.phase === 'consent') b.push(`<button class="dbtn hot" data-a="consentYes">模擬：客戶按「同意錄音」</button><button class="dbtn" data-a="consentNo">模擬：客戶按「不同意」</button>`);
+  if (S.phase === 'listening' || S.phase === 'sop') {
+    const ok = nextTurnAvailable();
+    b.push(`<button class="dbtn ${ok ? 'hot' : ''}" data-a="next" ${ok ? '' : 'disabled'}>▶ 播放下一句對話 <kbd>→</kbd></button>`);
+    if (!ok && !S.modal) b.push(`<span class="wait">${queueBlockReason()}</span>`);
+  }
+  if (S.push === 'sent') b.push(`<button class="dbtn hot" data-a="customerRead">模擬：客戶按「我看完了」</button>`);
+  if (S.review === 'pending') b.push(`<button class="dbtn" data-a="reviewDone">模擬：主管完成覆核</button>`);
+  return `<div class="demobar"><span class="lbl">DEMO 控制列<small>模擬客戶端與外部事件・正式系統中不存在</small></span>${b.join('')}<div class="spacer"></div><button class="dbtn" data-a="reset">↺ 重新開始</button></div>`;
+}
+
+function topbar() {
+  let pill;
+  if (S.phase === 'idle') pill = `<span class="pill off">尚未開始服務</span>`;
+  else if (S.phase === 'consent') pill = `<span class="pill wait">等待客戶同意錄音</span>`;
+  else if (S.phase === 'declined') pill = `<span class="pill off">未錄音・客戶未同意</span>`;
+  else if (S.phase === 'closed') pill = `<span class="pill off">服務已結束</span>`;
+  else if (!S.recording) pill = `<span class="pill paused">錄音已暫停</span>`;
+  else pill = `<span class="pill rec"><i></i>聆聽中・客戶已同意錄音</span>`;
+  return `<header class="topbar">
+    <div class="logo"><span class="logo-mark">饒</span>饒炸165<small>臨櫃關懷工作台</small></div>
+    <span class="demo-tag">DEMO・模擬資料</span>
+    <div class="spacer"></div>
+    <span class="screenchip">客戶螢幕：<b>${S.screen}</b>${S.screen.startsWith('安全提醒') ? ` <a href="customer.html" target="_blank">開啟預覽 ↗</a>` : ''}</span>
+    ${pill}
+    <button class="btn btn-outline topbtn" data-a="drawer">稽核紀錄（${S.events.length}）</button>
+    <span class="who">櫃台 03・行員 T-0123・${hhmm(S.t)}</span>
+  </header>`;
+}
+
+function caseStrip() {
+  const steps = S.phase === 'sop' || S.phase === 'close' ? `<div class="steps">${STEPS.map((n, i) => {
+    const done = i < S.step || S.phase === 'close', cur = i === S.step && S.phase === 'sop';
+    return `${i ? '<span class="sep"></span>' : ''}<span class="st ${done ? 'done' : cur ? 'cur' : ''}"><span class="n">${done ? '✓' : i + 1}</span>${n}</span>`;
+  }).join('')}<span class="ver">Demo SOP v0.1</span></div>` : '';
+  const review = S.review ? `<span class="review-chip">主管覆核：${S.review === 'pending' ? '等待中' : '已完成'}</span>` : '';
+  return `<section class="case">
+    <div class="kv"><span>案件</span><b>${S.caseId || '<span class="muted">尚未開案</span>'}</b></div>
+    <div class="kv"><span>客戶</span><b>林○○・78 歲</b></div>
+    <div class="kv amount"><span>臨櫃匯出</span><b>NT$ 800,000</b></div>
+    <div class="kv"><span>交易訊號（規則 R1）</span><div class="sigs"><span class="sig">首次往來收款人</span><span class="sig">今日提前解約定存</span><span class="sig">金額為 3 年內最高</span><span class="sig">人頭帳戶特徵</span></div></div>
+    ${review}${steps}
+  </section>`;
+}
+
+function bottombar(left, right) {
+  return `<footer class="bottombar">${left}<span class="hint">AI 只提供建議；所有決定由行員確認並留存紀錄。</span><div class="spacer"></div>${right}</footer>`;
+}
+
+function transcriptPanel(extraClass = '') {
+  const rows = S.turns.map((x) => `<div class="turn ${x.sp === 'C' ? 'c' : x.sp === 'X' ? 'x' : 'old'} ${x.isNew ? 'new' : ''}"><span class="sp">${SPK[x.sp]}</span><p>${x.html}</p><span class="t">${hhmmss(x.t)}</span></div>`).join('');
+  const notes = S.notes.map(n => `<span class="obs">行員註記：${n}</span>`).join('');
+  const live = S.recording ? `<div class="turn"><span class="sp"></span><p class="live">● 聆聽中…</p><span class="t"></span></div>` : '';
+  return `<section class="panel tx ${extraClass}">
+    <div class="tx-head"><b>逐字稿</b>${notes}<button class="link" data-a="note">＋行員註記</button>
+      <div class="legend"><span><i style="background:var(--warn-100)"></i>風險線索</span><span><i style="background:var(--ok-100)"></i>可查證資訊</span></div></div>
+    <div class="tx-body" id="tx">${rows || '<p class="empty">尚無對話。按上方「播放下一句對話」或鍵盤 → 模擬對話進行。</p>'}${live}</div>
+  </section>`;
+}
+
+function factsBlock() {
+  const known = [['收款帳戶首次往來', '交易資料'], ['資金來自今日解約定存', '交易資料'], ['收款帳戶開戶 21 天，近 7 日 6 人匯入', '帳戶查詢']];
+  if (has('safeacct')) known.push(['來電號碼有 37 筆詐騙回報', '號碼查詢']);
+  if (has('purpose')) known.unshift(['用途陳述：匯給外孫買房', '客戶陳述']);
+  if (has('call165')) known.push(['165 專員說明為常見假檢警手法', '165 通話']);
+  if (has('decide')) known.push(['客戶決定今日暫不匯款', '客戶陳述']);
+  const unknown = [];
+  if (!has('safeacct')) unknown.push('收款人真實身分');
+  if (has('authority') && !has('call165')) unknown.push('「檢察官」身分是否屬實');
+  return `<div class="facts">
+    <div><h5><i style="background:var(--ok-700)"></i>已知事實</h5><ul>${known.map(([a, b]) => `<li>${a}<em>${b}</em></li>`).join('')}</ul></div>
+    <div><h5><i style="background:var(--warn-500)"></i>待確認</h5><ul>${unknown.length ? unknown.map(a => `<li>${a}</li>`).join('') : '<li class="empty">目前沒有</li>'}</ul></div>
+  </div>`;
+}
+
+function acctCard() {
+  return `<div class="tcard warnish"><div class="lbl">收款帳戶查詢<code>check_beneficiary_account</code></div>
+    <div class="kvl"><span>帳戶</span><div>某銀行 ***-***-4417</div><span>警示帳戶</span><div>未列入</div><span>開戶</span><div class="flag">21 天前</div><span>近 7 日</span><div class="flag">6 位不同客戶匯入</div></div>
+    <p class="src-note">查自：模擬聯防資料 v0.1・人頭帳戶特徵僅供參考，不代表收款人身分</p></div>`;
+}
+function callerCard() {
+  if (!has('safeacct')) return '';
+  return `<div class="tcard"><div class="lbl">對方資訊卡<code>extract_caller_info</code></div>
+    <div class="kvl"><span>自稱</span><div>地檢署 陳檢察官</div><span>來電</span><div>(02) 2■■■-5566<br><b class="flag">37 筆詐騙回報・非官方號碼</b></div><span>要求</span><div>匯至「監管帳戶」、對家人保密</div><span>官方查證</span><div>地檢署官方總機已列出，可獨立回撥</div></div>
+    <p class="src-note">號碼查自：模擬詐騙電話資料庫（check_phone_number）・官方電話查自：模擬通訊錄（lookup_official_contact）</p></div>`;
+}
+
+/* idle */
+function vIdle() {
+  return demobar() + topbar() + `<main class="main center"><div class="idle-wrap">
+    <section class="card">
+      <div class="eyebrow2">下一位客戶・櫃台 03</div>
+      <h2>臨櫃匯款：交易資料已輸入</h2>
+      <p class="lead">確認資料無誤後開始服務。客戶螢幕會先顯示錄音與資料使用告知。</p>
+      <div class="form">
+        <div class="field"><label>客戶</label><div class="inp">林○○（78 歲）</div></div>
+        <div class="field"><label>扣款帳戶</label><div class="inp">***-***-2031</div></div>
+        <div class="field"><label>交易類型</label><div class="inp">臨櫃匯出（跨行）</div></div>
+        <div class="field"><label>金額</label><div class="inp">NT$ 800,000</div></div>
+        <div class="field"><label>收款帳戶</label><div class="inp">某銀行 ***-***-4417</div></div>
+        <div class="field"><label>資金來源</label><div class="inp">今日提前解約定存</div></div>
+      </div>
+      <div class="actions"><button class="btn btn-primary" data-a="start">開始臨櫃服務</button></div>
+    </section>
+    <section class="card">
+      <div class="eyebrow2" style="color:var(--warn-700)">交易訊號（規則 R1）</div>
+      <h2>這筆交易有 3 個需要留意的訊號</h2>
+      <p class="lead" style="margin-bottom:0">Agent 已在交易輸入時查詢客戶基準與收款帳戶（唯讀）。</p>
+      <div class="sig-list">
+        <div class="sig-row"><span class="dot"></span>首次往來收款人<em>交易資料</em></div>
+        <div class="sig-row"><span class="dot"></span>今日提前解約定存<em>交易資料</em></div>
+        <div class="sig-row"><span class="dot"></span>金額為 3 年內最高<em>交易資料</em></div>
+      </div>
+      ${acctCard()}
+      <div style="height:14px"></div>
+      <div class="callout">這些只是交易層面的訊號，<b>不代表詐騙</b>。AI 需要客戶同意錄音後才會開始聆聽，並在有具體線索時才提議開案。</div>
+    </section>
+  </div></main>` + bottombar('', `<button class="btn btn-primary" data-a="start">開始臨櫃服務 →</button>`);
+}
+
+/* consent */
+function vConsent() {
+  return demobar() + topbar() + caseStrip() + `<main class="main center"><div class="consent-wrap">
+    <section class="card">
+      <div class="waiting"><span class="dots"><i></i><i></i><i></i></span>等待客戶在客戶螢幕上確認</div>
+      <div class="mini">
+        <div class="mt">客戶螢幕目前顯示</div>
+        <h4>為了保障您的權益，<br>這次服務會錄音</h4>
+        <p>錄音只用在這次服務，幫助行員確認交易安全。您可以不同意，不影響辦理業務。</p>
+        <div class="mbtns"><span class="yes">同意錄音</span><span class="no">不同意</span></div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="eyebrow2">如果客戶有疑問，可以這樣說明</div>
+      <div class="script">「林伯伯，大額匯款我們都會多確認一下。錄音只用在這次服務，是為了保護您的錢。如果您不想錄音也沒關係，一樣可以辦。」</div>
+      <p class="lead" style="margin:16px 0 0">客戶同意前，系統<b>不會</b>擷取任何聲音。</p>
+    </section>
+  </div></main>` + bottombar(`<button class="btn btn-outline" data-a="reset">取消服務</button>`, '');
+}
+
+function vDeclined() {
+  return demobar() + topbar() + caseStrip() + `<main class="main center"><div style="width:100%;max-width:820px">
+    <section class="card">
+      <div class="banner warn">客戶未同意錄音。AI 不會聆聽，請依一般流程辦理。</div>
+      <p class="lead" style="margin-top:16px">你仍然可以依交易訊號進行一般關懷，並把重點手動記錄在案件中。如果客戶改變心意，可以重新詢問。</p>
+      <div class="actions"><button class="btn btn-outline" data-a="reask">重新詢問客戶</button><button class="btn btn-primary" data-a="reset">結束服務</button></div>
+    </section></div></main>` + bottombar('', '');
+}
+
+/* listening */
+function vListening() {
+  const obs = [];
+  obs.push(['var(--warn-500)', '交易訊號：首次往來、解約定存、金額偏高', '規則 R1']);
+  if (has('purpose')) obs.push(['var(--ok-700)', '取得用途陳述：匯給外孫買房', '客戶陳述・可後續查證']);
+  if (has('authority')) obs.push(['var(--warn-500)', '出現權威人士與保密要求：「檢察官」「不能跟他講」', '對話線索']);
+  const status = S.proposalDeclined
+    ? `<div class="banner info">已記錄不開案。AI 持續聆聽中。<button class="btn btn-outline" data-a="manualOpen">改為開案</button></div>`
+    : `<div class="status-box">${has('authority') ? '已提議開案，等待行員決定。' : '目前沒有足夠線索，<b>不建議開案</b>。AI 會在出現具體線索時提議。'}</div>`;
+  return demobar() + topbar() + caseStrip() + `<main class="main two">
+    ${transcriptPanel()}
+    <section class="panel watch">
+      <h3>AI 觀察中 <span class="obs" style="margin-left:auto">未開案</span></h3>
+      ${status}
+      <div style="display:grid;gap:12px">${obs.map(([c, a, b]) => `<div class="ob"><i style="background:${c}"></i><div>${a}<em>${b}</em></div></div>`).join('')}</div>
+      ${acctCard()}
+      ${factsBlock()}
+    </section>
+  </main>` + bottombar(`<button class="btn btn-outline" data-a="toggleRec">${S.recording ? '暫停錄音' : '恢復錄音'}</button>`, '');
+}
+
+/* sop */
+function doNow() {
+  if (S.step === 1) {
+    if (!S.adopted2) {
+      const text = S.sayText ?? SAY2[S.sayIdx];
+      const say = S.editing
+        ? `<div class="say editing"><small>修改說法</small><textarea id="sayEdit">${text}</textarea></div>`
+        : `<div class="say"><small>建議說法（可修改）・${S.sayIdx + 1}/3</small>${text}</div>`;
+      const foot = S.editing
+        ? `<button class="btn btn-primary" data-a="saveEdit">使用修改後的說法</button><button class="btn btn-ghost" data-a="cancelEdit">取消</button>`
+        : `<button class="btn btn-primary" data-a="adopt">採用這個說法</button><button class="btn btn-outline" data-a="edit">修改</button><button class="btn btn-ghost" data-a="alt">換一個問法</button>`;
+      return hero('步驟 2 確認收款人', '放慢節奏，請客戶說說「檢察官」怎麼聯絡他', say, foot);
+    }
+    const done = has('prewarned');
+    return hero('步驟 2 確認收款人', done ? '收款人身分與用途說法不一致，可以進入下一步' : '仔細聽客戶說明，留意是否提到把錢轉到其他帳戶',
+      `<div class="waiting-line">已採用說法，等待客戶回應…</div>` +
+      (done ? `<div class="hint-done">✓ AI 判斷此步驟目標可能已達成，請確認後按右下角「確認此步驟完成」（依據 ${hhmmss(S.turns.at(-1).t)} 之前的對話）</div>` : ''), '');
+  }
+  if (S.step === 2) {
+    const pushBtn = S.push ? `<span class="push-state ${S.push}">${S.push === 'sent' ? `● 已推送 ${S.pushItem}，等待客戶閱讀` : `✓ 客戶已看完 ${S.pushItem}`}</span>` : `<button class="btn btn-outline" data-a="openPush">預覽並推送到客戶螢幕</button>`;
+    const say = S.adopted3 ? `<div class="waiting-line">已採用說法${S.push === 'read' ? '，等待客戶回應…' : '，請推送官方查證說明或相似案例給客戶看'}</div>` : `<div class="say"><small>建議說法（可修改）</small>${SAY3}</div>`;
+    const foot = (S.adopted3 ? '' : `<button class="btn btn-primary" data-a="adopt">採用這個說法</button>`) + pushBtn
+      + (S.dialed && !has('decide') ? `<span class="push-state sent">☎ 165 擴音通話中</span>` : '')
+      + (has('decide') ? `<span class="hint-done" style="margin:0">✓ 客戶已自行查證並表達決定</span>` : '')
+      + (pendingTool('dial_165_speaker') ? `<span class="push-state sent">→ Agent 已準備撥號，請在中間欄核准</span>` : '');
+    return hero('步驟 3 官方查證', has('want165') && !S.dialed ? '客戶願意打 165，協助撥號並開擴音' : '陪客戶一起看官方查證說明，邀請客戶打 165', say, foot);
+  }
+  // step 3 = 處置決定
+  const o = [
+    ['withdraw', '撤回此次模擬交易', '客戶決定不匯款，請客戶在螢幕上確認'],
+    ['review', '客戶仍要匯款 → 請求主管覆核', '依 Demo Policy，疑似假冒檢警需主管覆核'],
+    ['hold', '暫緩交易', '請客戶回家與家人討論後再來'],
+  ];
+  return hero('步驟 4 處置決定', '依客戶的決定處理這筆交易',
+    `<div class="opts">${o.map(([v, t, d]) => `<button class="opt ${S.decision === v ? 'on' : ''}" data-a="decide" data-v="${v}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>`, '');
+}
+function hero(eyebrow, title, body, foot) {
+  return `<section class="panel donow"><div class="eyebrow">● 現在請做・${eyebrow}</div><h1>${title}</h1>${body}${foot ? `<div class="donow-foot">${foot}<span class="auto">✦ 依對話自動更新・rev ${S.events.length}</span></div>` : ''}</section>`;
+}
+
+function advicePanel() {
+  const cards = [];
+  if (has('authority')) cards.push({ k: 'care', cls: 'care', tag: '關懷', html: '<p><b>客戶提到「講了會害到他」，可能正承受壓力。</b>先肯定他願意說出來，不要急著反駁。</p>' });
+  if (has('prewarned')) cards.push({ k: 'prewarned', cls: 'act', tag: '行動', chk: 'prewarned', html: '<p><b>避免說「詐騙」兩個字。</b>對方已預先告訴客戶「銀行會說你被騙」，直接警告會讓他更相信對方。</p>' });
+  if (has('safeacct')) cards.push({ k: 'hangup', cls: 'act', tag: '行動', chk: 'hangup', html: '<p>可以邀請客戶<b>先掛掉電話</b>，說明「我們辦手續需要您專心一下」。</p>' });
+  if (has('safeacct')) cards.push({ k: 'info', cls: 'info', tag: '資訊', html: `<p>「檢警辦案<b>不會要求民眾匯款到監管帳戶</b>，也不會用電話辦案或要求保密。」</p><div class="push-row">${S.pushItem === 'TPL-POLICE-01' ? `<span class="push-state ${S.push}">${S.push === 'sent' ? '● 已推送，等待客戶閱讀' : '✓ 客戶已閱讀'}</span>` : `<button class="btn ${S.push === 'sent' ? 'btn-outline' : 'btn-primary'}" data-a="openPush" ${S.push === 'sent' ? 'disabled' : ''}>預覽並推送到客戶螢幕</button>`}<span class="code">TPL-POLICE-01</span></div>` });
+  const map = { care: 'care', act: 'act', info: 'info' };
+  const shown = cards.filter(c => S.filter === 'all' || map[c.cls] === S.filter);
+  const tabs = [['care', '關懷'], ['act', '行動'], ['info', '資訊'], ['all', '全部']].map(([v, t]) => `<button class="${S.filter === v ? 'on' : ''}" data-a="filter" data-v="${v}">${t}</button>`).join('');
+  const body = shown.map(c => `<div class="g ${c.cls} ${S.newGuide.has(c.k) ? 'new' : ''}"><span class="tag">${c.tag}</span>${c.html}${c.chk ? `<button class="chk ${S.checks[c.chk] ? 'on' : ''}" data-a="check" data-v="${c.chk}" title="標記為已執行">${S.checks[c.chk] ? '✓' : ''}</button>` : ''}</div>`).join('');
+  return `<div class="subtabs">${tabs}</div>${body || '<p class="empty">目前沒有其他建議。</p>'}`;
+}
+
+function approvalCard() {
+  return pendingTools().map(tc => {
+    const c = tc.caseId ? CASES.find(x => x.id === tc.caseId) : null;
+    const title = c ? `顯示相似案例「${c.title}」給客戶看` : tc.title;
+    const btn = { show_customer_case: '預覽並核准', show_customer_comparison: '預覽並核准', dial_165_speaker: '核准並撥號', notify_trusted_contact: '核准（再送主管覆核）' }[tc.name];
+    const lvl = tc.name === 'notify_trusted_contact' ? 'Agent 想要採取行動・需要你和主管核准' : 'Agent 想要採取行動・需要你核准';
+    return `<div class="approve"><div class="who2"><span class="bot">AI</span>${lvl}</div>
+      <div class="call">${tc.name}(${tc.args})</div>
+      <p><b>${title}。</b></p><p style="margin-top:4px">${tc.why}</p>
+      <div class="row"><button class="btn btn-primary" data-a="approveTool" data-v="${tc.id}">${btn}</button><button class="btn btn-ghost" data-a="rejectTool" data-v="${tc.id}">不要</button></div></div>`;
+  }).join('');
+}
+function casesPanel() {
+  const cur = curPatterns(); const m = matches();
+  const chips = cur.map(k => `<span class="pchip">${PATTERNS[k].t}<small>${PATTERNS[k].src}</small></span>`).join('');
+  const cards = m.map((c, i) => `<div class="kcase ${i === 0 ? 'top' : ''}">
+      <div class="kh"><span class="kid">${c.id}</span><span class="ktype">${c.type}</span><span class="score">符合 ${c.hit.length}/${c.p.length} 個特徵</span></div>
+      <div class="bar"><i style="width:${Math.round(c.score * 100)}%"></i></div>
+      <h4>${c.title}</h4><div class="ksum">${c.sum}</div>
+      <div class="detect">${c.p.map(k => `<span class="pchip ${c.hit.includes(k) ? 'hit' : 'miss'}">${PATTERNS[k].t}</span>`).join('')}</div>
+      <div class="row"><button class="btn btn-outline" data-a="previewCase" data-v="${c.id}">預覽客戶版並推送</button></div>
+    </div>`).join('');
+  return `<div class="sec-lbl">目前偵測到的特徵（${cur.length}）</div><div class="detect">${chips}</div>
+    <div class="sec-lbl" style="margin-top:6px">相似案例・依特徵比對</div>
+    ${cards || '<p class="empty">目前只有交易訊號，尚不足以比對案例。</p>'}
+    <p class="src-note">案例庫為示範資料，依 165 公開宣導常見手法改寫，非真實新聞。灰色虛線特徵＝本案尚未出現。</p>`;
+}
+function agentPanel() {
+  const st = { ok: ['ok', '已執行'], pending: ['pending', '等待核准'], rej: ['rej', '已拒絕'], waitsup: ['pending', '等待主管覆核'], expired: ['rej', '已過期'] };
+  const rows = S.tools.slice().reverse().map(tc => `<div class="tool ${tc.status === 'ok' ? 'ok' : tc.status === 'waitsup' ? 'pending' : tc.status === 'expired' ? 'rej' : tc.status}">
+      <div class="th"><code>${tc.name}</code>${tc.auto ? '<span class="tstat auto">自動・唯讀</span>' : tc.by === 'teller' ? '<span class="tstat auto">行員確認</span>' : ''}<span class="tstat ${st[tc.status][0]}">${st[tc.status][1]}</span><span class="t">${hhmmss(tc.t)}</span></div>
+      <div class="args">${tc.args}</div>${tc.res ? `<div class="res">→ ${tc.res}</div>` : ''}${tc.why && tc.status !== 'ok' ? `<div class="res">理由：${tc.why}</div>` : ''}
+    </div>`).join('');
+  return `${rows || '<p class="empty">Agent 尚未呼叫任何工具。</p>'}
+    <div class="perm"><b>Agent 權限分級</b><br>
+      <b>① 自動執行（唯讀）</b>：get_customer_baseline、get_prior_care_cases、check_beneficiary_account、extract_caller_info、check_phone_number、lookup_official_contact、search_similar_cases、draft_review_packet<br>
+      <b>② 需行員核准</b>：show_customer_case、show_customer_comparison、dial_165_speaker、speak_to_customer、hold_transaction、cancel_mock_transaction、request_supervisor_review<br>
+      <b>③ 需行員＋主管核准</b>：notify_trusted_contact<br>
+      <b>④ 結案後（行員勾選確認）</b>：schedule_followup、draft_police_report、submit_case_pattern<br>
+      <b>✕ 無法呼叫</b>：轉帳、凍結帳戶、直接通報警方、聯絡未登記的親友</div>`;
+}
+function guidePanel() {
+  const m = matches().length, newTools = S.tools.length - S.seenTools, pend = pendingTools().length;
+  const tabs = [['advice', '建議', ''], ['cases', '相似案例', m ? `<span class="n">${m}</span>` : ''], ['agent', 'Agent 動作', pend ? `<span class="n alert">${pend}</span>` : (newTools > 0 && S.mtab !== 'agent' ? `<span class="n">${newTools}</span>` : '')]]
+    .map(([v, t, n]) => `<button class="${S.mtab === v ? 'on' : ''}" data-a="mtab" data-v="${v}">${t}${n}</button>`).join('');
+  const body = S.mtab === 'cases' ? casesPanel() : S.mtab === 'agent' ? agentPanel() : advicePanel();
+  return `<section class="panel guide"><div class="mtabs">${tabs}</div>${approvalCard()}${body}</section>`;
+}
+
+function findPanel() {
+  const codes = ['AUTHORITY_CLAIM', 'SECRECY_REQUEST'];
+  if (has('safeacct')) codes.push('SAFE_ACCOUNT'); if (has('prewarned')) codes.push('PRE_WARNED');
+  const wa = S.warn === 'active' ? `<button class="btn btn-outline" data-a="warnRead">已讀</button><button class="btn btn-ghost" data-a="warnDismiss">排除（需填理由）</button>`
+    : S.warn === 'ack' ? `<small>✓ 已讀・T-0123</small><button class="btn btn-ghost" data-a="warnDismiss">排除</button>` : `<small>已排除：${S.warnReason}</small>`;
+  const turns = S.turns.filter(x => x.fx);
+  const tOf = (k) => { const x = turns.find(y => y.fx === k); return x ? hhmmss(x.t) : ''; };
+  return `<section class="panel find">
+    <h3>案件重點</h3>
+    <div class="alert ${S.warn === 'dismissed' ? 'dismissed' : ''}">
+      <div class="alert-head"><span class="sev">⚠ 警示・高</span><b>疑似假冒檢警</b></div>
+      <div class="note">尚未確認為詐騙・需行員判斷</div>
+      <div class="codes">${codes.map(c => `<span class="code">${c}</span>`).join('')}</div>
+      <div class="alert-actions">${wa}</div>
+    </div>
+    ${callerCard()}
+    ${has('safeacct') ? `<div class="contra"><div class="lbl">↔ 前後說法不一致</div><div class="v"><span>${tOf('purpose')}</span><div>用途是「匯給外孫買房」</div><span>${tOf('safeacct')}</span><div>用途是「放到監管帳戶」</div></div></div>` : ''}
+    <p class="summary">${has('safeacct')
+      ? '客戶表示接到自稱檢察官的電話，被告知帳戶涉及洗錢，需把資金轉入監管帳戶，且被要求對家人保密。收款帳戶首次往來，資金來自今日解約的定存。'
+      : '客戶表示款項要匯給外孫買房，但提到「檢察官說案子還在查」且不能告知外孫。收款帳戶首次往來，資金來自今日解約的定存。'}</p>
+    ${has('prewarned') ? `<div class="approach"><div class="lbl">➤ 溝通策略：先問，不要先警告</div><p>用問題讓客戶自己發現矛盾，例如「真的檢察官會要您把錢匯出去嗎？」比直接說「這是詐騙」更容易被接受。</p></div>` : ''}
+    ${acctCard()}
+    ${factsBlock()}
+  </section>`;
+}
+
+function vSop() {
+  const canNext = (S.step === 1 && has('prewarned')) || (S.step === 2 && has('decide'));
+  const right = S.step < 3
+    ? `<button class="btn btn-ghost" data-a="toggleRec">${S.recording ? '暫停錄音' : '恢復錄音'}</button><button class="btn ${canNext ? 'btn-primary' : 'btn-outline'}" data-a="stepDone">確認此步驟完成 →</button>`
+    : `<button class="btn btn-primary" data-a="toClose" ${S.decision ? '' : 'disabled'}>前往結案 →</button>`;
+  return demobar() + topbar() + caseStrip() + `<main class="main">
+    <div class="col">${doNow()}${transcriptPanel()}</div>
+    ${guidePanel()}
+    ${findPanel()}
+  </main>` + bottombar(`<button class="btn btn-outline" data-a="note">記錄行員觀察</button><button class="btn btn-outline" data-a="review" ${S.review ? 'disabled' : ''}>請求主管覆核</button>`, right);
+}
+
+/* close */
+function timeline(evts) {
+  return `<ul class="tl">${evts.map(e => `<li><span>${hhmmss(e.t)}</span><div><code>${e.type}</code>${e.text}</div></li>`).join('')}</ul>`;
+}
+function vClose() {
+  return demobar() + topbar() + caseStrip() + `<main class="main center"><div class="close-wrap">
+    <section class="card">
+      <div class="eyebrow2">結案・${S.caseId}</div>
+      <h2>確認結果與理由</h2>
+      <p class="lead">結果與理由會寫入稽核紀錄。不需要、也不應該標記「確定詐騙」。</p>
+      <div style="display:grid;gap:8px">${OUTCOMES.map(o => `<div class="radio ${S.outcome === o.id ? 'on' : ''}" data-a="pickOutcome" data-v="${o.id}"><i></i><div><b>${o.t}</b><span>${o.d}</span></div></div>`).join('')}</div>
+      <h5 style="font-size:12px;color:var(--ink-400);margin:18px 0 8px">結案理由（AI 草擬，可修改）</h5>
+      <textarea class="ta" id="closeTa">${S.closeReason}</textarea>
+      <h5 style="font-size:12px;color:var(--ink-400);margin:18px 0 8px">結案後續動作（Agent 建議，可取消）</h5>
+      <div class="follow">${FOLLOWS.map(f => `<div class="fitem ${S.follow[f.k] ? 'on' : ''}" data-a="toggleFollow" data-v="${f.k}"><span class="box">${S.follow[f.k] ? '✓' : ''}</span><div><b>${f.t}<code>${f.tool}</code></b><span>${f.d}</span>${f.draft ? `<details onclick="event.stopPropagation()"><summary>查看草稿</summary><pre>${f.draft}</pre></details>` : ''}</div></div>`).join('')}</div>
+      <div class="actions"><button class="btn btn-outline" data-a="backToSop">返回</button><button class="btn btn-primary" data-a="confirmClose">確認結案</button></div>
+    </section>
+    <section class="card"><div class="eyebrow2">案件時間軸</div><h2>${S.events.length} 筆紀錄</h2>${timeline(S.events)}</section>
+  </div></main>` + bottombar('', '');
+}
+function vClosed() {
+  const o = OUTCOMES.find(x => x.id === S.outcome);
+  const mins = Math.round((S.events.at(-1).t - S.events[0].t) / 60);
+  return demobar() + topbar() + caseStrip() + `<main class="main center"><div style="width:100%;max-width:860px">
+    <section class="card">
+      <div class="eyebrow2" style="color:var(--ok-700)">✓ 已結案</div>
+      <h2>${S.caseId}：${o.t}</h2>
+      <p class="lead">此為<b>模擬案例完成查證</b>，非真實交易攔阻。客戶螢幕已清空並回到待機畫面。</p>
+      <div class="stats">
+        <div class="stat"><b>${mins} 分</b><span>服務時間（模擬）</span></div>
+        <div class="stat"><b>${S.tools.length}</b><span>Agent 工具呼叫</span></div>
+        <div class="stat"><b>${S.adoptCount}</b><span>行員採用說法</span></div>
+        <div class="stat"><b>${S.events.length}</b><span>稽核紀錄</span></div>
+      </div>
+      <div class="script" style="font-size:14px">${S.closeReason}</div>
+      <h5 style="font-size:12px;color:var(--ink-400);margin:18px 0 8px">已執行的後續動作</h5>
+      <ul class="donelist">${S.doneFollows.length ? S.doneFollows.map(f => `<li><code>${f.tool}</code>${f.res}</li>`).join('') : '<li class="empty">無</li>'}</ul>
+      <div class="actions"><button class="btn btn-outline" data-a="drawer">查看完整稽核紀錄</button><button class="btn btn-primary" data-a="reset">開始下一位客戶</button></div>
+    </section></div></main>` + bottombar('', '');
+}
+
+/* modals */
+function modal() {
+  if (!S.modal) return '';
+  let h = '';
+  if (S.modal === 'proposal') {
+    const q = S.turns.filter(x => x.fx === 'authority' || x.fx === 'purpose');
+    h = `<div class="eyebrow2">AI 開案提議</div><h2>建議開案進行關懷：疑似假冒檢警</h2>
+      <p class="lead">AI 不會自行開案。請依你的判斷決定。</p>
+      <div class="sec"><h5>交易訊號與查詢結果</h5><div class="sigs" style="flex-wrap:wrap"><span class="sig">首次往來收款人</span><span class="sig">今日提前解約定存</span><span class="sig">金額為 3 年內最高</span><span class="sig">收款帳戶：開戶 21 天、近 7 日 6 人匯入</span></div></div>
+      <div class="sec"><h5>對話線索</h5>${q.map(x => `<div class="quote">「${x.html.replace(/<[^>]+>/g, '')}」<span>客戶陳述・${hhmmss(x.t)}</span></div>`).join('')}</div>
+      <div class="sec"><h5>原因</h5><div class="codes"><span class="code">AUTHORITY_CLAIM</span><span class="code">SECRECY_REQUEST</span><span class="code">FIRST_BENEFICIARY</span></div></div>
+      <div class="foot"><span class="note">尚未確認為詐騙</span><button class="btn btn-outline" data-a="declineCase">不開案</button><button class="btn btn-primary" data-a="acceptCase">同意開案</button></div>`;
+  }
+  if (S.modal === 'decline') {
+    const rs = ['客戶已提供合理說明', '已知的固定往來對象', '客戶拒絕繼續對話', '其他（稍後補充）'];
+    h = `<h2>不開案的理由</h2><p class="lead">理由會寫入稽核紀錄。</p>
+      <div class="chipset">${rs.map(r => `<button class="chipbtn ${S.declineReason === r ? 'on' : ''}" data-a="pickDecline" data-v="${r}">${r}</button>`).join('')}</div>
+      <div class="foot"><button class="btn btn-ghost" data-a="backToProposal">返回</button><button class="btn btn-primary" data-a="confirmDecline" ${S.declineReason ? '' : 'disabled'}>確認不開案</button></div>`;
+  }
+  if (S.modal === 'push') {
+    h = `<div class="eyebrow2">推送到客戶螢幕・TPL-POLICE-01（已核准模板）</div><h2>預覽客戶會看到的內容</h2>
+      <p class="lead">內容不含任何風險判斷或「詐騙」字眼。客戶只能按「我看完了」。</p>
+      <div class="preview"><h4>真正的<em>檢察官、警察</em>，<br>不會要您匯款或交錢</h4><p>也不會要您保密、不讓家人知道。不用急，我們陪您一起確認。</p>
+        <ul><li>① 先把電話掛掉</li><li>② 打 165 問問看</li><li>③ 跟家人說一聲</li></ul><div class="pbtn">我看完了</div></div>
+      <div class="foot"><label class="spk"><input type="checkbox" id="spk"> 同時用台語唸給客戶聽 <code>speak_to_customer</code></label><a class="link" href="customer.html" target="_blank">完整預覽 ↗</a><button class="btn btn-ghost" data-a="closeModal">取消</button><button class="btn btn-primary" data-a="confirmPush">確認推送</button></div>`;
+  }
+  if (S.modal === 'case') {
+    const c = CASES.find(x => x.id === S.pushCase); const tc = pendingTool('show_customer_case');
+    const m = matches().find(x => x.id === c.id);
+    h = `<div class="eyebrow2">${tc && tc.caseId === c.id ? 'Agent 提議・show_customer_case' : '行員推送'}・${c.id}</div><h2>預覽客戶會看到的相似案例</h2>
+      <p class="lead">大字、簡短，不提客戶本人，也不出現「您被騙了」。${m ? `本案符合其中 ${m.hit.length}/${c.p.length} 個特徵。` : ''}</p>
+      <div class="cpreview"><span class="ck">跟您很像的狀況（示範案例）</span><h4>${c.cust.h}</h4>
+        <ol>${c.cust.s.map(x => `<li>${x}</li>`).join('')}</ol><div class="end">${c.cust.end}</div>
+        <div class="tip">真的檢察官、警察，不會要您匯款或交錢。可以打 165 問問看。</div>
+        <p class="src-note">示範案例・依 165 公開宣導常見手法改寫，非真實新聞</p></div>
+      <div class="foot"><label class="spk"><input type="checkbox" id="spk"> 同時用台語唸給客戶聽 <code>speak_to_customer</code></label><button class="btn btn-ghost" data-a="closeModal">取消</button><button class="btn btn-primary" data-a="confirmCase">${tc && tc.caseId === c.id ? '核准並顯示' : '確認推送'}</button></div>`;
+  }
+  if (S.modal === 'compare') {
+    const rows = [['打電話說您的帳戶涉及洗錢', '會寄紙本傳票，不會用電話辦案'], ['要您把錢匯到「監管帳戶」', '不會要民眾匯款或交錢'], ['叫您不要告訴家人', '不會要求您對家人保密'], ['說「銀行的人會說你被騙」', '銀行行員是在保護您的錢']];
+    h = `<div class="eyebrow2">Agent 提議・show_customer_comparison</div><h2>預覽客戶會看到的對照表</h2>
+      <p class="lead">左邊是客戶剛剛說過的狀況（不寫客戶姓名），右邊是官方的做法。</p>
+      <div class="cpreview"><span class="ck">一起比比看</span>
+        <table class="cmp"><tr><th>您遇到的</th><th>真正的檢察官、警察</th></tr>${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
+        <div class="tip">不確定的話，可以打 165 問問看。</div></div>
+      <div class="foot"><label class="spk"><input type="checkbox" id="spk"> 同時用台語唸給客戶聽 <code>speak_to_customer</code></label><button class="btn btn-ghost" data-a="closeModal">取消</button><button class="btn btn-primary" data-a="confirmCompare">核准並顯示</button></div>`;
+  }
+  if (S.modal === 'dismiss') {
+    h = `<h2>排除警示</h2><p class="lead">請說明排除理由。原始證據與判斷過程會完整保留。</p>
+      <textarea class="ta" id="dismissTa" placeholder="例如：已確認收款人為客戶親屬，並看過買賣契約"></textarea>
+      <div class="foot"><button class="btn btn-ghost" data-a="closeModal">取消</button><button class="btn btn-primary" data-a="confirmDismiss">確認排除</button></div>`;
+  }
+  if (S.modal === 'note') {
+    h = `<h2>新增行員觀察</h2><p class="lead">記錄你在現場看到、但錄音聽不到的情況。</p>
+      <div class="chipset">${NOTE_CHIPS.map(n => `<button class="chipbtn ${S.notes.includes(n) ? 'on' : ''}" data-a="addNote" data-v="${n}">${n}</button>`).join('')}</div>
+      <div class="foot"><button class="btn btn-ghost" data-a="closeModal">關閉</button></div>`;
+  }
+  if (S.modal === 'review') {
+    h = `<h2>請求主管覆核</h2><p class="lead">主管會看到案件重點、警示與完整對話紀錄。</p>
+      <div class="script" style="font-size:14px"><b>Agent 整理的覆核摘要</b>（draft_review_packet）<br>疑似假冒檢警：客戶被要求將資金轉入「監管帳戶」並對家人保密，前後用途說法不一致。來電號碼有 37 筆詐騙回報；收款帳戶開戶 21 天、近 7 日 6 人匯入。</div>
+      <div class="foot"><button class="btn btn-ghost" data-a="closeModal">取消</button><button class="btn btn-primary" data-a="sendReview">送出覆核請求</button></div>`;
+  }
+  return `<div class="scrim"><div class="modal">${h}</div></div>`;
+}
+function drawer() {
+  if (!S.drawer) return '';
+  return `<aside class="drawer"><header><b>稽核紀錄（${S.events.length}）</b><button class="btn btn-outline" data-a="drawer">關閉</button></header>
+    ${S.events.length ? timeline(S.events.slice().reverse()) : '<p class="empty" style="padding:22px">尚無紀錄</p>'}</aside>`;
+}
+
+function render() {
+  const v = { idle: vIdle, consent: vConsent, declined: vDeclined, listening: vListening, sop: vSop, close: vClose, closed: vClosed }[S.phase]();
+  $('#app').innerHTML = v + modal() + drawer();
+  S.turns.forEach(x => x.isNew = false); S.newGuide.clear();
+  const tx = $('#tx'); if (tx) tx.scrollTop = tx.scrollHeight;
+  const ta = $('#sayEdit'); if (ta) ta.focus();
+}
+
+init();
+</script>
+</body>
+</html>

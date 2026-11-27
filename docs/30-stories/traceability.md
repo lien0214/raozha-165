@@ -1,0 +1,23 @@
+---
+id: stories.traceability
+title: 驗收總表（Traceability Matrix）
+version: 0.1
+status: draft
+last_updated: 2026-11-26
+source: _archive/rao_zha_165_bdd_spec.v0.1.md（原 §16）
+audience: [product, qa]
+tags: [traceability]
+related: [index.yaml]
+---
+
+# 驗收總表（Traceability Matrix）
+
+> 機器可讀版本見 [index.yaml](../index.yaml) 的 `stories` 區塊。
+
+| 模組 | P0 Story | P1 Story | 主要 API／事件 | 最終可見成果 |
+|---|---|---|---|---|
+| 行員工作台 | T-01～T-09、T-13 | T-10～T-12 | `cases`, `turns`, `warnings`, `review.requested` | 案件、對話、警示、下一問與結案 |
+| 客戶安全介面 | C-01～C-07 | C-08～C-10 | `customer.prompt.created`, `customer.response` | 官方查證、明確回覆、交易 Demo 狀態 |
+| 後台管理 | A-01～A-07 | A-08～A-12 | `reviews`, `knowledge`, `audit`, `evaluations` | 覆核、知識治理、稽核、指標 |
+| Agent／平台 | S-01～S-08 | S-09～S-11 | `transaction.*`, `transcript.*`, `evidence.*`, `warning.*` | 可信、即時、可重播的推理與事件流 |
+| 實驗與治理 | F-001～F-012 | Benchmark 與版本治理 | `evaluation_runs`, `replay` | 證明效果與界定限制 |

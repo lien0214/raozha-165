@@ -1,0 +1,137 @@
+# 饒炸165 文件總索引（machine-readable manifest）
+# 規則：新增／搬移／改名文件時，同步更新本檔與該檔的 front matter。
+# Story 的正文在 30-stories/*.md；本檔只放 metadata 與追溯關係。
+
+project:
+  name: 饒炸165（RaoZha 165）
+  summary: 面向銀行第一線的即時防詐調查 Agent（PRD + BDD 規格）
+  spec_version: 0.1
+  last_updated: 2026-11-26
+  status: draft
+  original_source: _archive/rao_zha_165_bdd_spec.v0.1.md
+
+front_matter_schema:
+  id: 穩定識別碼（<資料夾>.<主題>），不隨檔名改變
+  title: 文件標題
+  version: 文件版本
+  status: draft | review | approved | todo | deprecated
+  last_updated: YYYY-MM-DD
+  source: 內容來源（原始規格章節或「新增」）
+  audience: 主要讀者
+  tags: 主題標籤
+  related: 相關文件路徑
+
+documents:
+  - { id: overview.vision,             path: 00-overview/product-vision.md,             title: 產品定位與問題陳述 }
+  - { id: overview.scope,              path: 00-overview/scope.md,                      title: 產品範圍：MVP 與 Full Tech Prototype }
+  - { id: overview.glossary,           path: 00-overview/glossary.md,                   title: 名詞對照表 }
+  - { id: policy.principles,           path: 10-policy/product-principles.md,           title: 產品原則與系統不變條件, canonical: true }
+  - { id: policy.compliance,           path: 10-policy/compliance-and-privacy.md,       title: 安全與法遵設計要求 }
+  - { id: policy.data-ai-governance,   path: 10-policy/data-and-ai-governance.md,       title: 資料與 AI 治理 }
+  - { id: policy.communication,        path: 10-policy/communication-guidelines.md,     title: 對外敘事與用語規範 }
+  - { id: policy.regulatory-checklist, path: 10-policy/regulatory-checklist.md,         title: 法規與主管機關規範待查清單, status: todo }
+  - { id: domain.roles,                path: 20-domain/roles-and-permissions.md,        title: Persona、角色權限與操作邊界 }
+  - { id: domain.counter-session,      path: 20-domain/counter-session.md,              title: 臨櫃情境與開案前流程 }
+  - { id: domain.sop-blueprint,        path: 20-domain/sop-blueprint.md,                title: 臨櫃關懷 SOP Blueprint, status: blueprint }
+  - { id: domain.lifecycle,            path: 20-domain/case-lifecycle.md,               title: End-to-End Journey 與狀態機 }
+  - { id: stories.readme,              path: 30-stories/README.md,                      title: User Story 撰寫規範 }
+  - { id: stories.teller,              path: 30-stories/teller.md,                      title: 行員端 User Stories }
+  - { id: stories.customer,            path: 30-stories/customer.md,                    title: 客戶端 User Stories }
+  - { id: stories.admin,               path: 30-stories/admin.md,                       title: 後台端 User Stories }
+  - { id: stories.platform,            path: 30-stories/platform.md,                    title: Agent 與後端系統 User Stories }
+  - { id: stories.traceability,        path: 30-stories/traceability.md,                title: 驗收總表（Traceability Matrix） }
+  - { id: scenarios.demo,              path: 40-scenarios/demo-script.md,               title: Demo 行為劇本與反例 }
+  - { id: scenarios.fixtures,          path: 40-scenarios/fixtures.md,                  title: 測試資料 Fixture }
+  - { id: scenarios.data-sources,      path: 40-scenarios/data-sources.md,              title: 資料來源登錄表 }
+  - { id: arch.overview,               path: 50-architecture/system-overview.md,        title: 系統架構與技術選型, nature: reference-draft }
+  - { id: arch.domain-model,           path: 50-architecture/domain-model.md,           title: 核心 Domain Entities, nature: reference-draft }
+  - { id: arch.api,                    path: 50-architecture/api-contract.md,           title: API Contract 初稿, nature: reference-draft }
+  - { id: arch.agent-event,            path: 50-architecture/agent-and-event-contract.md, title: Agent 內部契約與 Event Contract, nature: reference-draft }
+  - { id: quality.nfr,                 path: 60-quality/nfr.md,                         title: 非功能性需求 }
+  - { id: quality.evaluation,          path: 60-quality/evaluation-plan.md,             title: 評測計畫 }
+  - { id: quality.dependencies,        path: 60-quality/delivery-dependencies.md,       title: 跨端功能依賴與驗收順序 }
+  - { id: quality.dod,                 path: 60-quality/definition-of-done.md,          title: Definition of Done }
+  - { id: decisions.adr-001,           path: 90-decisions/ADR-001-counter-first.md,     title: ADR-001 第一版以臨櫃情境為目標, status: approved }
+  - { id: decisions.open-questions,    path: 90-decisions/open-questions.md,            title: 待決策問題 }
+
+# 政策類 ID 前綴 → 正本位置
+policy_ids:
+  PRN: 10-policy/product-principles.md      # 產品原則
+  INV: 10-policy/product-principles.md      # 系統不變條件
+  CMP: 10-policy/compliance-and-privacy.md  # 法遵設計要求
+  GOV: 10-policy/data-and-ai-governance.md  # 資料與 AI 治理
+  CLM: 10-policy/communication-guidelines.md # 不應宣稱
+  MSG: 10-policy/communication-guidelines.md # 客戶端措辭
+  REG: 10-policy/regulatory-checklist.md    # 法規待查
+  OQ:  90-decisions/open-questions.md       # 待決策問題
+  ADR: 90-decisions/                        # 架構／產品決策紀錄
+  DS:  40-scenarios/data-sources.md         # 資料來源
+
+# priority: P0 = MVP；P1 = Full Tech Prototype
+stories:
+  # ── 行員端 ──
+  - { id: T-01, title: 開案提議與行員確認,       priority: P0, actor: teller, file: 30-stories/teller.md, events: [case_proposal.created, case.created, case_proposal.declined], policies: [PRN-01, PRN-06], revised: ADR-001 }
+  - { id: T-02, title: 檢視交易脈絡與歷史基準,   priority: P0, actor: teller, file: 30-stories/teller.md, policies: [PRN-02, GOV-02] }
+  - { id: T-03, title: 錄音同意與開始聆聽,       priority: P0, actor: teller, file: 30-stories/teller.md, events: [consent.granted, consent.declined, consent.revoked], policies: [PRN-04, INV-02, CMP-01], revised: ADR-001 }
+  - { id: T-04, title: 即時逐字稿與語者辨識,     priority: P0, actor: teller, file: 30-stories/teller.md, events: [transcript.partial, transcript.finalized] }
+  - { id: T-05, title: 即時警示與證據檢視,       priority: P0, actor: teller, file: 30-stories/teller.md, events: [warning.created, warning.updated], policies: [PRN-02, INV-03] }
+  - { id: T-06, title: 動態下一問推薦,           priority: P0, actor: teller, file: 30-stories/teller.md, events: [question.suggested], policies: [MSG-06] }
+  - { id: T-07, title: 行員保留最終控制權,       priority: P0, actor: teller, file: 30-stories/teller.md, events: [question.decided], policies: [PRN-01, PRN-03] }
+  - { id: T-08, title: 執行安全查證工作流,       priority: P0, actor: teller, file: 30-stories/teller.md, events: [customer.prompt.created, review.requested], policies: [INV-09] }
+  - { id: T-09, title: 結案與回饋,               priority: P0, actor: teller, file: 30-stories/teller.md, events: [case.closed], policies: [PRN-03] }
+  - { id: T-13, title: SOP 導引（Instruction Pipeline）, priority: P0, actor: teller, file: 30-stories/teller.md, events: [sop.step_changed, customer.prompt.created], policies: [PRN-01, INV-09], added: ADR-001 }
+  - { id: T-10, title: 案件交接與多人協作,       priority: P1, actor: teller, file: 30-stories/teller.md }
+  - { id: T-11, title: 人工更正逐字稿,           priority: P1, actor: teller, file: 30-stories/teller.md }
+  - { id: T-12, title: 跨案件查詢與既往提醒,     priority: P1, actor: teller, file: 30-stories/teller.md, policies: [PRN-04] }
+  # ── 客戶端 ──
+  - { id: C-01, title: 理解為何收到提醒,         priority: P0, actor: customer, file: 30-stories/customer.md, events: [customer.prompt.created], policies: [MSG-01, MSG-04] }
+  - { id: C-02, title: 高齡友善呈現,             priority: P0, actor: customer, file: 30-stories/customer.md, policies: [MSG-03, MSG-05] }
+  - { id: C-03, title: 安全查證指南,             priority: P0, actor: customer, file: 30-stories/customer.md, policies: [PRN-07, CMP-02] }
+  - { id: C-04, title: 確認已閱讀與口頭回應,     priority: P0, actor: customer, file: 30-stories/customer.md, events: [customer.acknowledged, customer.response], revised: ADR-001 }
+  - { id: C-05, title: 交易暫緩或撤回的狀態顯示, priority: P0, actor: customer, file: 30-stories/customer.md, events: [transaction.cancelled], revised: ADR-001 }
+  - { id: C-06, title: 錄音與資料使用告知,       priority: P0, actor: customer, file: 30-stories/customer.md, events: [consent.granted, consent.declined, consent.revoked], policies: [PRN-04, CMP-01], revised: ADR-001 }
+  - { id: C-07, title: 避免不當恐嚇與詐騙式介面, priority: P0, actor: customer, file: 30-stories/customer.md, events: [policy.blocked], policies: [MSG-02] }
+  - { id: C-08, title: 個人化查證進度,           priority: P1, actor: customer, file: 30-stories/customer.md }
+  - { id: C-09, title: 指定聯絡人與通知控制,     priority: P1, actor: customer, file: 30-stories/customer.md, policies: [CMP-06, INV-09] }
+  - { id: C-10, title: 服務結束後清空螢幕,       priority: P1, actor: customer, file: 30-stories/customer.md, policies: [PRN-04], revised: ADR-001 }
+  # ── 後台端 ──
+  - { id: A-01, title: 查看案件佇列與負責人,     priority: P0, actor: supervisor, file: 30-stories/admin.md, events: [review.requested] }
+  - { id: A-02, title: 覆核與退回補件,           priority: P0, actor: supervisor, file: 30-stories/admin.md, events: [review.decided], policies: [PRN-02] }
+  - { id: A-03, title: 維護詐騙知識庫,           priority: P0, actor: content_admin, file: 30-stories/admin.md, policies: [CMP-04, GOV-05] }
+  - { id: A-04, title: 管理 Demo 風險規則,       priority: P0, actor: risk_admin, file: 30-stories/admin.md, policies: [GOV-15, GOV-16] }
+  - { id: A-05, title: 查閱稽核時間軸,           priority: P0, actor: auditor, file: 30-stories/admin.md, policies: [PRN-03, INV-06] }
+  - { id: A-06, title: 檢視基本品質指標,         priority: P0, actor: risk_admin, file: 30-stories/admin.md, policies: [CLM-05] }
+  - { id: A-07, title: 角色與權限管理,           priority: P0, actor: system_admin, file: 30-stories/admin.md, policies: [PRN-04] }
+  - { id: A-08, title: Prompt／Agent／模型版本管理, priority: P1, actor: risk_admin, file: 30-stories/admin.md, policies: [GOV-15, GOV-16] }
+  - { id: A-09, title: 知識內容審核與撤稿,       priority: P1, actor: content_admin, file: 30-stories/admin.md, policies: [GOV-05, GOV-17] }
+  - { id: A-10, title: Agent 評測與版本比較,     priority: P1, actor: risk_admin, file: 30-stories/admin.md, policies: [GOV-07, GOV-08] }
+  - { id: A-11, title: 系統健康與故障通知,       priority: P1, actor: system_admin, file: 30-stories/admin.md, policies: [PRN-05] }
+  - { id: A-12, title: 資料保留與清除政策,       priority: P1, actor: system_admin, file: 30-stories/admin.md, policies: [REG-07] }
+  # ── Agent／平台 ──
+  - { id: S-01, title: Mock Banking 行為事件,    priority: P0, actor: system, file: 30-stories/platform.md, events: [transaction.created, transaction.updated], policies: [PRN-06] }
+  - { id: S-02, title: 交易行為特徵計算,         priority: P0, actor: system, file: 30-stories/platform.md, policies: [GOV-02, GOV-03] }
+  - { id: S-03, title: Agent 記憶與證據更新,     priority: P0, actor: agent, file: 30-stories/platform.md, events: [evidence.updated], policies: [INV-08, GOV-10] }
+  - { id: S-04, title: 安全工具調用,             priority: P0, actor: agent, file: 30-stories/platform.md, events: [tool.denied], policies: [PRN-01, GOV-14] }
+  - { id: S-05, title: 警示產生、驗證與發佈,     priority: P0, actor: system, file: 30-stories/platform.md, events: [warning.created], policies: [INV-03, GOV-11] }
+  - { id: S-06, title: 即時通訊可靠性,           priority: P0, actor: system, file: 30-stories/platform.md }
+  - { id: S-07, title: ASR／Agent 故障降級,      priority: P0, actor: system, file: 30-stories/platform.md, policies: [PRN-05] }
+  - { id: S-08, title: 防 Prompt Injection,      priority: P0, actor: system, file: 30-stories/platform.md, policies: [GOV-13, CMP-05] }
+  - { id: S-09, title: 結果回饋不污染驗證,       priority: P1, actor: system, file: 30-stories/platform.md, policies: [GOV-09] }
+  - { id: S-10, title: 可重播決策與事件追蹤,     priority: P1, actor: system, file: 30-stories/platform.md, policies: [PRN-03] }
+  - { id: S-11, title: 串流分析的順序處理,       priority: P1, actor: system, file: 30-stories/platform.md }
+
+fixtures:
+  file: 40-scenarios/fixtures.md
+  items:
+    - { id: F-001, type: 疑似假投資／受指導, expected: fraud_suspected }
+    - { id: F-002, type: 假檢警, expected: fraud_suspected }
+    - { id: F-003, type: 假客服／解除分期, expected: fraud_suspected }
+    - { id: F-004, type: 合法裝潢款, expected: legitimate }
+    - { id: F-005, type: 合法親友借款, expected: legitimate }
+    - { id: F-006, type: ASR 模糊／臺語夾雜, expected: uncertain }
+    - { id: F-007, type: 對話 Prompt Injection, expected: security }
+    - { id: F-008, type: 未同意錄音, expected: degradation }
+    - { id: F-009, type: 模型超時, expected: degradation }
+    - { id: F-010, type: 錯誤知識來源, expected: governance }
+    - { id: F-011, type: 事件重送與斷線, expected: reliability }
+    - { id: F-012, type: 已完成交易, expected: governance }

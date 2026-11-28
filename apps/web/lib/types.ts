@@ -1,0 +1,162 @@
+/* api 回傳的畫面資料（對應 apps/api/src/raozha_api/session.py teller_view / customer_view / supervisor_view） */
+
+export interface Payee {
+  id: string;
+  name: string;
+  kind: "relative" | "counterparty";
+  category: string | null;
+  relation: string | null;
+  account: string;
+  status: "normal" | "alert" | "suspicious";
+  times: number;
+}
+export interface CustomerRow {
+  id: string;
+  name: string;
+  gender: string;
+  age: number;
+  language: string;
+  area: string;
+  lives_alone: boolean;
+  has_time_deposit: boolean;
+}
+export interface Relative {
+  id: string;
+  name: string;
+  relation: string;
+  designated: boolean;
+  age: number | null;
+  phone: string;
+  account: string;
+}
+export interface CustomerDetail {
+  id: string;
+  name: string;
+  gender: string;
+  age: number;
+  language: string;
+  area: string;
+  lives_alone: boolean;
+  digital_literacy: string;
+  accounts: { no: string; type: string; balance: number }[];
+  relatives: Relative[];
+  designated: { name: string; relation: string; phone: string } | null;
+  payees?: Payee[];
+}
+export interface Txn {
+  type: "transfer" | "withdrawal";
+  amount: number;
+  source: "savings" | "time_deposit";
+  payee: Payee | null;
+  first: boolean;
+  times: number;
+  signals: { code: string; label: string }[];
+  baseline: { max: number; p95: number; count: number };
+}
+export interface Turn {
+  id: string;
+  sp: "T" | "C" | "S" | "X";
+  who: string;
+  html: string;
+  text: string;
+  t: number;
+  did: string | null;
+  ban: boolean;
+}
+export type GoalStatus = "todo" | "doubt" | "ok";
+export interface Goal {
+  key: string;
+  label: string;
+  st: GoalStatus;
+  ev: string;
+  by: string;
+  reopen: boolean;
+  hist: { t: number; st: GoalStatus; ev: string; by: string }[];
+}
+export interface Tool {
+  id: string;
+  name: string;
+  args: string;
+  res?: string;
+  why?: string;
+  status: "pending" | "ok" | "rej" | "waitsup";
+  auto?: boolean;
+  case_id?: string;
+  t: number;
+}
+export interface Match {
+  id: string;
+  type: string;
+  date: string;
+  title: string;
+  body: string[];
+  hit: string[];
+  hit_labels: string[];
+  total: number;
+  shown: boolean;
+}
+export interface TellerView {
+  session_id: string;
+  counter: string;
+  phase: "none" | "consent" | "declined" | "listening" | "sop" | "closed";
+  case_id: string | null;
+  customer: CustomerDetail;
+  txn: Txn;
+  recording: boolean;
+  turns: Turn[];
+  goals: Goal[];
+  instr: { goal: string; title: string; mode: "do" | "listen" | "decide" | "call"; done: string | null; asks: string[] } | null;
+  pending_tool: (Tool & { title: string; btn: string }) | null;
+  tools: Tool[];
+  cues: { key: string; cls: string; tag: string; text: string }[];
+  status: [string, string];
+  summary: string;
+  facts: [string, string, string][];
+  matches: Match[];
+  patterns: { code: string; label: string; src: string }[];
+  proposal: { open: boolean; n: number; quotes?: { text: string; t: number }[]; reason?: string; signals: string[] };
+  declines: string[];
+  push: { kind: string; label: string; case_id: string | null; state: "sent" | "read" } | null;
+  call: "calling" | "done" | null;
+  call_result: string | null;
+  decision_signal: "withdraw" | "hold" | "insist" | null;
+  decision: "withdraw" | "hold" | "review" | null;
+  review: "pending" | "done" | null;
+  review_result: string | null;
+  notes: string[];
+  outcome: string | null;
+  outcome_label: string | null;
+  close_reason: string;
+  close_draft: { outcome: string; reason: string; follows: string[] };
+  done_follows: string[];
+  events: { t: number; type: string; text: string }[];
+  started_at: number;
+  t: number;
+}
+export interface Meta {
+  decline_reasons: string[];
+  note_chips: string[];
+  outcomes: Record<string, string>;
+  follows: Record<string, string>;
+  compare_rows: [string, string][];
+  news_src: string;
+}
+export interface CustomerView {
+  screen: "standby" | "consent" | "serving" | "safety" | "case" | "compare" | "calling" | "withdrawn" | "held";
+  can_speak: boolean;
+  customer_name?: string;
+  case?: { id: string; type: string; title: string; body: string[]; src: string };
+  rows?: [string, string][];
+}
+export interface SupervisorView {
+  pending: boolean;
+  session_id?: string;
+  case_id?: string;
+  customer?: CustomerDetail;
+  txn?: Txn;
+  summary?: string;
+  facts?: [string, string, string][];
+  decision?: string | null;
+  waiting_tools?: string[];
+  turns?: { who: string; text: string }[];
+}

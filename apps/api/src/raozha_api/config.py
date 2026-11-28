@@ -8,7 +8,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql://raozha:raozha-dev@localhost:5432/raozha"
     asr_url: str = "ws://localhost:8100"  # apps/asr 的位址
-    cors_origins: list[str] = ["http://localhost:3000"]
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
 
 settings = Settings()

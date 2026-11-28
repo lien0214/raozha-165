@@ -1,92 +1,128 @@
-import { expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 
-/* 行員端 UI：主要分支從頭走到結案 */
-async function next(page: Page, n: number) {
-  for (let i = 0; i < n; i++) await page.keyboard.press("ArrowRight");
+/* 真實流程：行員、客戶（、主管）各開一個瀏覽器（獨立 context），透過 api 的 WebSocket 同步。
+   每個測試用自己的櫃台代號，互不干擾。音訊用模擬麥克風（文字輸入）代替。 */
+
+let n = 0;
+async function open(browser: Browser, path: string, counter: string) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(`${path}?counter=${counter}`);
+  return page;
 }
-async function openCase(page: Page) {
-  await page.goto("/teller");
-  await page.getByRole("button", { name: "開始臨櫃服務" }).click();
-  await page.getByRole("button", { name: "模擬：客戶按「同意錄音」" }).click();
-  await next(page, 6);
-  await expect(page.getByRole("dialog")).toContainText("建議開案：疑似假冒檢警");
-  await page.getByRole("button", { name: "同意開案" }).click();
-  await expect(page.locator(".case")).toContainText("CASE-002");
-}
-
-test("分支：不同意錄音 → 照常完成", async ({ page }) => {
-  await page.goto("/teller");
-  await page.getByRole("button", { name: "開始臨櫃服務" }).click();
-  await page.getByRole("button", { name: "模擬：客戶按「不同意」" }).click();
-  await expect(page.getByRole("heading", { name: "客戶未同意錄音" })).toBeVisible();
-  await page.getByRole("button", { name: "交易照常完成" }).click();
-  await page.getByRole("button", { name: "確認結束" }).click();
-  await expect(page.getByRole("heading", { name: "未開案：交易照常完成" })).toBeVisible();
-});
-
-test("分支：開案 → 看案例 → 撥 165 → 打給外孫 → 客戶不匯 → 結案", async ({ page }) => {
-  await openCase(page);
-  await next(page, 4);
-  await page.getByRole("button", { name: "預覽並核准" }).click();
-  await expect(page.getByRole("dialog")).toContainText("相似案例");
-  await page.getByRole("button", { name: "核准，給客戶看" }).click();
-  await expect(page.locator(".donow h1")).toHaveText("等客戶看完畫面");
-  await page.getByRole("button", { name: "模擬：客戶按「我看完了」" }).click();
-  await next(page, 4);
-  await page.getByRole("button", { name: "核准並撥號" }).click();
-  await next(page, 4);
-  await expect(page.locator(".gl.ok")).toHaveCount(3); // 用途、收款人、官方查證
-  await page.getByRole("button", { name: "決定不匯" }).click();
-  await page.getByRole("button", { name: /撤回交易/ }).click();
-  await page.getByRole("button", { name: "前往結案 →" }).click();
-  await expect(page.getByLabel("結案理由")).toHaveValue(/外孫表示不認識收款人/);
-  await page.getByRole("button", { name: "確認結案" }).click();
-  await expect(page.getByRole("heading", { name: /CASE-002：模擬交易已撤回/ })).toBeVisible();
-  await expect(page.locator(".donelist li")).toHaveCount(3);
-});
-
-test("分支：客戶仍要匯 → 主管覆核 → 暫緩", async ({ page }) => {
-  await openCase(page);
-  await next(page, 4);
-  await page.getByRole("button", { name: "不要" }).click(); // 不給客戶看案例
-  await next(page, 4);
-  await page.getByRole("button", { name: "不要" }).click(); // 不撥 165
-  await next(page, 5);
-  await expect(page.locator(".gl", { hasText: "官方查證" })).toHaveClass(/doubt/);
-  await page.getByRole("button", { name: "還是要匯" }).click();
-  await page.getByRole("button", { name: /主管覆核/ }).first().click();
-  await page.getByRole("button", { name: "核准，送主管" }).click();
-  await page.getByRole("button", { name: "模擬：主管完成覆核" }).click();
-  await expect(page.locator(".tx-body")).toContainText("等我女兒來");
-  await page.getByRole("button", { name: "前往結案 →" }).click();
-  await expect(page.locator(".radio.on")).toContainText("主管覆核後暫緩交易");
-});
-
-test("要確認的事：行員可以手動修改", async ({ page }) => {
-  await openCase(page);
-  await page.locator(".gl", { hasText: "官方查證" }).click();
-  await page.getByRole("button", { name: "改為已確認" }).click();
-  await expect(page.locator(".gl", { hasText: "官方查證" })).toHaveClass(/ok/);
-});
-
-test("客戶螢幕與行員端同步", async ({ context }) => {
-  const teller = await context.newPage();
-  const customer = await context.newPage();
-  await teller.goto("/teller");
-  await customer.goto("/customer");
+async function setup(browser: Browser) {
+  const counter = `E${Date.now() % 100000}${n++}`;
+  const teller = await open(browser, "/teller", counter);
+  const customer = await open(browser, "/customer", counter);
   await expect(customer.getByRole("heading", { name: "歡迎光臨" })).toBeVisible();
-
+  return { counter, teller, customer };
+}
+async function say(page: Page, who: "行員" | "客戶", text: string) {
+  const box = page.getByLabel(`模擬麥克風（${who}）`);
+  await expect(box).toBeEnabled();
+  await box.fill(text);
+  await box.press("Enter");
+}
+/* 選第一位客戶，匯款給一個警示帳戶 */
+async function startTransfer(teller: Page, status = "警示帳戶") {
+  await teller.locator(".prow").first().click();
+  await expect(teller.getByLabel("收款帳戶")).toBeVisible();
+  const value = await teller.locator("#tpayee option", { hasText: status }).first().getAttribute("value");
+  await teller.getByLabel("收款帳戶").selectOption(value as string);
   await teller.getByRole("button", { name: "開始臨櫃服務" }).click();
+}
+async function consentAndOpenCase(teller: Page, customer: Page) {
   await expect(customer.getByRole("heading", { name: /這次服務會錄音/ })).toBeVisible();
-  await customer.getByRole("button", { name: "同意錄音" }).click(); // 客戶自己按
+  await customer.getByRole("button", { name: "同意錄音" }).click();
   await expect(teller.locator(".pill.rec")).toBeVisible();
-
-  await next(teller, 6);
+  await say(customer, "客戶", "要匯給我外孫，他要買房子。");
+  await expect(teller.getByRole("dialog")).toContainText("建議開案");
   await teller.getByRole("button", { name: "同意開案" }).click();
-  await next(teller, 4);
+  await expect(teller.locator(".case")).toContainText("CASE-");
+}
+
+test("兩個瀏覽器：看案例 → 撥 165 → 客戶不匯 → 結案", async ({ browser }) => {
+  const { teller, customer } = await setup(browser);
+  await startTransfer(teller);
+  await expect(teller.locator(".sig-list")).toContainText("收款帳戶已被列管");
+  await consentAndOpenCase(teller, customer);
+  await expect(teller.locator(".gl", { hasText: "收款人" })).toHaveClass(/doubt/);
+
+  await say(teller, "行員", "林伯伯，檢察官是怎麼跟您聯絡的？");
+  await say(customer, "客戶", "他打電話說錢要先放到監管帳戶，還說銀行的人會說我被騙。");
+  await expect(teller.locator(".donow h1")).toHaveText("讓客戶看一則相似案例");
   await teller.getByRole("button", { name: "預覽並核准" }).click();
-  await teller.getByRole("button", { name: "核准，給客戶看" }).click();
-  await expect(customer.locator(".story")).toContainText("檢察官");
+  await teller.getByRole("button", { name: /給客戶看/ }).click();
+  await expect(customer.locator(".story")).toBeVisible();
   await customer.getByRole("button", { name: "我看完了" }).click();
-  await expect(teller.locator(".screenchip")).toContainText("服務進行中");
+  await expect(teller.locator(".donow h1")).not.toHaveText("等客戶看完畫面");
+
+  await say(teller, "行員", "真的檢察官不會要您匯款，我們一起打 165 問問看好嗎？");
+  await teller.getByRole("button", { name: "核准並撥號" }).click();
+  await expect(customer.getByRole("heading", { name: /正在幫您打/ })).toBeVisible();
+  await teller.getByRole("button", { name: "165：這是常見詐騙手法" }).click();
+  await expect(teller.locator(".gl", { hasText: "官方查證" })).toHaveClass(/ok/);
+
+  await say(customer, "客戶", "原來是這樣，那我今天先不要匯了。");
+  await teller.getByRole("button", { name: /撤回交易/ }).click();
+  await expect(customer.getByRole("heading", { name: "這筆交易已經取消" })).toBeVisible();
+  await teller.getByRole("button", { name: "前往結案 →" }).click();
+  await expect(teller.getByLabel("結案理由")).toHaveValue(/撥打 165/);
+  await teller.getByRole("button", { name: "確認結案" }).click();
+  await expect(teller.getByRole("heading", { name: /CASE-.*：交易已撤回/ })).toBeVisible();
+  await expect(customer.getByRole("heading", { name: "歡迎光臨" })).toBeVisible();
+  await teller.getByRole("button", { name: "開始下一位客戶" }).click();
+  await expect(teller.getByRole("heading", { name: "下一位客戶" })).toBeVisible();
+});
+
+test("客戶仍要辦 → 主管在第三個瀏覽器覆核 → 暫緩", async ({ browser }) => {
+  const { counter, teller, customer } = await setup(browser);
+  const boss = await open(browser, "/admin", counter);
+  await startTransfer(teller);
+  await consentAndOpenCase(teller, customer);
+  await say(customer, "客戶", "他說今天不匯帳戶會被凍結，我還是要匯。");
+  await teller.getByRole("button", { name: "客戶仍要辦理 → 主管覆核" }).click();
+  await expect(boss.getByText(/待覆核：CASE-/)).toBeVisible();
+  await boss.getByRole("button", { name: "暫緩交易，等家人到場" }).click();
+  await expect(customer.getByRole("heading", { name: "這筆交易先暫停" })).toBeVisible();
+  await expect(teller.locator(".donow h1")).toHaveText("主管已暫緩交易");
+  await expect(boss.getByRole("heading", { name: "目前沒有待覆核的案件" })).toBeVisible();
+});
+
+test("客戶不同意錄音：沒有 AI、不能說話，照常辦完", async ({ browser }) => {
+  const { teller, customer } = await setup(browser);
+  await startTransfer(teller, "首次往來");
+  await customer.getByRole("button", { name: "不同意" }).click();
+  await expect(teller.getByRole("heading", { name: "客戶未同意錄音" })).toBeVisible();
+  await expect(customer.getByLabel("模擬麥克風（客戶）")).toHaveCount(0);
+  await teller.getByRole("button", { name: "交易照常完成" }).click();
+  await teller.getByRole("button", { name: "確認結束" }).click();
+  await expect(teller.getByRole("heading", { name: "未開案：交易照常完成" })).toBeVisible();
+});
+
+test("行員不開案、說出「詐騙」被提醒、手動改確認事項", async ({ browser }) => {
+  const { teller, customer } = await setup(browser);
+  await startTransfer(teller);
+  await customer.getByRole("button", { name: "同意錄音" }).click();
+  await say(customer, "客戶", "檢察官說不能跟家人講。");
+  await teller.getByRole("button", { name: "不開案", exact: true }).click();
+  await teller.getByRole("button", { name: "客戶已提供合理說明" }).click();
+  await teller.getByRole("button", { name: "確認不開案" }).click();
+  await expect(teller.locator(".status")).toContainText("已記錄不開案");
+  await teller.getByRole("button", { name: "改為開案" }).click();
+  await say(teller, "行員", "這聽起來很像詐騙耶");
+  await expect(teller.locator(".turn.ban")).toBeVisible();
+  await expect(teller.locator(".g.ban")).toContainText("避免說「詐騙」");
+  await teller.locator(".gl", { hasText: "官方查證" }).click();
+  await teller.getByRole("button", { name: "改為已確認" }).click();
+  await expect(teller.locator(".gl", { hasText: "官方查證" })).toHaveClass(/ok/);
+});
+
+test("重新整理頁面：狀態從伺服器回來", async ({ browser }) => {
+  const { teller, customer } = await setup(browser);
+  await startTransfer(teller);
+  await consentAndOpenCase(teller, customer);
+  await teller.reload();
+  await expect(teller.locator(".case")).toContainText("CASE-");
+  await expect(teller.locator(".tx-body")).toContainText("要匯給我外孫");
 });

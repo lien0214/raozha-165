@@ -1,13 +1,13 @@
 "use client";
 
 /* 饒炸165 客戶螢幕（高齡友善：大字、高對比、一屏一件事、不催促）
-   「安全提醒」照 design/customer.html v0.1.0；其他畫面沿用同一套版型。
-   畫面由行員端（/teller）透過 BroadcastChannel 決定；客戶只能按同意／不同意錄音、我看完了。 */
+   畫面由 api 決定（WebSocket）；客戶能做的事：同意／不同意錄音、我看完了、說話（先用模擬麥克風）。 */
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { CASES, COMPARE_ROWS, NEWS_SRC } from "@/lib/teller/data";
-import type { CustomerView } from "@/lib/teller/engine";
-import { CHANNEL, type CustomerAction, type CustomerMsg, type TellerMsg } from "@/lib/teller/sync";
+import { MicInput, Toasts } from "@/components/common";
+import { useCounter, useCounterCode } from "@/lib/api";
+import type { CustomerView } from "@/lib/types";
+
+type Send = (cmd: string, args?: Record<string, unknown>) => void;
 
 function Top() {
   return (
@@ -34,15 +34,6 @@ function Top() {
   );
 }
 
-function Foot() {
-  return (
-    <footer className="foot">
-      <span>這個畫面是櫃台行員給您看的・不會要您輸入密碼或驗證碼</span>
-      <span className="demo-tag">DEMO・模擬資料</span>
-    </footer>
-  );
-}
-
 function Shield() {
   return (
     <svg className="shield" viewBox="0 0 88 88" aria-hidden="true">
@@ -52,7 +43,7 @@ function Shield() {
   );
 }
 
-function ReadBar({ act, help }: { act: (a: CustomerAction) => void; help?: React.ReactNode }) {
+function ReadBar({ send, help }: { send: Send; help?: React.ReactNode }) {
   return (
     <section className="bottom">
       <p className="help">
@@ -64,27 +55,24 @@ function ReadBar({ act, help }: { act: (a: CustomerAction) => void; help?: React
           </>
         )}
       </p>
-      <button type="button" className="btn btn-primary" onClick={() => act("customerRead")}>
+      <button type="button" className="btn btn-primary" onClick={() => send("read")}>
         我看完了
       </button>
     </section>
   );
 }
 
-/* 只有一句話的平靜畫面 */
-function Calm({ title, sub }: { title: React.ReactNode; sub?: React.ReactNode }) {
-  return (
-    <main className="wrap single">
-      <section className="lead">
-        <Shield />
-        <h1>{title}</h1>
-        {sub && <p className="calm">{sub}</p>}
-      </section>
-    </main>
-  );
-}
+const Calm = ({ title, sub }: { title: React.ReactNode; sub?: React.ReactNode }) => (
+  <main className="wrap single">
+    <section className="lead">
+      <Shield />
+      <h1>{title}</h1>
+      {sub && <p className="calm">{sub}</p>}
+    </section>
+  </main>
+);
 
-function Police({ act }: { act: (a: CustomerAction) => void }) {
+function Safety({ send }: { send: Send }) {
   return (
     <>
       <main className="wrap">
@@ -142,148 +130,177 @@ function Police({ act }: { act: (a: CustomerAction) => void }) {
           </div>
         </section>
       </main>
-      <ReadBar act={act} />
+      <ReadBar send={send} />
     </>
   );
 }
 
-function CaseStory({ id, act }: { id: string; act: (a: CustomerAction) => void }) {
-  const c = CASES.find((x) => x.id === id);
-  if (!c) return <Calm title="行員正在為您服務" />;
-  return (
-    <>
-      <main className="wrap single">
-        <article className="story">
-          <span className="kicker">別人也遇過・{c.type}</span>
-          <h1>{c.title}</h1>
-          {c.body.map((p) => (
-            <p key={p}>{p}</p>
-          ))}
-          <div className="src">{NEWS_SRC}</div>
-        </article>
-      </main>
-      <ReadBar act={act} help={<>看看這個故事，<b>和您遇到的有沒有像的地方</b>。<br />有問題直接跟行員說就好。</>} />
-    </>
-  );
-}
-
-function Compare({ act }: { act: (a: CustomerAction) => void }) {
-  return (
-    <>
-      <main className="wrap single">
-        <section className="card">
-          <h2>一起比比看</h2>
-          <table className="cmp">
-            <thead>
-              <tr>
-                <th>您遇到的</th>
-                <th>真正的檢察官、警察</th>
-              </tr>
-            </thead>
-            <tbody>
-              {COMPARE_ROWS.map(([a, b]) => (
-                <tr key={a}>
-                  <td>{a}</td>
-                  <td>{b}</td>
-                </tr>
+function Screen({ v, send }: { v: CustomerView; send: Send }) {
+  switch (v.screen) {
+    case "consent":
+      return (
+        <>
+          <Calm
+            title={
+              <>
+                為了保障您的權益，
+                <br />
+                這次服務會<em>錄音</em>
+              </>
+            }
+            sub={
+              <>
+                錄音只用在這次服務。
+                <br />
+                您可以<b>不同意</b>，不影響辦理業務。
+              </>
+            }
+          />
+          <section className="bottom">
+            <p className="help">
+              有問題，<b>直接跟櫃台的行員說</b>就好。
+            </p>
+            <button type="button" className="btn btn-outline big" onClick={() => send("consent", { yes: false })}>
+              不同意
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => send("consent", { yes: true })}>
+              同意錄音
+            </button>
+          </section>
+        </>
+      );
+    case "safety":
+      return <Safety send={send} />;
+    case "case":
+      return v.case ? (
+        <>
+          <main className="wrap single">
+            <article className="story">
+              <span className="kicker">別人也遇過・{v.case.type}</span>
+              <h1>{v.case.title}</h1>
+              {v.case.body.map((p) => (
+                <p key={p}>{p}</p>
               ))}
-            </tbody>
-          </table>
-        </section>
-      </main>
-      <ReadBar act={act} help={<>不確定的話，<b>可以打 165 問問看</b>。</>} />
-    </>
-  );
-}
-
-function Consent({ act }: { act: (a: CustomerAction) => void }) {
-  return (
-    <>
-      <main className="wrap single">
-        <section className="lead">
-          <Shield />
-          <h1>
-            為了保障您的權益，
-            <br />
-            這次服務會<em>錄音</em>
-          </h1>
-          <p className="calm">
-            錄音只用在這次服務。
-            <br />
-            您可以<b>不同意</b>，不影響辦理業務。
-          </p>
-        </section>
-      </main>
-      <section className="bottom">
-        <p className="help">
-          有問題，<b>直接跟櫃台的行員說</b>就好。
-        </p>
-        <button type="button" className="btn btn-outline big" onClick={() => act("consentNo")}>
-          不同意
-        </button>
-        <button type="button" className="btn btn-primary" onClick={() => act("consentYes")}>
-          同意錄音
-        </button>
-      </section>
-    </>
-  );
-}
-
-function Screen({ v, act }: { v: CustomerView | null; act: (a: CustomerAction) => void }) {
-  if (!v || v.phase === "idle" || v.phase === "closed" || v.screen === "待機畫面")
-    return <Calm title={<>歡迎光臨</>} sub={<>請稍候，行員馬上為您服務。</>} />;
-  if (v.phase === "consent") return <Consent act={act} />;
-  if (v.push === "sent") {
-    if (v.pushItem === "TPL-POLICE-01") return <Police act={act} />;
-    if (v.pushItem === "對照表") return <Compare act={act} />;
-    if (v.pushItem?.startsWith("相似案例") && v.pushCase) return <CaseStory id={v.pushCase} act={act} />;
+              <div className="src">{v.case.src}</div>
+            </article>
+          </main>
+          <ReadBar
+            send={send}
+            help={
+              <>
+                看看這個故事，<b>和您遇到的有沒有像的地方</b>。<br />
+                有問題直接跟行員說就好。
+              </>
+            }
+          />
+        </>
+      ) : null;
+    case "compare":
+      return (
+        <>
+          <main className="wrap single">
+            <section className="card">
+              <h2>一起比比看</h2>
+              <table className="cmp">
+                <thead>
+                  <tr>
+                    <th>您遇到的</th>
+                    <th>真正的檢察官、警察</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(v.rows ?? []).map(([a, b]) => (
+                    <tr key={a}>
+                      <td>{a}</td>
+                      <td>{b}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </main>
+          <ReadBar
+            send={send}
+            help={
+              <>
+                不確定的話，<b>可以打 165 問問看</b>。
+              </>
+            }
+          />
+        </>
+      );
+    case "calling":
+      return (
+        <Calm
+          title={
+            <>
+              正在幫您打 <em>165</em>
+            </>
+          }
+          sub={
+            <>
+              行員已經用櫃台電話撥通，<b>開擴音</b>陪您一起聽。
+            </>
+          }
+        />
+      );
+    case "withdrawn":
+      return (
+        <Calm
+          title="這筆交易已經取消"
+          sub={
+            <>
+              您的錢還在帳戶裡。<b>謝謝您願意多確認一下。</b>
+            </>
+          }
+        />
+      );
+    case "held":
+      return (
+        <Calm
+          title="這筆交易先暫停"
+          sub={
+            <>
+              不用急，<b>跟家人討論後</b>再決定也可以。
+            </>
+          }
+        />
+      );
+    case "serving":
+      return (
+        <Calm
+          title="行員正在為您服務"
+          sub={
+            <>
+              有問題，<b>直接跟行員說</b>就好。
+            </>
+          }
+        />
+      );
+    default:
+      return <Calm title="歡迎光臨" sub={<>請稍候，行員馬上為您服務。</>} />;
   }
-  if (v.dialed)
-    return (
-      <Calm
-        title={
-          <>
-            正在幫您打 <em>165</em>
-          </>
-        }
-        sub={<>行員已經用櫃台電話撥通，<b>開擴音</b>陪您一起聽。</>}
-      />
-    );
-  if (v.decision === "withdraw") return <Calm title="這筆匯款已經取消" sub={<>您的錢還在帳戶裡。<b>謝謝您願意多確認一下。</b></>} />;
-  if (v.screen === "交易暫緩（模擬）")
-    return <Calm title="這筆匯款先暫停" sub={<>不用急，<b>跟家人討論後</b>再決定也可以。</>} />;
-  return <Calm title="行員正在為您服務" sub={<>有問題，<b>直接跟行員說</b>就好。</>} />;
 }
 
 export default function CustomerApp() {
-  const [view, setView] = useState<CustomerView | null>(null);
-  const [connected, setConnected] = useState(false);
-  const chan = useRef<BroadcastChannel | null>(null);
-
-  useEffect(() => {
-    if (typeof BroadcastChannel === "undefined") return;
-    const c = new BroadcastChannel(CHANNEL);
-    chan.current = c;
-    c.onmessage = (e: MessageEvent<TellerMsg>) => {
-      if (e.data.type === "view") {
-        setView(e.data.view);
-        setConnected(true);
-      }
-    };
-    c.postMessage({ type: "hello" } satisfies CustomerMsg);
-    return () => c.close();
-  }, []);
-
-  const act = useCallback((name: CustomerAction) => {
-    chan.current?.postMessage({ type: "action", name } satisfies CustomerMsg);
-  }, []);
-
+  const { view, connected, toasts, send } = useCounter<CustomerView>("customer");
+  const code = useCounterCode();
+  const v: CustomerView = view ?? { screen: "standby", can_speak: false };
   return (
     <>
       <Top />
-      <Screen v={view} act={act} />
-      <Foot />
-      {!connected && <div className="offline">尚未連上櫃台（請在同一個瀏覽器開啟 /teller）</div>}
+      <Screen v={v} send={send} />
+      <footer className="foot">
+        <span>這個畫面是櫃台行員給您看的・不會要您輸入密碼或驗證碼</span>
+        <span className="demo-tag">模擬資料・櫃台 {code}</span>
+      </footer>
+      {v.can_speak && (
+        <div className="mic-dock">
+          <MicInput who="客戶" enabled onSay={(text) => send("say", { text })} />
+        </div>
+      )}
+      {!connected && <div className="offline">尚未連上櫃台，重試中…</div>}
+      <Toasts items={toasts} />
     </>
   );
 }

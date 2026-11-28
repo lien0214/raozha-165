@@ -36,6 +36,22 @@ make dev-web       # 不用 Docker 開發 web（:3000）
 
 需要：Docker、[uv](https://docs.astral.sh/uv/)、Node 24。
 
+## 用兩個瀏覽器測試（一位行員＋一位客戶）
+
+```bash
+make up && make seed
+```
+
+| 角色 | 網址 |
+|---|---|
+| 行員 | http://localhost:3000/teller |
+| 客戶螢幕 | http://localhost:3000/customer （用另一個瀏覽器或無痕視窗） |
+| 主管覆核 | http://localhost:3000/admin （需要時再開） |
+
+- 同一個櫃台代號的頁面會配對，預設 `03`；要開多組就加 `?counter=05`。
+- 音訊先用「🎙 模擬麥克風」文字輸入代替：行員端在逐字稿下方，客戶螢幕在左下角（同意錄音後才出現）。
+- 狀態都存在資料庫的 events，重新整理或重開 api 都會接續。
+
 ## 資料
 
 資料不進 git：模擬資料（`db/seed/out/`）、評測結果（`eval/**/results/`）、音檔、模型。模擬資料可以用 `python3 db/seed/generate.py` 重新產生；其他資料之後放 Hugging Face。全部資料都是模擬資料，不放真實個資。

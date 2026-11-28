@@ -30,7 +30,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S"]   # S = bandit 安全規則
-ignore = ["S104"]                               # 容器內需要綁 0.0.0.0
+ignore = ["S104", "E501"]   # S104：容器內需要綁 0.0.0.0；E501：中文字串交給 formatter，不硬拆
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101"]

@@ -1,0 +1,285 @@
+"""session 狀態機與規則引擎（不需要資料庫）。"""
+
+import itertools
+
+import pytest
+
+from raozha_api import rules as R
+from raozha_api.session import CommandError, Session, customer_view, replay, teller_view
+
+CUSTOMER = {
+    "id": "C0001",
+    "name": "林秀英",
+    "age": 78,
+    "language": "nan",
+    "relatives": [
+        {"id": "R0001", "name": "林志明", "relation": "兒子", "designated": True, "account": "901-1"},
+        {"id": "R0002", "name": "陳宥辰", "relation": "外孫", "designated": False, "account": "902-2"},
+    ],
+    "designated": {"name": "林志明", "relation": "兒子"},
+}
+MULE = {
+    "id": "P0009",
+    "name": "王品澔",
+    "account": "903-***-4417",
+    "kind": "counterparty",
+    "category": "personal",
+    "status": "normal",
+}
+GRANDSON = {
+    "id": "R0002",
+    "name": "陳宥辰",
+    "account": "902-***-0002",
+    "kind": "relative",
+    "relation": "外孫",
+    "status": "normal",
+}
+
+
+def txn(payee=MULE, amount=800_000, source="time_deposit", first=True):
+    pats = ["FIRST_BENEFICIARY", "LARGE_AMOUNT"] + (["TD_TERMINATION"] if source == "time_deposit" else [])
+    return {
+        "type": "transfer",
+        "amount": amount,
+        "source": source,
+        "payee": payee,
+        "first": first,
+        "times": 0,
+        "patterns": pats,
+        "signals": [{"code": p, "label": R.PATTERNS[p][0]} for p in pats],
+        "baseline": {"max": 20000},
+    }
+
+
+def new(payee=MULE, **kw):
+    clock = itertools.count(1000, 5)
+    return Session.start("SES-03-abcd", "03", "S0001", CUSTOMER, txn(payee, **kw), [], clock=lambda: next(clock))
+
+
+def listening(**kw):
+    s = new(**kw)
+    s.command("customer", "consent", {"yes": True})
+    return s
+
+
+def say(s, *lines):
+    for line in lines:
+        role, text = line.split("：", 1)
+        s.command("teller" if role == "T" else "customer", "say", {"text": text})
+
+
+def types(s):
+    return [e["type"] for e in s.S.events]
+
+
+# ---------------------------------------------------------------- 錄音同意
+
+
+def test_cannot_speak_before_consent():
+    s = new()
+    with pytest.raises(CommandError):
+        say(s, "C：要匯錢")
+    assert customer_view(s.S)["screen"] == "consent"
+
+
+def test_consent_declined_then_close_without_case():
+    s = new()
+    s.command("customer", "consent", {"yes": False})
+    assert s.S.phase == "declined"
+    with pytest.raises(CommandError):
+        say(s, "C：要匯錢")
+    draft = teller_view(s.S)["close_draft"]
+    assert "未同意錄音" in draft["reason"]
+    s.command("teller", "close", {"outcome": "nc_done", "reason": draft["reason"]})
+    assert s.S.phase == "closed"
+    assert customer_view(s.S)["screen"] == "standby"
+
+
+def test_reask_consent():
+    s = new()
+    s.command("customer", "consent", {"yes": False})
+    s.command("teller", "reask_consent")
+    s.command("customer", "consent", {"yes": True})
+    assert s.S.phase == "listening"
+
+
+# ---------------------------------------------------------------- 開案提議
+
+
+def test_proposal_on_authority_claim_with_quotes():
+    s = listening()
+    say(s, "T：請問這筆錢要做什麼用的？", "C：要買房子。")
+    assert not s.S.proposal["open"]
+    say(s, "C：不能跟他講，檢察官說案子還在查。")
+    v = teller_view(s.S)
+    assert v["proposal"]["open"]
+    assert {"AUTHORITY_CLAIM", "SECRECY_REQUEST"} <= {p["code"] for p in v["patterns"]}
+    assert any("檢察官" in q["text"] for q in v["proposal"]["quotes"])
+    assert "首次往來收款人" in v["proposal"]["signals"]
+
+
+def test_payee_mismatch_from_database_relatives():
+    s = listening()
+    say(s, "C：要匯給我外孫，他要買房子。")
+    assert "PAYEE_MISMATCH" in s.S.patterns
+    assert s.S.proposal["open"]
+    detail = next(e["payload"]["detail"] for e in s.S.events if e["payload"].get("code") == "PAYEE_MISMATCH")
+    assert "王品澔" in detail and "陳宥辰" in detail
+
+
+def test_no_mismatch_when_payee_is_that_relative():
+    s = listening(payee=GRANDSON, source="savings")
+    say(s, "C：要匯給我外孫，他要買房子付頭期款。")
+    assert "PAYEE_MISMATCH" not in s.S.patterns
+    assert not s.S.proposal["open"]
+
+
+def test_decline_then_repropose_only_on_new_risk():
+    s = listening()
+    say(s, "C：檢察官說的。")
+    s.command("teller", "decline_case", {"reason": "客戶已提供合理說明"})
+    say(s, "C：檢察官又打來了。")
+    assert not s.S.proposal["open"]  # 沒有新的風險特徵
+    say(s, "C：他說今天一定要匯，不然會被凍結。")
+    assert s.S.proposal["open"]
+    assert s.S.proposal["n"] == 2
+
+
+def test_decline_requires_known_reason():
+    s = listening()
+    say(s, "C：檢察官說的。")
+    with pytest.raises(CommandError):
+        s.command("teller", "decline_case", {"reason": "隨便"})
+
+
+# ---------------------------------------------------------------- 開案後
+
+
+def opened():
+    s = listening()
+    say(s, "T：請問這筆錢要做什麼用的？", "C：要給外孫買房子。", "C：不能跟他講，檢察官說案子還在查。")
+    s.command("teller", "accept_case")
+    return s
+
+
+def test_goals_and_instructions_follow_conversation():
+    s = opened()
+    v = teller_view(s.S)
+    goals = {g["key"]: g["st"] for g in v["goals"]}
+    assert goals["purpose"] == "doubt" and goals["payee"] == "doubt"
+    assert v["instr"]["title"] == "問客戶「對方」是怎麼聯絡他的"
+    say(s, "T：林伯伯，檢察官是怎麼跟您聯絡的？")
+    assert teller_view(s.S)["instr"]["done"] == "問對方怎麼聯絡客戶"
+    say(s, "C：他打電話來，說錢要先放到監管帳戶。")
+    goals = {g["key"]: g for g in teller_view(s.S)["goals"]}
+    assert goals["purpose"]["st"] == "ok" and "監管帳戶" in goals["purpose"]["ev"]
+
+
+def test_banned_word_flagged_and_cued():
+    s = opened()
+    say(s, "T：這個聽起來很像詐騙耶")
+    v = teller_view(s.S)
+    assert v["turns"][-1]["ban"]
+    assert '<mark class="ban">詐騙</mark>' in v["turns"][-1]["html"]
+    assert v["cues"][0]["key"] == "BANNED"
+
+
+def test_case_proposal_tool_then_customer_reads():
+    s = opened()
+    say(s, "C：他說銀行的人會說我被騙，叫我不要理。")
+    v = teller_view(s.S)
+    assert v["pending_tool"]["name"] == "show_customer_case"
+    s.command("teller", "approve_tool", {"tool_id": v["pending_tool"]["id"], "speak": True})
+    cv = customer_view(s.S)
+    assert cv["screen"] == "case" and cv["case"]["id"] == v["pending_tool"]["case_id"]
+    assert any(t["name"] == "speak_to_customer" for t in s.S.tools)
+    s.command("customer", "read")
+    assert customer_view(s.S)["screen"] == "serving"
+
+
+def test_165_call_family_and_withdraw_full_branch():
+    s = opened()
+    say(s, "T：真的檢察官不會要您匯款，我們一起打 165 問問看好嗎？")
+    tc = teller_view(s.S)["pending_tool"]
+    assert tc["name"] == "dial_165_speaker"
+    s.command("teller", "approve_tool", {"tool_id": tc["id"]})
+    assert customer_view(s.S)["screen"] == "calling"
+    assert teller_view(s.S)["instr"]["mode"] == "call"
+    s.command("teller", "call_result", {"result": "fraud"})
+    say(s, "T：我們直接打給外孫問一下好嗎？", "C：他說不認識這個人，也沒有要買房子。")
+    goals = {g["key"]: g["st"] for g in teller_view(s.S)["goals"]}
+    assert goals["verify"] == "ok" and goals["payee"] == "ok"
+    say(s, "C：那我今天先不要匯了。")
+    v = teller_view(s.S)
+    assert v["decision_signal"] == "withdraw" and v["instr"]["mode"] == "decide"
+    s.command("teller", "decide", {"decision": "withdraw"})
+    assert customer_view(s.S)["screen"] == "withdrawn"
+    d = teller_view(s.S)["close_draft"]
+    assert d["outcome"] == "withdrew" and "report" in d["follows"]
+    s.command("teller", "close", {"outcome": d["outcome"], "reason": d["reason"], "follows": d["follows"]})
+    assert s.S.phase == "closed"
+    assert {"schedule_followup", "draft_police_report", "submit_case_pattern"} <= {t["name"] for t in s.S.tools}
+
+
+def test_insist_supervisor_and_trusted_contact():
+    s = opened()
+    say(s, "C：可是他說今天不匯帳戶會被凍結，我還是要匯。")
+    assert s.S.decision_signal == "insist"
+    s.command("teller", "decide", {"decision": "review"})
+    assert s.S.review == "pending"
+    tc = teller_view(s.S)["pending_tool"]
+    assert tc["name"] == "notify_trusted_contact" and "林志明" in tc["args"]
+    s.command("teller", "approve_tool", {"tool_id": tc["id"]})
+    assert next(t for t in s.S.tools if t["id"] == tc["id"])["status"] == "waitsup"
+    s.command("supervisor", "review", {"result": "hold"})
+    assert next(t for t in s.S.tools if t["id"] == tc["id"])["status"] == "ok"
+    assert customer_view(s.S)["screen"] == "held"
+    assert teller_view(s.S)["close_draft"]["outcome"] == "escalated"
+
+
+def test_teller_override_goal_sticks_until_new_evidence():
+    s = opened()
+    s.command("teller", "set_goal", {"goal": "payee", "st": "ok"})
+    assert s.S.goals["payee"]["st"] == "ok"
+    say(s, "C：好。")  # 沒有新事實
+    assert s.S.goals["payee"]["st"] == "ok"
+
+
+def test_note_adds_observation_pattern():
+    s = opened()
+    s.command("teller", "add_note", {"text": "客戶手機持續通話中"})
+    assert "ON_CALL" in s.S.patterns
+    assert any(m["id"] == "K-031" and "ON_CALL" in m["hit"] for m in teller_view(s.S)["matches"])
+
+
+def test_close_needs_reason_and_valid_outcome():
+    s = opened()
+    with pytest.raises(CommandError):
+        s.command("teller", "close", {"outcome": "withdrew", "reason": "  "})
+    with pytest.raises(CommandError):
+        s.command("teller", "close", {"outcome": "nc_done", "reason": "x"})
+
+
+def test_paused_recording_blocks_speech():
+    s = opened()
+    s.command("teller", "toggle_rec")
+    with pytest.raises(CommandError):
+        say(s, "C：要匯")
+    assert not customer_view(s.S)["can_speak"]
+
+
+# ---------------------------------------------------------------- 重播
+
+
+def test_replay_rebuilds_identical_state():
+    s = opened()
+    say(s, "C：他說銀行的人會說我被騙。", "T：沒關係，這個帳戶是誰的名字？", "C：王品澔")
+    s.command("teller", "add_note", {"text": "客戶帶著寫好帳號的紙條"})
+    again = replay(s.S.events)
+    a, b = teller_view(s.S), teller_view(again)
+    assert a == b
+
+
+def test_mark_escapes_html():
+    out = R.mark("<script>檢察官</script>", "C")
+    assert "<script>" not in out and '<mark class="risk">檢察官</mark>' in out

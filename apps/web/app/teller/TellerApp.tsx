@@ -1,123 +1,68 @@
 "use client";
 
-/* 饒炸165 行員工作台（由 design/teller.html v0.1.0 移植）
-   狀態在 lib/teller/engine.ts；這裡只負責畫面。客戶螢幕（/customer）透過 BroadcastChannel 同步。 */
+/* 饒炸165 行員工作台：版面與互動沿用 design/teller.html v0.1.0，資料與判斷全部來自 api（WebSocket）。
+   音訊先用「模擬麥克風」文字輸入代替：送出的文字就是 ASR 定稿的逐字稿。 */
 
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import {
-  ASK,
-  CASES,
-  CHOICES,
-  COMPARE_ROWS,
-  DECLINE_REASONS,
-  DID,
-  FOLLOWS,
-  GOALS,
-  GST,
-  LESSONS,
-  NEWS_SRC,
-  NOTE_CHIPS,
-  OUTCOMES,
-  PATTERNS,
-  SPK,
-  TOOL_NAME,
-} from "@/lib/teller/data";
-import {
-  type ActionName,
-  customerView,
-  dispatch,
-  has,
-  hhmm,
-  hhmmss,
-  init,
-  instr,
-  type LogEvent,
-  matches,
-  needChoice,
-  nextTurnAvailable,
-  pendingTools,
-  queueBlockReason,
-  type State,
-  stripTags,
-  type Toast,
-} from "@/lib/teller/engine";
-import { CHANNEL, type CustomerMsg, type TellerMsg } from "@/lib/teller/sync";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { MicInput, Toasts } from "@/components/common";
+import { counterCode, getJSON, hhmm, hhmmss, money, postJSON, type Presence, useCounter, useCounterCode } from "@/lib/api";
+import type { CustomerDetail, CustomerRow, Match, Meta, Payee, TellerView } from "@/lib/types";
 
-type Go = (name: ActionName, v?: string) => void;
-const Ctx = createContext<{ S: State; go: Go } | null>(null);
-const useT = () => useContext(Ctx) as { S: State; go: Go };
+type Send = (cmd: string, args?: Record<string, unknown>) => void;
+type ModalKind = "decline" | "goal" | "case" | "compare" | "tools" | "note" | "review" | "safety" | null;
+interface UI {
+  modal: ModalKind;
+  goalKey: string | null;
+  caseId: string | null;
+  declineReason: string | null;
+  speak: boolean;
+  drawer: boolean;
+  menu: boolean;
+  closing: { outcome: string; reason: string; follows: string[] } | null;
+  showDecide: boolean;
+}
+const UI0: UI = {
+  modal: null,
+  goalKey: null,
+  caseId: null,
+  declineReason: null,
+  speak: false,
+  drawer: false,
+  menu: false,
+  closing: null,
+  showDecide: false,
+};
 
-/* 劇本裡的 <mark> 是固定的示範內容（非使用者輸入），直接渲染 */
-const Html = ({ html, as: Tag = "span" }: { html: string; as?: "span" | "p" }) => (
-  <Tag dangerouslySetInnerHTML={{ __html: html }} />
-);
+const Ctx = createContext<{ V: TellerView; send: Send; ui: UI; set: (p: Partial<UI>) => void; meta: Meta | null } | null>(null);
+const useT = () => useContext(Ctx) as { V: TellerView; send: Send; ui: UI; set: (p: Partial<UI>) => void; meta: Meta | null };
 
-function Btn({ a, v, className, disabled, children, style }: {
-  a: ActionName;
-  v?: string;
-  className?: string;
-  disabled?: boolean;
-  children: ReactNode;
-  style?: React.CSSProperties;
-}) {
-  const { go } = useT();
-  return (
-    <button type="button" className={className} disabled={disabled} style={style} onClick={() => go(a, v)}>
-      {children}
-    </button>
-  );
+/* api 已經 escape 過再加 <mark>，可以直接當 HTML */
+const Html = ({ html }: { html: string }) => <p dangerouslySetInnerHTML={{ __html: html }} />;
+
+const has = (V: TellerView, code: string) => V.patterns.some((p) => p.code === code);
+
+function screenLabel(V: TellerView): string {
+  if (V.phase === "consent") return "錄音與資料使用告知";
+  if (V.phase === "closed") return "待機畫面";
+  if (V.push?.state === "sent") return V.push.label;
+  if (V.call === "calling") return "165 通話中（擴音）";
+  if (V.decision === "withdraw") return "交易已撤回";
+  if (V.decision === "hold" || V.review_result === "hold") return "交易暫緩";
+  return "服務進行中";
 }
 
-/* ---------------- 共用框架 ---------------- */
+/* ================================================================ 共用 */
 
-function Demobar() {
-  const { S } = useT();
-  const ok = nextTurnAvailable(S);
-  const live = S.phase === "listening" || S.phase === "sop";
-  return (
-    <div className="demobar">
-      <span className="lbl">
-        DEMO 控制列<small>模擬客戶端與外部事件・正式系統中不存在</small>
-      </span>
-      {S.phase === "consent" && (
-        <>
-          <Btn a="consentYes" className="dbtn hot">模擬：客戶按「同意錄音」</Btn>
-          <Btn a="consentNo" className="dbtn">模擬：客戶按「不同意」</Btn>
-        </>
-      )}
-      {live && (
-        <Btn a="next" className={`dbtn ${ok ? "hot" : ""}`} disabled={!ok}>
-          ▶ 播放下一句對話 <kbd>→</kbd>
-        </Btn>
-      )}
-      {live && !ok && !S.modal && !needChoice(S) && <span className="wait">{queueBlockReason(S)}</span>}
-      {needChoice(S) && !S.modal && (
-        <>
-          <span className="wait">模擬客戶回應：</span>
-          {Object.entries(CHOICES).map(([k, c]) => (
-            <Btn key={k} a="custChoice" v={k} className="dbtn hot">{c.btn}</Btn>
-          ))}
-        </>
-      )}
-      {S.push === "sent" && <Btn a="customerRead" className="dbtn hot">模擬：客戶按「我看完了」</Btn>}
-      {S.review === "pending" && <Btn a="reviewDone" className="dbtn">模擬：主管完成覆核</Btn>}
-      <div className="spacer" />
-      <a className="dbtn" href="/customer" target="raozha-customer" rel="noopener">
-        開客戶螢幕 ↗
-      </a>
-      <Btn a="reset" className="dbtn">↺ 重新開始</Btn>
-    </div>
-  );
-}
-
-function Topbar() {
-  const { S } = useT();
+function Topbar({ V, presence, connected }: { V: TellerView | null; presence: Presence; connected: boolean }) {
+  const ctx = useContext(Ctx);
+  const code = useCounterCode();
   let pill: ReactNode;
-  if (S.phase === "idle") pill = <span className="pill off">尚未開始服務</span>;
-  else if (S.phase === "consent") pill = <span className="pill wait">等待客戶同意錄音</span>;
-  else if (S.phase === "declined") pill = <span className="pill off">未錄音</span>;
-  else if (S.phase === "closed") pill = <span className="pill off">服務已結束</span>;
-  else if (!S.recording) pill = <span className="pill paused">錄音已暫停</span>;
+  if (!connected) pill = <span className="pill paused">未連線（重試中）</span>;
+  else if (!V || V.phase === "none") pill = <span className="pill off">尚未開始服務</span>;
+  else if (V.phase === "consent") pill = <span className="pill wait">等待客戶同意錄音</span>;
+  else if (V.phase === "declined") pill = <span className="pill off">未錄音</span>;
+  else if (V.phase === "closed") pill = <span className="pill off">服務已結束</span>;
+  else if (!V.recording) pill = <span className="pill paused">錄音已暫停</span>;
   else
     pill = (
       <span className="pill rec">
@@ -129,82 +74,89 @@ function Topbar() {
       <div className="logo">
         <span className="logo-mark">饒</span>饒炸165<small>臨櫃關懷工作台</small>
       </div>
-      <span className="demo-tag">DEMO・模擬資料</span>
+      <span className="demo-tag">模擬資料</span>
       <div className="spacer" />
       <span className="screenchip">
-        客戶螢幕：<b>{S.screen}</b>
+        客戶螢幕：
+        <b className={presence.customer ? "" : "muted"}>{presence.customer ? (V && V.phase !== "none" ? screenLabel(V) : "待機畫面") : "未連線"}</b>
       </span>
       {pill}
-      <div className="menuwrap">
-        <Btn a="menu" className="btn btn-ghost topbtn">紀錄 ▾</Btn>
-        {S.menu && (
-          <div className="menu">
-            <Btn a="openTools">
-              AI 查詢的資料<span>{S.tools.filter((x) => x.auto).length}</span>
-            </Btn>
-            <Btn a="openLog">
-              稽核紀錄<span>{S.events.length}</span>
-            </Btn>
-          </div>
-        )}
-      </div>
-      <span className="who">櫃台 03・{hhmm(S.t)}</span>
+      {ctx && V && V.phase !== "none" && (
+        <div className="menuwrap">
+          <button type="button" className="btn btn-ghost topbtn" onClick={() => ctx.set({ menu: !ctx.ui.menu })}>
+            紀錄 ▾
+          </button>
+          {ctx.ui.menu && (
+            <div className="menu">
+              <button type="button" onClick={() => ctx.set({ menu: false, modal: "tools" })}>
+                AI 查詢的資料<span>{V.tools.filter((x) => x.auto).length}</span>
+              </button>
+              <button type="button" onClick={() => ctx.set({ menu: false, drawer: true })}>
+                稽核紀錄<span>{V.events.length}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <span className="who">
+        櫃台 {code}
+        {V?.t ? `・${hhmm(V.t)}` : ""}
+      </span>
     </header>
   );
 }
 
 function CaseStrip() {
-  const { S } = useT();
-  const cur = S.phase === "sop" ? instr(S)[0] : null;
-  const showGoals = S.caseId && S.goals && (S.phase === "sop" || S.phase === "close");
+  const { V, set } = useT();
+  const cur = V.phase === "sop" ? V.instr?.goal : null;
   return (
     <section className="case">
       <div className="kv">
         <span>案件</span>
-        <b>{S.caseId || <span className="muted">尚未開案</span>}</b>
+        <b>{V.case_id || <span className="muted">尚未開案</span>}</b>
       </div>
       <div className="kv">
         <span>客戶</span>
-        <b>林○○・78 歲</b>
+        <b>
+          {V.customer.name}・{V.customer.age} 歲
+        </b>
       </div>
       <div className="kv amount">
-        <span>臨櫃匯出</span>
-        <b>NT$ 800,000</b>
+        <span>{V.txn.type === "transfer" ? "臨櫃匯出" : "臨櫃提領現金"}</span>
+        <b>{money(V.txn.amount)}</b>
       </div>
-      {S.review && <span className="review-chip">主管覆核{S.review === "pending" ? "中" : "完成"}</span>}
-      {showGoals && S.goals && (
+      {V.review && <span className="review-chip">主管覆核{V.review === "pending" ? "中" : "完成"}</span>}
+      {V.goals.length > 0 && (
         <div className="goals">
-          {GOALS.map(([k, n]) => {
-            const g = S.goals?.[k];
-            if (!g) return null;
-            return (
-              <Btn key={k} a="goal" v={k} className={`gl ${g.st} ${k === cur ? "cur" : ""} ${S.newGoal.has(k) ? "new" : ""}`}>
-                <span className="n">{g.st === "ok" ? "✓" : g.st === "doubt" ? "!" : ""}</span>
-                {n}
-                {g.reopen && <small>重新確認</small>}
-              </Btn>
-            );
-          })}
+          {V.goals.map((g) => (
+            <button
+              type="button"
+              key={g.key}
+              className={`gl ${g.st} ${g.key === cur ? "cur" : ""}`}
+              title={g.ev}
+              onClick={() => set({ modal: "goal", goalKey: g.key })}
+            >
+              <span className="n">{g.st === "ok" ? "✓" : g.st === "doubt" ? "!" : ""}</span>
+              {g.label}
+              {g.reopen && <small>重新確認</small>}
+            </button>
+          ))}
         </div>
       )}
     </section>
   );
 }
 
-function Bottombar({ left, right }: { left?: ReactNode; right?: ReactNode }) {
-  if (!left && !right) return null;
-  return (
+const Bottombar = ({ left, right }: { left?: ReactNode; right?: ReactNode }) =>
+  left || right ? (
     <footer className="bottombar">
       {left}
       <div className="spacer" />
       {right}
     </footer>
-  );
-}
+  ) : null;
 
-function Wave() {
-  const { S } = useT();
-  const on = S.recording && (S.phase === "listening" || S.phase === "sop");
+function Wave({ on }: { on: boolean }) {
   return (
     <span className={`wave ${on ? "on" : ""}`} aria-hidden="true">
       {Array.from({ length: 32 }, (_, i) => (
@@ -215,136 +167,104 @@ function Wave() {
 }
 
 function TranscriptPanel() {
-  const { S } = useT();
+  const { V, send, set } = useT();
   const ref = useRef<HTMLDivElement>(null);
-  const n = S.turns.length;
+  const n = V.turns.length;
   useEffect(() => {
     if (ref.current && n >= 0) ref.current.scrollTop = ref.current.scrollHeight;
   }, [n]);
-  const recOn = S.phase === "listening" || S.phase === "sop";
+  const live = V.phase === "listening" || V.phase === "sop";
   return (
     <section className="panel tx">
       <div className="tx-head">
         <b>逐字稿</b>
-        {recOn && (
+        {live && (
           <>
-            <Wave />
-            <Btn a="toggleRec" className="link">{S.recording ? "暫停" : "恢復錄音"}</Btn>
+            <Wave on={V.recording} />
+            <button type="button" className="link" onClick={() => send("toggle_rec")}>
+              {V.recording ? "暫停" : "恢復錄音"}
+            </button>
           </>
         )}
         <div className="spacer" />
-        {recOn && <Btn a="note" className="link">＋記錄觀察</Btn>}
+        {live && (
+          <button type="button" className="link" onClick={() => set({ modal: "note" })}>
+            ＋記錄觀察
+          </button>
+        )}
       </div>
       <div className="tx-body" ref={ref}>
-        {S.turns.length ? (
-          S.turns.map((x, i) => (
-            <div
-              key={i}
-              className={`turn ${x.sp === "C" ? "c" : x.sp === "X" || x.sp === "S" ? "x" : "old"} ${x.fx === "banned" ? "ban" : ""} ${x.isNew ? "new" : ""}`}
-            >
-              <span className="sp">{SPK[x.sp]}</span>
+        {V.turns.length ? (
+          V.turns.map((x) => (
+            <div key={x.id} className={`turn ${x.sp === "C" ? "c" : x.sp === "T" ? "old" : "x"} ${x.ban ? "ban" : ""}`}>
+              <span className="sp">{x.who}</span>
               <div>
-                <Html as="p" html={x.html} />
-                {x.fx === "banned" && <div className="ban-note">建議避免說「詐騙」</div>}
-                {x.did && <div className="didtag">✓ {DID[x.did]}</div>}
+                <Html html={x.html} />
+                {x.ban && <div className="ban-note">建議避免說「詐騙」</div>}
+                {x.did && <div className="didtag">✓ {x.did}</div>}
               </div>
               <span className="t">{hhmmss(x.t)}</span>
             </div>
           ))
         ) : (
-          <p className="empty">尚無對話。按上方「播放下一句對話」或鍵盤 → 模擬對話。</p>
-        )}
-        {S.recording && (
-          <div className="turn">
-            <span className="sp" />
-            <p className="live">聆聽中…</p>
-            <span className="t" />
-          </div>
+          <p className="empty">尚無對話。行員和客戶的話會出現在這裡（目前用下方的模擬麥克風輸入）。</p>
         )}
       </div>
+      <MicInput
+        who="行員"
+        enabled={live && V.recording}
+        onSay={(text) => send("say", { text })}
+        hint={!live ? "客戶同意錄音後才會開始聆聽" : "錄音已暫停"}
+      />
     </section>
   );
 }
 
-/* 右欄：案件重點（只放結論與關鍵事實） */
 function FindPanel() {
-  const { S } = useT();
-  let st: [string, string];
-  if (S.review === "done" && S.decision === "review") st = ["ok", "主管覆核後暫緩交易"];
-  else if (has(S, "decide"))
-    st = S.choice === "insist" ? ["warn", "客戶仍要匯款"] : ["ok", S.choice === "hold" ? "客戶想先回家問家人" : "客戶決定今日不匯款"];
-  else if (S.caseId) st = ["warn", "疑似假冒檢警・尚未確認"];
-  else if (S.modal === "proposal" && S.declines) st = ["warn", "AI 再次提議開案・等你決定"];
-  else if (S.proposalDeclined) st = ["muted", has(S, "ready") ? `已記錄不開案（${S.declines} 次）` : "已記錄不開案・AI 持續聆聽"];
-  else if (has(S, "authority")) st = ["warn", "AI 提議開案・等你決定"];
-  else st = ["muted", "AI 聆聽中・尚無具體線索"];
-  const summary = has(S, "safeacct")
-    ? "客戶接到自稱地檢署檢察官的電話，被要求把錢轉到「監管帳戶」，並對家人保密。"
-    : has(S, "authority")
-      ? "客戶說要匯給外孫買房，但提到「檢察官說案子還在查」，不能告訴外孫。"
-      : "客戶要匯 80 萬到首次往來的帳戶，資金來自今日解約的定存。";
-  const facts: [string, string, string][] = [];
-  if (has(S, "safeacct")) facts.push(["用途說法", "外孫買房 → 監管帳戶", "flag"]);
-  if (has(S, "safeacct")) facts.push(["來電號碼", "37 筆詐騙回報・非官方", "flag"]);
-  if (has(S, "urgent")) facts.push(["對方要求", "今天一定要匯・帳戶由對方指定", "flag"]);
-  if (has(S, "payee1")) facts.push(["收款戶名", has(S, "reopen") ? "王○明・說法改變過" : "王○明・說是法院委託", "flag"]);
-  if (has(S, "grandson")) facts.push(["外孫", "不認識王○明・沒有買房", "flag"]);
-  facts.push(["收款帳戶", "開戶 21 天・7 日內 6 人匯入", "flag"]);
-  facts.push(["資金來源", "今日解約定存", ""]);
-  if (has(S, "call165")) facts.push(["165 專員", "說明為常見假檢警手法", "ok"]);
-  for (const n of S.notes) facts.push(["行員觀察", n, ""]);
+  const { V, send } = useT();
   return (
     <section className="panel find">
       <h3>案件重點</h3>
-      <div className={`status ${st[0]}`}>
+      <div className={`status ${V.status[0]}`}>
         <i />
-        {st[1]}
+        {V.status[1]}
       </div>
-      {S.proposalDeclined && !S.caseId && (
-        <Btn a="manualOpen" className="btn btn-outline" style={{ height: 34, fontSize: 13, justifySelf: "start" }}>
+      {V.declines.length > 0 && !V.case_id && V.phase === "listening" && (
+        <button type="button" className="btn btn-outline" style={{ height: 34, fontSize: 13, justifySelf: "start" }} onClick={() => send("accept_case")}>
           改為開案
-        </Btn>
+        </button>
       )}
-      <p className="summary">{summary}</p>
+      <p className="summary">{V.summary}</p>
       <dl className="facts2">
-        {facts.map(([a, b, c], i) => (
-          <FactRow key={i} dt={a} dd={b} cls={c} />
+        {V.facts.map(([a, b, c], i) => (
+          <Fact key={i} dt={a} dd={b} cls={c} />
         ))}
       </dl>
     </section>
   );
 }
-const FactRow = ({ dt, dd, cls }: { dt: string; dd: ReactNode; cls?: string }) => (
+const Fact = ({ dt, dd, cls }: { dt: string; dd: ReactNode; cls?: string }) => (
   <>
     <dt>{dt}</dt>
     <dd className={cls}>{dd}</dd>
   </>
 );
 
-/* 中欄：AI 提示（只有標題，最新在上） */
 function CuePanel() {
-  const { S } = useT();
-  const c: [string, string, string, string][] = [];
-  if (has(S, "authority")) c.push(["care", "care", "關懷", "客戶可能正承受壓力，先別急著反駁"]);
-  if (has(S, "safeacct")) c.push(["hangup", "act", "行動", "請客戶先掛掉電話，專心辦手續"]);
-  if (has(S, "safeacct")) c.push(["info", "info", "資訊", "檢警不會要民眾匯款到「監管帳戶」"]);
-  if (has(S, "banned")) c.push(["banned", "ban", "提醒", "避免說「詐騙」"]);
-  if (has(S, "prewarned")) c.push(["prewarned", "act", "行動", "改用提問，讓客戶自己發現矛盾"]);
+  const { V } = useT();
   return (
     <section className="panel guide">
       <div className="guide-head">
         <b>AI 提示</b>
         <span className="auto">✦ 依對話自動更新</span>
       </div>
-      {c.length ? (
-        c
-          .reverse()
-          .map(([k, cls, tag, t]) => (
-            <div key={k} className={`g ${cls} ${S.newGuide.has(k) ? "new" : ""}`}>
-              <span className="tag">{tag}</span>
-              <p>{t}</p>
-            </div>
-          ))
+      {V.cues.length ? (
+        V.cues.map((c) => (
+          <div key={c.key} className={`g ${c.cls}`}>
+            <span className="tag">{c.tag}</span>
+            <p>{c.text}</p>
+          </div>
+        ))
       ) : (
         <p className="empty">出現線索時，提示會出現在這裡。</p>
       )}
@@ -352,32 +272,27 @@ function CuePanel() {
   );
 }
 
-/* 右下：相似案例清單，點開看新聞全文 */
 function CasesPanel() {
-  const { S } = useT();
-  const m = matches(S);
-  const shown = S.tools
-    .filter((x) => x.name === "show_customer_case" && x.status === "ok")
-    .map((x) => x.args.match(/case_id=([\w-]+)/)?.[1]);
+  const { V, set } = useT();
   return (
     <section className="panel cases">
       <div className="guide-head">
         <b>相似案例</b>
-        <span className="auto">{m.length ? `${m.length} 則` : ""}</span>
+        <span className="auto">{V.matches.length ? `${V.matches.length} 則` : ""}</span>
       </div>
-      {m.length ? (
-        m.map((c, i) => (
-          <Btn key={c.id} a="previewCase" v={c.id} className={`citem ${i === 0 ? "top" : ""}`}>
+      {V.matches.length ? (
+        V.matches.map((c, i) => (
+          <button type="button" key={c.id} className={`citem ${i === 0 ? "top" : ""}`} onClick={() => set({ modal: "case", caseId: c.id })}>
             <span className="cmeta">
               <span className="ktype">{c.type}</span>
               {c.date}
-              {shown.includes(c.id) && <span className="cshown">已給客戶看</span>}
+              {c.shown && <span className="cshown">已給客戶看</span>}
               <span className="score">
-                符合 {c.hit.length}/{c.p.length}
+                符合 {c.hit.length}/{c.total}
               </span>
             </span>
             <b>{c.title}</b>
-          </Btn>
+          </button>
         ))
       ) : (
         <p className="empty">對話中出現特徵時，相似的新聞案例會列在這裡。</p>
@@ -392,17 +307,6 @@ const RightCol = () => (
   </div>
 );
 
-/* 左上：Do Now，畫面上唯一需要行員操作的地方 */
-function Hero({ title, body, foot, eyebrow }: { title: ReactNode; body?: ReactNode; foot?: ReactNode; eyebrow?: ReactNode }) {
-  return (
-    <section className="panel donow">
-      <div className="eyebrow">{eyebrow || "現在做"}</div>
-      <h1>{title}</h1>
-      {body}
-      {foot && <div className="donow-foot">{foot}</div>}
-    </section>
-  );
-}
 const Waiting = ({ t }: { t: string }) => (
   <div className="waiting-line">
     <span className="dots">
@@ -413,143 +317,315 @@ const Waiting = ({ t }: { t: string }) => (
     {t}
   </div>
 );
+function Hero({ title, body, foot, eyebrow }: { title: ReactNode; body?: ReactNode; foot?: ReactNode; eyebrow?: ReactNode }) {
+  return (
+    <section className="panel donow">
+      <div className="eyebrow">{eyebrow || "現在做"}</div>
+      <h1>{title}</h1>
+      {body}
+      {foot && <div className="donow-foot">{foot}</div>}
+    </section>
+  );
+}
+
+function DecideOpts() {
+  const { V, send } = useT();
+  const o: [string, string][] = [
+    ["withdraw", "撤回交易"],
+    ["hold", "暫緩，回家跟家人討論"],
+    ["review", "客戶仍要辦理 → 主管覆核"],
+  ];
+  const rec = V.decision_signal ? { withdraw: "withdraw", hold: "hold", insist: "review" }[V.decision_signal] : null;
+  return (
+    <div className="opts">
+      {o.map(([v, t]) => (
+        <button type="button" key={v} className={`opt ${v === rec ? "rec" : ""}`} onClick={() => send("decide", { decision: v })}>
+          {v === rec && <small>符合客戶說法</small>}
+          <b>{t}</b>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function DoNow() {
-  const { S } = useT();
-  const tc = pendingTools(S)[0];
-  if (tc) {
-    const [t, why, btn] = ASK[tc.name];
+  const { V, send, set, ui } = useT();
+  const tc = V.pending_tool;
+  // 客戶已表態、還沒決定交易時，先處理交易；看案例、對照表這類提議往後排（撥 165、通知家人仍優先）
+  const deferTool = tc && V.decision_signal && !V.decision && (tc.name === "show_customer_case" || tc.name === "show_customer_comparison");
+  if (tc && !deferTool) {
+    const preview = tc.name === "show_customer_case" || tc.name === "show_customer_comparison";
     return (
       <section className="panel donow ask">
         <div className="eyebrow">✦ AI 想幫你做</div>
-        <h1>{t}</h1>
-        <p className="why">{why}</p>
+        <h1>{tc.title}</h1>
+        <p className="why">{tc.why}</p>
         <div className="donow-foot">
-          <Btn a="approveTool" v={tc.id} className="btn btn-primary">{btn}</Btn>
-          <Btn a="rejectTool" v={tc.id} className="btn btn-ghost">不要</Btn>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() =>
+              preview
+                ? set(tc.name === "show_customer_case" ? { modal: "case", caseId: tc.case_id ?? null } : { modal: "compare" })
+                : send("approve_tool", { tool_id: tc.id })
+            }
+          >
+            {tc.btn}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => send("reject_tool", { tool_id: tc.id })}>
+            不要
+          </button>
         </div>
       </section>
     );
   }
-  const [gk, title, mode] = instr(S);
+  const i = V.instr;
+  if (!i) return null;
+  const goal = V.goals.find((g) => g.key === i.goal)?.label;
   const eb = (
     <>
-      現在做<span className="eg">{GOALS.find((x) => x[0] === gk)?.[1]}</span>
+      現在做<span className="eg">{goal}</span>
     </>
   );
-  const done = S.lastDid && S.didAge <= 1 ? <div className="didline">✓ 已做到：{DID[S.lastDid]}</div> : null;
-  const ask =
-    S.ask && mode !== "decide" ? (
-      <div className="asknext">
-        <small>可以接著問</small>
-        {S.ask.map((x) => (
-          <span key={x}>「{x}」</span>
-        ))}
-      </div>
-    ) : null;
-  if (S.push === "sent") return <Hero title="等客戶看完畫面" body={<Waiting t={`客戶正在看${S.pushItem}`} />} eyebrow={eb} />;
-  if (mode !== "decide")
+  if (V.push?.state === "sent") return <Hero title="等客戶看完畫面" body={<Waiting t={`客戶正在看${V.push.label}`} />} eyebrow={eb} />;
+  if (V.decision) {
+    const fin = {
+      withdraw: "交易已撤回",
+      hold: "交易已暫緩",
+      review: V.review === "done" ? (V.review_result === "hold" ? "主管已暫緩交易" : "主管同意依客戶意願辦理") : "已送主管覆核",
+    }[V.decision];
     return (
       <Hero
-        title={title}
+        title={fin}
         eyebrow={eb}
-        body={
-          <>
-            {done}
-            {mode === "listen" ? (
-              <Waiting t={S.dialed && !has(S, "call165") ? "擴音通話中" : "等待客戶回應"} />
-            ) : (
-              <div className="voicehint">🎙 直接跟客戶說，AI 會從對話判斷</div>
-            )}
-            {ask}
-          </>
-        }
-      />
-    );
-  if (!S.decision) {
-    const o: [string, string][] = [
-      ["withdraw", "撤回交易"],
-      ["hold", "暫緩，回家跟家人討論"],
-      ["review", "客戶仍要匯款 → 主管覆核"],
-    ];
-    const rec = S.choice ? { withdraw: "withdraw", hold: "hold", insist: "review" }[S.choice] : null;
-    return (
-      <Hero
-        title="依客戶的決定處理這筆交易"
-        eyebrow={eb}
-        body={
-          <div className="opts">
-            {o.map(([v, t]) => (
-              <Btn key={v} a="decide" v={v} className={`opt ${v === rec ? "rec" : ""}`}>
-                {v === rec && <small>符合客戶說法</small>}
-                <b>{t}</b>
-              </Btn>
-            ))}
-          </div>
+        body={V.review === "pending" ? <Waiting t="等待主管回覆（主管開 /admin 覆核）" /> : null}
+        foot={
+          <button type="button" className="btn btn-primary" onClick={() => set({ closing: { ...V.close_draft } })}>
+            前往結案 →
+          </button>
         }
       />
     );
   }
-  const fin = {
-    withdraw: "交易已撤回",
-    hold: "交易已暫緩",
-    review: S.review === "done" ? "主管已暫緩交易，客戶同意等女兒來" : "已送主管覆核",
-  }[S.decision];
+  if (i.mode === "decide" || ui.showDecide) return <Hero title="依客戶的決定處理這筆交易" eyebrow={eb} body={<DecideOpts />} />;
+  if (i.mode === "call")
+    return (
+      <Hero
+        title={i.title}
+        eyebrow={eb}
+        body={
+          <>
+            <Waiting t="擴音通話中" />
+            <div className="opts" style={{ marginTop: 12 }}>
+              <button type="button" className="opt" onClick={() => send("call_result", { result: "fraud" })}>
+                <b>165：這是常見詐騙手法</b>
+              </button>
+              <button type="button" className="opt" onClick={() => send("call_result", { result: "clear" })}>
+                <b>165：查無相關通報</b>
+              </button>
+            </div>
+          </>
+        }
+      />
+    );
   return (
     <Hero
-      title={fin}
+      title={i.title}
       eyebrow={eb}
-      body={S.review === "pending" ? <Waiting t="等待主管回覆" /> : null}
-      foot={<Btn a="toClose" className="btn btn-primary">前往結案 →</Btn>}
+      body={
+        <>
+          {i.done && <div className="didline">✓ 已做到：{i.done}</div>}
+          {i.mode === "listen" ? <Waiting t="等待客戶回應" /> : <div className="voicehint">🎙 直接跟客戶說，AI 會從對話判斷</div>}
+          {i.asks.length > 0 && (
+            <div className="asknext">
+              <small>可以接著問</small>
+              {i.asks.map((x) => (
+                <span key={x}>「{x}」</span>
+              ))}
+            </div>
+          )}
+          <button type="button" className="link" style={{ marginTop: 10 }} onClick={() => set({ showDecide: true })}>
+            客戶已經決定了？直接處理交易 ›
+          </button>
+        </>
+      }
     />
   );
 }
 
-/* ---------------- 各階段畫面 ---------------- */
+/* ================================================================ 開始服務：選客戶、輸入交易 */
 
-function VIdle() {
-  const sig = ["首次往來收款人", "今日提前解約定存", "金額為 3 年內最高", "收款帳戶開戶 21 天，7 日內 6 人匯入"];
+const LANG: Record<string, string> = { zh: "華語", nan: "台語", hak: "客語", en: "英語" };
+const STATUS: Record<string, string> = { alert: "警示帳戶", suspicious: "疑似人頭", normal: "" };
+
+function Intake({ onError }: { onError: (m: string) => void }) {
+  const [rows, setRows] = useState<CustomerRow[]>([]);
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState<CustomerDetail | null>(null);
+  const [type, setType] = useState<"transfer" | "withdrawal">("transfer");
+  const [amount, setAmount] = useState("800000");
+  const [source, setSource] = useState<"savings" | "time_deposit">("savings");
+  const [payee, setPayee] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    getJSON<CustomerRow[]>("/api/customers")
+      .then(setRows)
+      .catch((e) => onError(`讀不到客戶資料：${e.message}`));
+  }, [onError]);
+  const shown = useMemo(() => rows.filter((r) => !q || r.name.includes(q) || r.id.includes(q.toUpperCase())).slice(0, 60), [rows, q]);
+
+  const pick = async (id: string) => {
+    const d = await getJSON<CustomerDetail>(`/api/customers/${id}`);
+    setSel(d);
+    setPayee("");
+    setSource(d.accounts.some((a) => a.type === "time_deposit") ? "time_deposit" : "savings");
+  };
+  const fam = sel?.payees?.filter((p) => p.kind === "relative") ?? [];
+  const others = sel?.payees?.filter((p) => p.kind === "counterparty") ?? [];
+  const label = (p: Payee) =>
+    `${p.relation ? `${p.relation}・` : ""}${p.name}　${p.account}${STATUS[p.status] ? `（${STATUS[p.status]}）` : ""}${p.times ? `・往來 ${p.times} 次` : "・首次往來"}`;
+  const amt = Number(amount);
+  const ok = sel && amt > 0 && (type === "withdrawal" || payee);
+
+  const start = async () => {
+    if (!sel || !ok) return;
+    setBusy(true);
+    try {
+      await postJSON(`/api/counters/${counterCode()}/sessions`, {
+        customer_id: sel.id,
+        txn: { type, amount: amt, source, payee_id: type === "transfer" ? payee : null },
+      });
+    } catch (e) {
+      onError(`無法開始服務：${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <main className="main center">
-      <div className="idle-wrap">
+      <div className="idle-wrap intake">
         <section className="card">
-          <h2>下一位：林○○（78 歲）</h2>
-          <p className="lead">交易資料已輸入。開始後，客戶螢幕會先詢問是否同意錄音。</p>
-          <div className="form">
-            {[
-              ["交易類型", "臨櫃匯出（跨行）"],
-              ["金額", "NT$ 800,000"],
-              ["收款帳戶", "某銀行 ***-***-4417"],
-              ["資金來源", "今日提前解約定存"],
-            ].map(([l, v]) => (
-              <div key={l} className="field">
-                <label>{l}</label>
-                <div className="inp">{v}</div>
-              </div>
+          <h2>下一位客戶</h2>
+          <p className="lead">從模擬客戶中選一位（年長的排前面）。</p>
+          <input className="inp search" placeholder="搜尋姓名或編號" value={q} onChange={(e) => setQ(e.target.value)} aria-label="搜尋客戶" />
+          <div className="picker" role="listbox" aria-label="客戶">
+            {shown.map((r) => (
+              <button
+                type="button"
+                role="option"
+                aria-selected={sel?.id === r.id}
+                key={r.id}
+                className={`prow ${sel?.id === r.id ? "on" : ""}`}
+                onClick={() => pick(r.id)}
+              >
+                <b>{r.name}</b>
+                <span>{r.age} 歲</span>
+                <span>{LANG[r.language] ?? r.language}</span>
+                <span className="muted">{r.area}</span>
+                {r.lives_alone && <span className="tagx">獨居</span>}
+              </button>
             ))}
-          </div>
-          <div className="actions">
-            <Btn a="start" className="btn btn-primary">開始臨櫃服務</Btn>
           </div>
         </section>
         <section className="card">
-          <h2>需要留意的交易訊號</h2>
-          <div className="sig-list">
-            {sig.map((s) => (
-              <div key={s} className="sig-row">
-                <span className="dot" />
-                {s}
+          {!sel ? (
+            <p className="empty">先在左邊選一位客戶。</p>
+          ) : (
+            <>
+              <h2>
+                {sel.name}（{sel.age} 歲・{LANG[sel.language] ?? sel.language}）
+              </h2>
+              <p className="lead">
+                {sel.area}
+                {sel.lives_alone ? "・獨居" : ""}
+                {sel.designated ? `・指定聯絡人：${sel.designated.relation} ${sel.designated.name}` : "・未登記指定聯絡人"}
+              </p>
+              <div className="form">
+                <div className="field">
+                  <label htmlFor="ttype">交易類型</label>
+                  <select id="ttype" className="inp" value={type} onChange={(e) => setType(e.target.value as "transfer" | "withdrawal")}>
+                    <option value="transfer">臨櫃匯出</option>
+                    <option value="withdrawal">臨櫃提領現金</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="tamount">金額</label>
+                  <input id="tamount" className="inp" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+                </div>
+                <div className="field">
+                  <label htmlFor="tsource">資金來源</label>
+                  <select id="tsource" className="inp" value={source} onChange={(e) => setSource(e.target.value as "savings" | "time_deposit")}>
+                    <option value="savings">活期存款</option>
+                    {sel.accounts.some((a) => a.type === "time_deposit") && <option value="time_deposit">今日提前解約定存</option>}
+                  </select>
+                </div>
+                {type === "transfer" && (
+                  <div className="field">
+                    <label htmlFor="tpayee">收款帳戶</label>
+                    <select id="tpayee" className="inp" value={payee} onChange={(e) => setPayee(e.target.value)}>
+                      <option value="">請選擇</option>
+                      {fam.length > 0 && (
+                        <optgroup label="客戶的家人">
+                          {fam.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {label(p)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <optgroup label="其他收款帳戶">
+                        {others.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {label(p)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
-          <p className="muted-note">只是交易訊號，不代表詐騙。客戶同意錄音後 AI 才會開始聆聽。</p>
+              <div className="actions">
+                <button type="button" className="btn btn-primary" disabled={!ok || busy} onClick={start}>
+                  開始臨櫃服務
+                </button>
+              </div>
+              <p className="muted-note">開始後，客戶螢幕會先詢問是否同意錄音。同意後 AI 才會開始聆聽。</p>
+            </>
+          )}
         </section>
       </div>
     </main>
   );
 }
 
+/* ================================================================ 各階段 */
+
+function Signals() {
+  const { V } = useT();
+  return (
+    <section className="card">
+      <h2>需要留意的交易訊號</h2>
+      <div className="sig-list">
+        {V.txn.signals.length ? (
+          V.txn.signals.map((s) => (
+            <div key={s.code} className="sig-row">
+              <span className="dot" />
+              {s.label}
+            </div>
+          ))
+        ) : (
+          <div className="sig-row">沒有特別的交易訊號</div>
+        )}
+      </div>
+      <p className="muted-note">只是交易訊號，不代表詐騙。</p>
+    </section>
+  );
+}
+
 function VConsent() {
+  const { V } = useT();
   return (
     <main className="main center">
       <div className="consent-wrap">
@@ -562,32 +638,19 @@ function VConsent() {
             </span>
             等待客戶在螢幕上確認
           </div>
-          <div className="mini">
-            <div className="mt">客戶螢幕</div>
-            <h4>
-              為了保障您的權益，
-              <br />
-              這次服務會錄音
-            </h4>
-            <p>錄音只用在這次服務。您可以不同意，不影響辦理業務。</p>
-            <div className="mbtns">
-              <span className="yes">同意錄音</span>
-              <span className="no">不同意</span>
-            </div>
-          </div>
-        </section>
-        <section className="card">
-          <h2>客戶有疑問時可以這樣說</h2>
           <div className="script">
-            「林伯伯，大額匯款我們都會多確認一下。錄音只用在這次服務，是為了保護您的錢。不想錄音也沒關係，一樣可以辦。」
+            「{V.customer.name.slice(0, 1)}
+            {V.customer.gender === "M" ? "先生" : "小姐"}，大額交易我們都會多確認一下。錄音只用在這次服務，是為了保護您的錢。不想錄音也沒關係，一樣可以辦。」
           </div>
         </section>
+        <Signals />
       </div>
     </main>
   );
 }
 
 function VDeclined() {
+  const { V, send, set, meta } = useT();
   return (
     <main className="main center">
       <div style={{ width: "100%", maxWidth: 820 }}>
@@ -596,14 +659,16 @@ function VDeclined() {
           <p className="lead">AI 不會聆聽，請依一般流程關懷與辦理。客戶改變心意時可以重新詢問。</p>
           <h5 className="h5">辦理結果</h5>
           <div className="opts">
-            {OUTCOMES.filter((o) => o.nc).map((o) => (
-              <Btn key={o.id} a="finishNoCase" v={o.id} className="opt">
-                <b>{o.t}</b>
-              </Btn>
+            {["nc_done", "nc_hold", "nc_sup"].map((o) => (
+              <button type="button" key={o} className="opt" onClick={() => set({ closing: { ...V.close_draft, outcome: o } })}>
+                <b>{meta?.outcomes[o]}</b>
+              </button>
             ))}
           </div>
           <div className="actions">
-            <Btn a="reask" className="btn btn-outline">重新詢問客戶</Btn>
+            <button type="button" className="btn btn-outline" onClick={() => send("reask_consent")}>
+              重新詢問客戶
+            </button>
           </div>
         </section>
       </div>
@@ -611,51 +676,7 @@ function VDeclined() {
   );
 }
 
-function VListening() {
-  return (
-    <main className="main two">
-      <TranscriptPanel />
-      <RightCol />
-    </main>
-  );
-}
-function ListeningBottom() {
-  const { S } = useT();
-  if (!S.proposalDeclined) return null;
-  const ready = has(S, "ready");
-  return (
-    <Bottombar
-      right={
-        <>
-          {ready && (
-            <>
-              <Btn a="finishNoCase" v="nc_sup" className="btn btn-outline">轉主管處理</Btn>
-              <Btn a="finishNoCase" v="nc_hold" className="btn btn-outline">暫緩交易</Btn>
-            </>
-          )}
-          <Btn a="finishNoCase" v="nc_done" className={`btn ${ready ? "btn-primary" : "btn-outline"}`}>
-            完成匯款・結束服務
-          </Btn>
-        </>
-      }
-    />
-  );
-}
-
-function VSop() {
-  return (
-    <main className="main">
-      <div className="col">
-        <DoNow />
-        <TranscriptPanel />
-      </div>
-      <CuePanel />
-      <RightCol />
-    </main>
-  );
-}
-
-function Timeline({ evts }: { evts: LogEvent[] }) {
+function Timeline({ evts }: { evts: TellerView["events"] }) {
   return (
     <ul className="tl">
       {evts.map((e, i) => (
@@ -672,152 +693,160 @@ function Timeline({ evts }: { evts: LogEvent[] }) {
 }
 
 function VClose() {
-  const { S, go } = useT();
+  const { V, send, set, ui, meta } = useT();
+  const f = ui.closing;
+  if (!f) return null;
+  const outs = V.case_id ? ["withdrew", "held", "escalated", "safe", "unresolved"] : ["nc_done", "nc_hold", "nc_sup"];
+  const upd = (p: Partial<NonNullable<UI["closing"]>>) => set({ closing: { ...f, ...p } });
   return (
     <main className="main center">
       <div className="close-wrap">
         <section className="card">
-          <h2>{S.caseId ? "確認結果與理由" : "結束服務（未開案）"}</h2>
+          <h2>{V.case_id ? "確認結果與理由" : "結束服務（未開案）"}</h2>
           <p className="lead">會寫入稽核紀錄。不需要標記「確定詐騙」。</p>
-          <div style={{ display: "grid", gap: 8 }}>
-            {OUTCOMES.filter((o) => !o.nc === !!S.caseId).map((o) => (
+          <div style={{ display: "grid", gap: 8 }} role="radiogroup">
+            {outs.map((o) => (
               <div
-                key={o.id}
+                key={o}
                 role="radio"
-                aria-checked={S.outcome === o.id}
+                aria-checked={f.outcome === o}
                 tabIndex={0}
-                className={`radio ${S.outcome === o.id ? "on" : ""}`}
-                onClick={() => go("pickOutcome", o.id)}
-                onKeyDown={(e) => e.key === "Enter" && go("pickOutcome", o.id)}
+                className={`radio ${f.outcome === o ? "on" : ""}`}
+                onClick={() => upd({ outcome: o })}
+                onKeyDown={(e) => e.key === "Enter" && upd({ outcome: o })}
               >
                 <i />
                 <div>
-                  <b>{o.t}</b>
+                  <b>{meta?.outcomes[o]}</b>
                 </div>
               </div>
             ))}
           </div>
-          <h5 className="h5">{S.caseId ? "結案理由（AI 草擬，可修改）" : "理由（可修改）"}</h5>
-          <textarea className="ta" aria-label="結案理由" value={S.closeReason} onChange={(e) => go("editClose", e.target.value)} />
-          {S.caseId && (
+          <h5 className="h5">{V.case_id ? "結案理由（AI 草擬，可修改）" : "理由（可修改）"}</h5>
+          <textarea className="ta" aria-label="結案理由" value={f.reason} onChange={(e) => upd({ reason: e.target.value })} />
+          {V.case_id && meta && (
             <>
               <h5 className="h5">後續動作（可取消）</h5>
               <div className="follow">
-                {FOLLOWS.map((f) => (
-                  <div
-                    key={f.k}
-                    role="checkbox"
-                    aria-checked={S.follow[f.k]}
-                    tabIndex={0}
-                    className={`fitem ${S.follow[f.k] ? "on" : ""}`}
-                    onClick={() => go("toggleFollow", f.k)}
-                    onKeyDown={(e) => e.key === "Enter" && go("toggleFollow", f.k)}
-                  >
-                    <span className="box">{S.follow[f.k] ? "✓" : ""}</span>
-                    <div>
-                      <b>{f.t}</b>
-                      {f.draft && (
-                        <details onClick={(e) => e.stopPropagation()}>
-                          <summary>查看草稿</summary>
-                          <pre>{f.draft}</pre>
-                        </details>
-                      )}
+                {Object.entries(meta.follows).map(([k, t]) => {
+                  const on = f.follows.includes(k);
+                  return (
+                    <div
+                      key={k}
+                      role="checkbox"
+                      aria-checked={on}
+                      tabIndex={0}
+                      className={`fitem ${on ? "on" : ""}`}
+                      onClick={() => upd({ follows: on ? f.follows.filter((x) => x !== k) : [...f.follows, k] })}
+                      onKeyDown={(e) => e.key === "Enter" && upd({ follows: on ? f.follows.filter((x) => x !== k) : [...f.follows, k] })}
+                    >
+                      <span className="box">{on ? "✓" : ""}</span>
+                      <div>
+                        <b>{t}</b>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}
           <div className="actions">
-            <Btn a="backToSop" className="btn btn-outline">返回</Btn>
-            <Btn a="confirmClose" className="btn btn-primary">{S.caseId ? "確認結案" : "確認結束"}</Btn>
+            <button type="button" className="btn btn-outline" onClick={() => set({ closing: null })}>
+              返回
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!f.reason.trim()}
+              onClick={() => send("close", { outcome: f.outcome, reason: f.reason, follows: f.follows })}
+            >
+              {V.case_id ? "確認結案" : "確認結束"}
+            </button>
           </div>
         </section>
         <section className="card">
-          {S.caseId ? (
+          {V.case_id ? (
             <>
-              <h2>這個案子的重點</h2>
-              <p className="lead">服務中的提示只有一句話，原因整理在這裡。</p>
-              <div className="edu">
-                {LESSONS.map(([a, b], i) => (
-                  <div key={a}>
-                    <span>{i + 1}</span>
-                    <b>{a}</b>
-                    <p>{b}</p>
-                  </div>
+              <h2>這次對話中的特徵</h2>
+              <p className="lead">服務中的提示只有一句話，依據整理在這裡。</p>
+              <dl className="facts2 wide">
+                {V.patterns.map((p) => (
+                  <Fact key={p.code} dt={p.src} dd={p.label} />
                 ))}
-              </div>
+              </dl>
             </>
-          ) : S.declines ? (
+          ) : V.declines.length ? (
             <>
               <h2>不開案紀錄</h2>
               <p className="lead">行員有權不開案；AI 的提議與行員理由都會保留。</p>
               <dl className="facts2 wide">
-                {S.declineReasons.map((x, i) => (
-                  <FactRow key={i} dt={`第 ${i + 1} 次提議`} dd={x} />
+                {V.declines.map((x, i) => (
+                  <Fact key={i} dt={`第 ${i + 1} 次提議`} dd={x} />
                 ))}
               </dl>
-              <p className="muted-note" style={{ marginTop: 14 }}>
-                之後若有相同收款帳戶的交易，AI 會再次提示。
-              </p>
             </>
           ) : (
             <>
-              <h2>未錄音</h2>
-              <p className="lead">客戶未同意錄音，本次沒有任何 AI 分析。</p>
+              <h2>{V.phase === "declined" ? "未錄音" : "未開案"}</h2>
+              <p className="lead">{V.phase === "declined" ? "客戶未同意錄音，本次沒有任何 AI 分析。" : "AI 沒有提出開案。"}</p>
             </>
           )}
-          <Btn a="drawer" className="link more">完整時間軸（{S.events.length} 筆）›</Btn>
+          <button type="button" className="link more" onClick={() => set({ drawer: true })}>
+            完整時間軸（{V.events.length} 筆）›
+          </button>
         </section>
       </div>
     </main>
   );
 }
 
-function VClosed() {
-  const { S } = useT();
-  const o = OUTCOMES.find((x) => x.id === S.outcome);
-  const mins = Math.round(((S.events.at(-1)?.t ?? 0) - (S.events[0]?.t ?? 0)) / 60);
+function VClosed({ onNext }: { onNext: () => void }) {
+  const { V, set } = useT();
+  const mins = Math.max(1, Math.round((V.t - V.started_at) / 60));
   return (
     <main className="main center">
       <div style={{ width: "100%", maxWidth: 860 }}>
         <section className="card">
           <div className="status ok" style={{ marginBottom: 12 }}>
             <i />
-            {S.caseId ? "已結案" : "服務已結束"}
+            {V.case_id ? "已結案" : "服務已結束"}
           </div>
           <h2>
-            {S.caseId || "未開案"}：{o?.t}
+            {V.case_id || "未開案"}：{V.outcome_label}
           </h2>
-          <p className="lead">模擬案例，非真實交易攔阻。客戶螢幕已回到待機畫面。</p>
+          <p className="lead">模擬交易，非真實攔阻。客戶螢幕已回到待機畫面。</p>
           <div className="stats">
             <div className="stat">
               <b>{mins} 分</b>
               <span>服務時間</span>
             </div>
             <div className="stat">
-              <b>{S.tools.filter((x) => x.auto).length}</b>
+              <b>{V.tools.filter((x) => x.auto).length}</b>
               <span>AI 自動查詢</span>
             </div>
             <div className="stat">
-              <b>{S.events.length}</b>
+              <b>{V.events.length}</b>
               <span>稽核紀錄</span>
             </div>
           </div>
           <div className="script" style={{ fontSize: 14 }}>
-            {S.closeReason}
+            {V.close_reason}
           </div>
-          {S.caseId && (
+          {V.case_id && (
             <>
               <h5 className="h5">已執行的後續動作</h5>
               <ul className="donelist">
-                {S.doneFollows.length ? S.doneFollows.map((f) => <li key={f.k}>✓ {f.t}</li>) : <li className="empty">無</li>}
+                {V.done_follows.length ? V.done_follows.map((f) => <li key={f}>✓ {f}</li>) : <li className="empty">無</li>}
               </ul>
             </>
           )}
           <div className="actions">
-            <Btn a="drawer" className="btn btn-outline">查看稽核紀錄</Btn>
-            <Btn a="reset" className="btn btn-primary">開始下一位客戶</Btn>
+            <button type="button" className="btn btn-outline" onClick={() => set({ drawer: true })}>
+              查看稽核紀錄
+            </button>
+            <button type="button" className="btn btn-primary" onClick={onNext}>
+              開始下一位客戶
+            </button>
           </div>
         </section>
       </div>
@@ -825,66 +854,233 @@ function VClosed() {
   );
 }
 
-/* ---------------- 視窗與抽屜 ---------------- */
+/* ================================================================ 視窗 */
 
 function Speak() {
-  const { S, go } = useT();
+  const { ui, set } = useT();
   return (
     <label className="spk">
-      <input type="checkbox" checked={S.speak} onChange={() => go("toggleSpeak")} /> 同時用台語唸給客戶聽
+      <input type="checkbox" checked={ui.speak} onChange={() => set({ speak: !ui.speak })} /> 同時用客戶的語言唸給他聽
     </label>
   );
 }
 
-function Modal() {
-  const { S } = useT();
-  if (!S.modal) return null;
-  let h: ReactNode = null;
-  if (S.modal === "proposal") {
-    const q = S.turns.filter((x) => x.fx === "authority" || x.fx === "urgent");
-    h = (
-      <>
-        <h2>AI {S.declines ? "再次" : ""}建議開案：疑似假冒檢警</h2>
+function ProposalModal() {
+  const { V, send, set } = useT();
+  return (
+    <div className="scrim">
+      <div className="modal" role="dialog" aria-modal="true">
+        <h2>AI {V.proposal.n > 1 ? "再次" : ""}建議開案</h2>
         <p className="lead">AI 不會自行開案，由你決定。</p>
         <div className="sec">
-          {q.map((x, i) => (
+          {(V.proposal.quotes ?? []).map((q, i) => (
             <div key={i} className="quote">
-              「{stripTags(x.html)}」<span>客戶・{hhmmss(x.t)}</span>
+              「{q.text}」<span>客戶・{hhmmss(q.t)}</span>
             </div>
           ))}
         </div>
         <div className="sec">
           <div className="sigs" style={{ flexWrap: "wrap" }}>
-            <span className="sig">首次往來收款人</span>
-            <span className="sig">今日解約定存</span>
-            <span className="sig">收款帳戶 7 日內 6 人匯入</span>
+            {V.patterns
+              .filter((p) => p.src === "對話")
+              .map((p) => (
+                <span key={p.code} className="sig">
+                  {p.label}
+                </span>
+              ))}
+            {V.proposal.signals.map((s) => (
+              <span key={s} className="sig">
+                {s}
+              </span>
+            ))}
           </div>
         </div>
         <div className="foot">
-          <Btn a="declineCase" className="btn btn-outline">不開案</Btn>
-          <Btn a="acceptCase" className="btn btn-primary">同意開案</Btn>
+          <button type="button" className="btn btn-outline" onClick={() => set({ modal: "decline", declineReason: null })}>
+            不開案
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => send("accept_case")}>
+            同意開案
+          </button>
         </div>
-      </>
-    );
-  }
-  if (S.modal === "decline")
+      </div>
+    </div>
+  );
+}
+
+function Modal() {
+  const { V, send, ui, set, meta } = useT();
+  const close = () => set({ modal: null, speak: false });
+  let h: ReactNode = null;
+  if (ui.modal === "decline")
     h = (
       <>
         <h2>不開案的理由</h2>
         <div className="chipset">
-          {DECLINE_REASONS.map((r) => (
-            <Btn key={r} a="pickDecline" v={r} className={`chipbtn ${S.declineReason === r ? "on" : ""}`}>
+          {meta?.decline_reasons.map((r) => (
+            <button type="button" key={r} className={`chipbtn ${ui.declineReason === r ? "on" : ""}`} onClick={() => set({ declineReason: r })}>
               {r}
-            </Btn>
+            </button>
           ))}
         </div>
         <div className="foot">
-          <Btn a="backToProposal" className="btn btn-ghost">返回</Btn>
-          <Btn a="confirmDecline" className="btn btn-primary" disabled={!S.declineReason}>確認不開案</Btn>
+          <button type="button" className="btn btn-ghost" onClick={close}>
+            返回
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!ui.declineReason}
+            onClick={() => {
+              send("decline_case", { reason: ui.declineReason });
+              close();
+            }}
+          >
+            確認不開案
+          </button>
         </div>
       </>
     );
-  if (S.modal === "push")
+  if (ui.modal === "goal") {
+    const g = V.goals.find((x) => x.key === ui.goalKey);
+    if (g)
+      h = (
+        <>
+          <h2>
+            {g.label}：{{ todo: "未確認", doubt: "有疑點", ok: "已確認" }[g.st]}
+          </h2>
+          <p className="lead">AI 依對話判斷。判斷錯了可以直接改。</p>
+          <ul className="tl">
+            {g.hist.length ? (
+              g.hist
+                .slice()
+                .reverse()
+                .map((x, i) => (
+                  <li key={i}>
+                    <span>{hhmmss(x.t)}</span>
+                    <div>
+                      <b className={`gs ${x.st}`}>{{ todo: "未確認", doubt: "有疑點", ok: "已確認" }[x.st]}</b>
+                      {x.ev}
+                      {x.by === "teller" ? "（行員）" : ""}
+                    </div>
+                  </li>
+                ))
+            ) : (
+              <li className="empty">還沒有相關對話</li>
+            )}
+          </ul>
+          <div className="foot">
+            <button type="button" className="btn btn-ghost" onClick={close}>
+              關閉
+            </button>
+            {g.st !== "doubt" && (
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => {
+                  send("set_goal", { goal: g.key, st: "doubt" });
+                  close();
+                }}
+              >
+                改為有疑點
+              </button>
+            )}
+            {g.st !== "ok" && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  send("set_goal", { goal: g.key, st: "ok" });
+                  close();
+                }}
+              >
+                改為已確認
+              </button>
+            )}
+          </div>
+        </>
+      );
+  }
+  if (ui.modal === "case") {
+    const c: Match | undefined = V.matches.find((x) => x.id === ui.caseId);
+    const reading = V.push?.state === "sent";
+    if (c)
+      h = (
+        <>
+          <h2>相似案例</h2>
+          <p className="lead">符合本案 {c.hit.length} 個特徵：{c.hit_labels.join("、")}</p>
+          <article className="news">
+            <div className="nmeta">
+              <span className="ktype">{c.type}</span>
+              {c.date}
+            </div>
+            <h4>{c.title}</h4>
+            {c.body.map((x) => (
+              <p key={x}>{x}</p>
+            ))}
+            <div className="src-note">{meta?.news_src}</div>
+          </article>
+          <div className="foot">
+            <Speak />
+            <button type="button" className="btn btn-ghost" onClick={close}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={reading || !(V.phase === "listening" || V.phase === "sop")}
+              onClick={() => {
+                send("show_case", { case_id: c.id, speak: ui.speak });
+                close();
+              }}
+            >
+              {V.pending_tool?.case_id === c.id ? "核准，給客戶看" : "給客戶看"}
+            </button>
+          </div>
+        </>
+      );
+  }
+  if (ui.modal === "compare")
+    h = (
+      <>
+        <h2>客戶會看到這張對照表</h2>
+        <div className="cpreview">
+          <span className="ck">一起比比看</span>
+          <table className="cmp">
+            <tbody>
+              <tr>
+                <th>您遇到的</th>
+                <th>真正的檢察官、警察</th>
+              </tr>
+              {meta?.compare_rows.map(([a, b]) => (
+                <tr key={a}>
+                  <td>{a}</td>
+                  <td>{b}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="tip">不確定的話，可以打 165 問問看。</div>
+        </div>
+        <div className="foot">
+          <Speak />
+          <button type="button" className="btn btn-ghost" onClick={close}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              if (V.pending_tool) send("approve_tool", { tool_id: V.pending_tool.id, speak: ui.speak });
+              close();
+            }}
+          >
+            核准並顯示
+          </button>
+        </div>
+      </>
+    );
+  if (ui.modal === "safety")
     h = (
       <>
         <h2>客戶會看到這個畫面</h2>
@@ -903,116 +1099,34 @@ function Modal() {
         </div>
         <div className="foot">
           <Speak />
-          <Btn a="closeModal" className="btn btn-ghost">取消</Btn>
-          <Btn a="confirmPush" className="btn btn-primary">推送</Btn>
+          <button type="button" className="btn btn-ghost" onClick={close}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              send("push_safety", { speak: ui.speak });
+              close();
+            }}
+          >
+            推送
+          </button>
         </div>
       </>
     );
-  if (S.modal === "goal" && S.goalKey && S.goals) {
-    const n = GOALS.find((x) => x[0] === S.goalKey)?.[1];
-    const g = S.goals[S.goalKey];
-    h = (
-      <>
-        <h2>
-          {n}：{GST[g.st]}
-        </h2>
-        <p className="lead">AI 依對話判斷。判斷錯了可以直接改。</p>
-        <ul className="tl">
-          {g.hist.length ? (
-            g.hist
-              .slice()
-              .reverse()
-              .map((x, i) => (
-                <li key={i}>
-                  <span>{hhmmss(x.t)}</span>
-                  <div>
-                    <b className={`gs ${x.st}`}>{GST[x.st]}</b>
-                    {x.ev}
-                    {x.by === "teller" ? "（行員）" : ""}
-                  </div>
-                </li>
-              ))
-          ) : (
-            <li className="empty">還沒有相關對話</li>
-          )}
-        </ul>
-        <div className="foot">
-          <Btn a="closeModal" className="btn btn-ghost">關閉</Btn>
-          {g.st !== "doubt" && <Btn a="goalSet" v="doubt" className="btn btn-outline">改為有疑點</Btn>}
-          {g.st !== "ok" && <Btn a="goalSet" v="ok" className="btn btn-primary">改為已確認</Btn>}
-        </div>
-      </>
-    );
-  }
-  if (S.modal === "case") {
-    const c = CASES.find((x) => x.id === S.pushCase);
-    const tc = pendingTools(S).find((x) => x.name === "show_customer_case");
-    const hit = matches(S).find((x) => x.id === c?.id)?.hit ?? [];
-    if (c)
-      h = (
-        <>
-          <h2>相似案例</h2>
-          <p className="lead">{hit.length ? `符合本案 ${hit.length} 個特徵：${hit.map((x) => PATTERNS[x].t).join("、")}` : ""}</p>
-          <article className="news">
-            <div className="nmeta">
-              <span className="ktype">{c.type}</span>
-              {c.date}
-            </div>
-            <h4>{c.title}</h4>
-            {c.body.map((x) => (
-              <p key={x}>{x}</p>
-            ))}
-            <div className="src-note">{NEWS_SRC}</div>
-          </article>
-          <div className="foot">
-            <Speak />
-            <Btn a="closeModal" className="btn btn-ghost">取消</Btn>
-            <Btn a="confirmCase" className="btn btn-primary">{tc && tc.caseId === c.id ? "核准，給客戶看" : "給客戶看"}</Btn>
-          </div>
-        </>
-      );
-  }
-  if (S.modal === "compare")
-    h = (
-      <>
-        <h2>客戶會看到這張對照表</h2>
-        <div className="cpreview">
-          <span className="ck">一起比比看</span>
-          <table className="cmp">
-            <tbody>
-              <tr>
-                <th>您遇到的</th>
-                <th>真正的檢察官、警察</th>
-              </tr>
-              {COMPARE_ROWS.map(([a, b]) => (
-                <tr key={a}>
-                  <td>{a}</td>
-                  <td>{b}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="tip">不確定的話，可以打 165 問問看。</div>
-        </div>
-        <div className="foot">
-          <Speak />
-          <Btn a="closeModal" className="btn btn-ghost">取消</Btn>
-          <Btn a="confirmCompare" className="btn btn-primary">核准並顯示</Btn>
-        </div>
-      </>
-    );
-  if (S.modal === "tools")
+  if (ui.modal === "tools")
     h = (
       <>
         <h2>AI 查詢的資料</h2>
         <p className="lead">唯讀查詢，全部為模擬資料。</p>
         <dl className="facts2 wide">
-          {S.tools
+          {V.tools
             .filter((x) => x.auto)
             .map((x) => (
-              <FactRow
+              <Fact
                 key={x.id}
-                dt={TOOL_NAME[x.name] || x.name}
+                dt={x.name}
                 dd={
                   <>
                     {x.res}
@@ -1023,46 +1137,71 @@ function Modal() {
             ))}
         </dl>
         <div className="foot">
-          <Btn a="closeModal" className="btn btn-primary">關閉</Btn>
+          <button type="button" className="btn btn-primary" onClick={close}>
+            關閉
+          </button>
         </div>
       </>
     );
-  if (S.modal === "note")
+  if (ui.modal === "note")
     h = (
       <>
         <h2>記錄行員觀察</h2>
         <p className="lead">現場看到、但錄音聽不到的情況。</p>
         <div className="chipset">
-          {NOTE_CHIPS.map((n) => (
-            <Btn key={n} a="addNote" v={n} className={`chipbtn ${S.notes.includes(n) ? "on" : ""}`}>
+          {meta?.note_chips.map((n) => (
+            <button
+              type="button"
+              key={n}
+              className={`chipbtn ${V.notes.includes(n) ? "on" : ""}`}
+              disabled={V.notes.includes(n)}
+              onClick={() => {
+                send("add_note", { text: n });
+                close();
+              }}
+            >
               {n}
-            </Btn>
+            </button>
           ))}
         </div>
         <div className="foot">
-          <Btn a="closeModal" className="btn btn-ghost">關閉</Btn>
+          <button type="button" className="btn btn-ghost" onClick={close}>
+            關閉
+          </button>
         </div>
       </>
     );
-  if (S.modal === "review")
+  if (ui.modal === "review")
     h = (
       <>
         <h2>請求主管覆核</h2>
         <div className="script" style={{ fontSize: 14 }}>
-          疑似假冒檢警：客戶被要求把錢轉到「監管帳戶」並對家人保密，用途說法前後不一致。來電號碼有 37 筆詐騙回報；收款帳戶開戶 21 天、7 日內 6 人匯入。
+          {V.summary}
         </div>
         <p className="lead" style={{ margin: "10px 0 0" }}>
-          摘要由 AI 整理，主管也會看到完整對話。
+          主管在 /admin 會看到摘要與最近的對話。
         </p>
         <div className="foot">
-          <Btn a="closeModal" className="btn btn-ghost">取消</Btn>
-          <Btn a="sendReview" className="btn btn-primary">送出</Btn>
+          <button type="button" className="btn btn-ghost" onClick={close}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              send("request_review");
+              close();
+            }}
+          >
+            送出
+          </button>
         </div>
       </>
     );
+  if (!h) return null;
   return (
-    <div className="scrim">
-      <div className={`modal ${S.modal === "case" ? "wide" : ""}`} role="dialog" aria-modal="true">
+    <div className="scrim" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div className={`modal ${ui.modal === "case" ? "wide" : ""}`} role="dialog" aria-modal="true">
         {h}
       </div>
     </div>
@@ -1070,120 +1209,126 @@ function Modal() {
 }
 
 function Drawer() {
-  const { S } = useT();
-  if (!S.drawer) return null;
+  const { V, ui, set } = useT();
+  if (!ui.drawer) return null;
   return (
     <aside className="drawer">
       <header>
-        <b>稽核紀錄（{S.events.length}）</b>
-        <Btn a="drawer" className="btn btn-outline">關閉</Btn>
+        <b>稽核紀錄（{V.events.length}）</b>
+        <button type="button" className="btn btn-outline" onClick={() => set({ drawer: false })}>
+          關閉
+        </button>
       </header>
-      {S.events.length ? (
-        <Timeline evts={S.events.slice().reverse()} />
-      ) : (
-        <p className="empty" style={{ padding: 22 }}>
-          尚無紀錄
-        </p>
-      )}
+      <Timeline evts={V.events.slice().reverse()} />
     </aside>
   );
 }
 
-function Toasts({ items }: { items: Toast[] }) {
-  return (
-    <div className="toasts">
-      {items.map((t) => (
-        <div key={t.id} className="toast">
-          {t.msg}
-          {t.code && <code>{t.code}</code>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/* ---------------- 入口 ---------------- */
+/* ================================================================ 入口 */
 
 export default function TellerApp() {
-  const [S, setS] = useState<State>(init);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const chan = useRef<BroadcastChannel | null>(null);
+  const { view, presence, connected, toasts, send, pushToast } = useCounter<TellerView>("teller");
+  const [ui, setUI] = useState<UI>(UI0);
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [next, setNext] = useState(false); // 結案後按「開始下一位」
+  const set = (p: Partial<UI>) => setUI((u) => ({ ...u, ...p }));
 
-  const latest = useRef(S);
-  latest.current = S;
-  const go = useCallback<Go>((name, v) => setS((prev) => dispatch(prev, name, v)), []);
-
-  /* toast：新的加進來，2.6 秒後消失 */
   useEffect(() => {
-    if (!S.toasts.length) return;
-    const add = S.toasts;
-    setToasts((t) => [...t, ...add]);
-    const timer = setTimeout(() => setToasts((t) => t.filter((x) => !add.some((a) => a.id === x.id))), 2600);
-    return () => clearTimeout(timer);
-  }, [S.toasts]);
-
-  /* 客戶螢幕同步 */
+    getJSON<Meta>("/api/meta")
+      .then(setMeta)
+      .catch(() => {});
+  }, []);
+  const sid = view && view.phase !== "none" ? view.session_id : null;
   useEffect(() => {
-    if (typeof BroadcastChannel === "undefined") return;
-    const c = new BroadcastChannel(CHANNEL);
-    chan.current = c;
-    c.onmessage = (e: MessageEvent<CustomerMsg>) => {
-      const m = e.data;
-      if (m.type === "action") go(m.name);
-      if (m.type === "hello") c.postMessage({ type: "view", view: customerView(latest.current) } satisfies TellerMsg);
-    };
-    return () => c.close();
-  }, [go]);
-  useEffect(() => {
-    chan.current?.postMessage({ type: "view", view: customerView(S) } satisfies TellerMsg);
-  });
-
-  /* 鍵盤：→ 或 n 播下一句；Esc 關閉視窗 */
+    setUI(UI0);
+    setNext(false);
+  }, [sid]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).matches("textarea, input")) return;
-      if (e.key === "ArrowRight" || e.key === "n") {
-        e.preventDefault();
-        go("next");
-      }
-      if (e.key === "Escape") go("escape");
+      if (e.key === "Escape") setUI((u) => ({ ...u, modal: null, drawer: false, menu: false }));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go]);
+  }, []);
 
-  /* 點選單外面就關掉選單 */
-  useEffect(() => {
-    if (!S.menu) return;
-    const onClick = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest(".menuwrap")) go("closeMenu");
-    };
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, [S.menu, go]);
+  const V = view && view.phase !== "none" && !(view.phase === "closed" && next) ? view : null;
+  if (!V)
+    return (
+      <>
+        <Topbar V={null} presence={presence} connected={connected} />
+        {connected ? <Intake onError={(m) => pushToast(m)} /> : <main className="main center"><p className="empty">連線到 api 中…</p></main>}
+        <Toasts items={toasts} />
+      </>
+    );
 
-  const view = {
-    idle: <VIdle />,
-    consent: <VConsent />,
-    declined: <VDeclined />,
-    listening: <VListening />,
-    sop: <VSop />,
-    close: <VClose />,
-    closed: <VClosed />,
-  }[S.phase];
-  const showCase = S.phase !== "idle";
+  const live = V.phase === "listening" || V.phase === "sop";
+  let body: ReactNode;
+  if (ui.closing && V.phase !== "closed") body = <VClose />;
+  else if (V.phase === "consent") body = <VConsent />;
+  else if (V.phase === "declined") body = <VDeclined />;
+  else if (V.phase === "listening")
+    body = (
+      <main className="main two">
+        <TranscriptPanel />
+        <RightCol />
+      </main>
+    );
+  else if (V.phase === "sop")
+    body = (
+      <main className="main">
+        <div className="col">
+          <DoNow />
+          <TranscriptPanel />
+        </div>
+        <CuePanel />
+        <RightCol />
+      </main>
+    );
+  else body = <VClosed onNext={() => setNext(true)} />;
 
   return (
-    <Ctx.Provider value={{ S, go }}>
-      <Demobar />
-      <Topbar />
-      {showCase && <CaseStrip />}
-      {view}
-      {S.phase === "consent" && <Bottombar left={<Btn a="reset" className="btn btn-outline">取消服務</Btn>} />}
-      {S.phase === "listening" && <ListeningBottom />}
-      {S.phase === "sop" && (
-        <Bottombar left={<Btn a="review" className="btn btn-outline" disabled={!!S.review}>請求主管覆核</Btn>} />
+    <Ctx.Provider value={{ V, send, ui, set, meta }}>
+      <Topbar V={V} presence={presence} connected={connected} />
+      <CaseStrip />
+      {body}
+      {!ui.closing && V.phase === "consent" && (
+        <Bottombar
+          right={
+            <span className="muted-note">
+              {presence.customer ? "客戶螢幕已顯示錄音告知" : "客戶螢幕未連線：請在另一個瀏覽器開 /customer"}
+            </span>
+          }
+        />
       )}
+      {!ui.closing && V.phase === "listening" && (
+        <Bottombar
+          right={
+            <button type="button" className="btn btn-outline" onClick={() => set({ closing: { ...V.close_draft } })}>
+              不開案，完成服務
+            </button>
+          }
+        />
+      )}
+      {!ui.closing && V.phase === "sop" && (
+        <Bottombar
+          left={
+            <>
+              <button type="button" className="btn btn-outline" disabled={!!V.review} onClick={() => set({ modal: "review" })}>
+                請求主管覆核
+              </button>
+              <button type="button" className="btn btn-outline" disabled={V.push?.state === "sent"} onClick={() => set({ modal: "safety" })}>
+                推送安全提醒給客戶
+              </button>
+            </>
+          }
+          right={
+            <button type="button" className="btn btn-ghost" onClick={() => set({ closing: { ...V.close_draft } })}>
+              直接結案
+            </button>
+          }
+        />
+      )}
+      {live && V.proposal.open && !ui.modal && <ProposalModal />}
       <Modal />
       <Drawer />
       <Toasts items={toasts} />

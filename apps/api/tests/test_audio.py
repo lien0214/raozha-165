@@ -129,3 +129,11 @@ def test_audio_rejects_supervisor_role(client):
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/api/counters/A0/audio?role=supervisor") as mic:
             mic.receive_json()
+
+
+def test_peak_level():
+    from raozha_api.asr import peak
+
+    assert peak(b"") == 0
+    assert peak((16384).to_bytes(2, "little", signed=True) + (-32768).to_bytes(2, "little", signed=True)) == 1.0
+    assert peak((8192).to_bytes(2, "little", signed=True)) == 0.25

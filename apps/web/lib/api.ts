@@ -56,12 +56,14 @@ export type Role = "teller" | "customer" | "supervisor";
 export type Presence = Record<Role, number>;
 
 /* 連上櫃台：收 state、送指令、斷線自動重連 */
-export function useCounter<V>(role: Role) {
+export function useCounter<V>(role: Role, code?: string) {
   const [view, setView] = useState<V | null>(null);
   const [presence, setPresence] = useState<Presence>({ teller: 0, customer: 0, supervisor: 0 });
   const [connected, setConnected] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [live, setLive] = useState<Partial<Record<Role, string>>>({});
+  const [levels, setLevels] = useState<Partial<Record<Role, number>>>({});
+  const decay = useRef<Partial<Record<Role, ReturnType<typeof setTimeout>>>>({});
   const ws = useRef<WebSocket | null>(null);
   const seq = useRef(0);
 
@@ -75,7 +77,7 @@ export function useCounter<V>(role: Role) {
     let closed = false;
     let retry: ReturnType<typeof setTimeout>;
     const open = () => {
-      const url = `${apiBase().replace(/^http/, "ws")}/api/counters/${counterCode()}/ws?role=${role}`;
+      const url = `${apiBase().replace(/^http/, "ws")}/api/counters/${code ?? counterCode()}/ws?role=${role}`;
       const s = new WebSocket(url);
       ws.current = s;
       s.onopen = () => setConnected(true);
@@ -86,6 +88,12 @@ export function useCounter<V>(role: Role) {
           if (m.presence) setPresence(m.presence);
           setLive(m.live ?? {});
           for (const t of m.toasts ?? []) pushToast(t.msg, t.code);
+        } else if (m.type === "level") {
+          // 另一端麥克風的音量（api 每 150 ms 最多送一次）；沒有新資料就歸零
+          const r = m.role as Role;
+          setLevels((l) => ({ ...l, [r]: m.v }));
+          clearTimeout(decay.current[r]);
+          decay.current[r] = setTimeout(() => setLevels((l) => ({ ...l, [r]: 0 })), 400);
         } else if (m.type === "error") {
           pushToast(`無法執行：${m.msg}`);
         }
@@ -101,13 +109,13 @@ export function useCounter<V>(role: Role) {
       clearTimeout(retry);
       ws.current?.close();
     };
-  }, [role, pushToast]);
+  }, [role, code, pushToast]);
 
   const send = useCallback((cmd: string, args?: Record<string, unknown>) => {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ cmd, args: args ?? {} }));
   }, []);
 
-  return { view, presence, connected, toasts, send, pushToast, live };
+  return { view, presence, connected, toasts, send, pushToast, live, levels };
 }
 
 export function hhmmss(t: number): string {

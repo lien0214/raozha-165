@@ -23,8 +23,10 @@ async function say(page: Page, who: "行員" | "客戶", text: string) {
   await box.fill(text);
   await box.press("Enter");
 }
-/* 選第一位客戶，匯款給一個警示帳戶 */
+/* 選一位長輩，匯款給一個警示帳戶 */
 async function startTransfer(teller: Page, status = "警示帳戶") {
+  // 固定一位有定存、有指定聯絡人的長輩（seed 固定，餘額夠多次測試扣款）
+  await teller.getByLabel("搜尋客戶").fill("C0075");
   await teller.locator(".prow").first().click();
   await expect(teller.getByLabel("收款帳戶")).toBeVisible();
   const value = await teller.locator("#tpayee option", { hasText: status }).first().getAttribute("value");
@@ -85,8 +87,13 @@ test("客戶仍要辦 → 主管在第三個瀏覽器覆核 → 暫緩", async (
   await expect(boss.getByText(/待覆核：CASE-/)).toBeVisible();
   await boss.getByRole("button", { name: "暫緩交易，等家人到場" }).click();
   await expect(customer.getByRole("heading", { name: "這筆交易先暫停" })).toBeVisible();
+  await expect(boss.getByRole("heading", { name: /沒有待覆核/ })).toBeVisible();
+  // 客戶有指定聯絡人：AI 提議通知 → 行員核准 → 再送主管 → 主管核准
+  await expect(teller.locator(".donow h1")).toHaveText("通知客戶登記的指定聯絡人");
+  await teller.getByRole("button", { name: "核准，送主管" }).click();
+  await expect(boss.getByText(/待覆核：CASE-/)).toBeVisible();
+  await boss.getByRole("button", { name: "暫緩交易，等家人到場" }).click();
   await expect(teller.locator(".donow h1")).toHaveText("主管已暫緩交易");
-  await expect(boss.getByRole("heading", { name: "目前沒有待覆核的案件" })).toBeVisible();
 });
 
 test("客戶不同意錄音：沒有 AI、不能說話，照常辦完", async ({ browser }) => {

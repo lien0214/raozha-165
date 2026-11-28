@@ -99,6 +99,7 @@ export interface TellerView {
   session_id: string;
   counter: string;
   phase: "none" | "consent" | "declined" | "listening" | "sop" | "closed";
+  txn_status: "pending" | "posted" | "cancelled" | "held";
   case_id: string | null;
   customer: CustomerDetail;
   txn: Txn;
@@ -159,4 +160,47 @@ export interface SupervisorView {
   decision?: string | null;
   waiting_tools?: string[];
   turns?: { who: string; text: string }[];
+}
+
+/* 主管端 */
+export interface CounterRow {
+  code: string;
+  active: boolean;
+  phase: string;
+  customer: [string, number] | null;
+  amount: number | null;
+  case_id: string | null;
+  review: "pending" | "done" | null;
+  decision: string | null;
+  presence: Record<"teller" | "customer" | "supervisor", number>;
+}
+export interface Followup {
+  followup_id: string;
+  session_id: string;
+  customer_name: string;
+  phone: string | null;
+  case_id: string | null;
+  reason: string;
+  due_at: string;
+  status: "open" | "done";
+  result: string | null;
+  note: string | null;
+  completed_at: string | null;
+}
+export interface Report {
+  report_id: string;
+  session_id: string;
+  case_id: string | null;
+  payee: { name?: string; account?: string; status?: string };
+  amount: number;
+  text: string;
+  drafted_at: string;
+  status: "draft" | "submitted";
+  submitted_at: string | null;
+}
+export interface Insights {
+  patterns: { code: string; outcome: string; cases: number }[];
+  proposals: { tool: string; proposed: number; approved: number; rejected: number }[];
+  cases: { proposed: number; opened: number; declined: number };
+  transactions: { status: string; n: number; amount: number }[];
 }

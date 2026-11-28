@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from dataclasses import dataclass, field
 
@@ -14,7 +15,8 @@ from .session import CommandError, Session, customer_view, replay, supervisor_vi
 
 log = logging.getLogger("raozha.hub")
 ROLES = ("teller", "customer", "supervisor")
-TELLER_ID = "S0001"  # 示範：櫃台 03 的行員
+TELLER_ID = "S0001"  # 示範：所有櫃台共用同一位模擬行員
+COUNTERS = [f"{i:02d}" for i in range(1, 9)]  # 固定 8 個櫃台（其他代號仍可用，例如 e2e 測試）
 
 
 class Conflict(Exception):
@@ -29,6 +31,7 @@ class Counter:
     sockets: dict[str, set[WebSocket]] = field(default_factory=lambda: {r: set() for r in ROLES})
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     live: dict[str, str] = field(default_factory=dict)  # 暫定字幕（不寫入 events）
+    level_at: dict[str, float] = field(default_factory=dict)  # 音量廣播節流
 
 
 class Hub:
@@ -123,6 +126,44 @@ class Hub:
             return
         c.live = {**c.live, role: text}
         await self.broadcast(c)
+
+    async def level(self, code: str, role: str, v: float) -> None:
+        """麥克風音量（0–1）：只給行員端畫音量條，不寫入 events，每 150 ms 最多一次。"""
+        c = self.counters.get(code)
+        if not c:
+            return
+        now = time.monotonic()
+        if now - c.level_at.get(role, 0.0) < 0.15:
+            return
+        c.level_at[role] = now
+        for ws in list(c.sockets["teller"]):
+            try:
+                await ws.send_json({"type": "level", "role": role, "v": round(v, 3)})
+            except Exception:  # noqa: BLE001
+                c.sockets["teller"].discard(ws)
+
+    async def overview(self) -> list[dict]:
+        """主管端：8 個櫃台＋其他正在用的櫃台，各自的狀態。"""
+        codes = COUNTERS + sorted(k for k, c in self.counters.items() if k not in COUNTERS and c.session)
+        out = []
+        for code in codes:
+            c = await self.counter(code)
+            S = c.session.S if c.session else None
+            active = bool(S and S.phase != "closed")
+            out.append(
+                {
+                    "code": code,
+                    "active": active,
+                    "phase": S.phase if active else "idle",
+                    "customer": (S.customer.get("name"), S.customer.get("age")) if active else None,
+                    "amount": S.txn.get("amount") if active else None,
+                    "case_id": S.case_id if active else None,
+                    "review": S.review if active else None,
+                    "decision": S.decision if active else None,
+                    "presence": self.presence(c),
+                }
+            )
+        return out
 
     def presence(self, c: Counter) -> dict[str, int]:
         return {r: len(s) for r, s in c.sockets.items()}

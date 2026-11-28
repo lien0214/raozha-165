@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from . import rules as R
@@ -68,6 +69,7 @@ class State:
     outcome: str | None = None
     close_reason: str = ""
     done_follows: list[str] = field(default_factory=list)
+    txn_status: str = "pending"  # pending | posted | cancelled | held（真的寫進帳上）
     events: list[dict] = field(default_factory=list)
 
 
@@ -179,6 +181,8 @@ def apply(S: State, e: dict) -> None:
         S.review = "pending"
     elif k == "review.decided":
         S.review, S.review_result = "done", p["result"]
+    elif k in ("transaction.posted", "transaction.cancelled", "transaction.held"):
+        S.txn_status = k.split(".")[1]
     elif k == "teller.note":
         S.notes.append(p["text"])
     elif k == "session.closed":
@@ -593,7 +597,7 @@ class Session:
             self.toast("已撥打 165（擴音）", "call.started")
         elif name == "notify_trusted_contact":
             self.emit("tool.waiting_supervisor", "teller", tool_id=tool_id, res="行員已核准，等待主管覆核後發送")
-            if not S.review:
+            if S.review != "pending":  # 還沒送過、或主管已經覆核完：再送一次
                 self.emit("review.requested", "teller", reason="通知指定聯絡人需主管覆核")
             self.toast("已送主管覆核", "review.requested")
         self._react()
@@ -642,10 +646,10 @@ class Session:
         self._need(S.phase == "sop" and decision in ("withdraw", "hold", "review") and not S.decision, "cannot decide")
         self.emit("transaction.decided", "teller", decision=decision)
         if decision == "withdraw":
-            self._exec("cancel_mock_transaction", "confirmed_by=customer", "CANCELLED_BY_CUSTOMER")
+            self._settle("cancelled", "teller", "客戶決定撤回")
             self.toast("交易已撤回", "transaction.cancelled")
         elif decision == "hold":
-            self._exec("hold_transaction", "reason=family_discussion", "ON_HOLD")
+            self._settle("held", "teller", "客戶回家與家人討論")
         else:
             if not S.review:
                 self._exec("draft_review_packet", f"case={S.case_id}", "已整理覆核摘要", by="ai")
@@ -673,8 +677,11 @@ class Session:
         self.emit("review.decided", "supervisor", result=result)
         for t in [t for t in S.tools if t["status"] == "waitsup"]:
             self.emit("tool.approved", "supervisor", tool_id=t["id"], res="主管覆核通過，已發送簡訊通知（模擬）")
-        if result == "hold" and S.decision == "review":
-            self._exec("hold_transaction", "reason=supervisor_review", "ON_HOLD（主管核定）")
+        if S.decision == "review":
+            if result == "hold":
+                self._settle("held", "supervisor", "主管覆核暫緩")
+            else:
+                self._settle("posted", "supervisor", "主管覆核後依客戶意願辦理")
         self.toast("主管已回覆", "review.decided")
         self._react()
 
@@ -687,10 +694,118 @@ class Session:
         )
         self._need(outcome in allowed, "bad outcome")
         follows = [f for f in (follows or []) if f in R.FOLLOWS] if S.case_id else []
+        if S.txn_status == "pending":  # 還沒有人決定交易：依結案結果
+            status = {"nc_done": "posted", "safe": "posted", "withdrew": "cancelled"}.get(outcome, "held")
+            self._settle(status, "teller", R.OUTCOMES[outcome])
+        if S.txn.get("amount", 0) >= 30_000:  # 與 seed 相同：臨櫃 3 萬以上留一筆關懷提問紀錄
+            self.emit(
+                "care_check.recorded",
+                "teller",
+                template="tba-care-template",
+                case_id=S.case_id,
+                outcome=outcome,
+                patterns=list(S.pattern_order),
+            )
         for f in follows:
-            tool, title = R.FOLLOWS[f]
-            self._exec(tool, f"session={S.id}", f"{title}（模擬）")
+            getattr(self, f"_follow_{f}")(reason, outcome)
         self.emit("session.closed", "teller", outcome=outcome, reason=reason, follows=follows)
+
+    # ---- 交易真的入帳／撤回／暫緩
+    def _settle(self, status: str, by: str, why: str) -> None:
+        S = self.S
+        if S.txn_status != "pending":
+            return
+        if status == "posted":
+            self._post()
+        self.emit(f"transaction.{status}", by, by=by, reason=why, amount=S.txn.get("amount"))
+
+    def _post(self) -> None:
+        """金流事件的 payload 慣例見 db/migrations/0001：account／amount／direction。"""
+        tx, L = self.S.txn, self.S.txn.get("ledger") or {}
+        amt = float(tx["amount"])
+        if not L.get("savings"):
+            raise CommandError("no ledger")
+        if tx.get("source") == "time_deposit" and L.get("time_deposit"):
+            td_amt = float(L.get("td_balance") or 0)
+            self.emit("time_deposit.terminated", "teller", account=L["time_deposit"], amount=td_amt, direction="out")
+            self.emit("time_deposit.paid_out", "teller", account=L["savings"], amount=td_amt, direction="in")
+        payee = tx.get("payee") or {}
+        purpose = self.S.purposes[0]["label"] if self.S.purposes else None
+        if tx["type"] == "transfer":
+            self.emit(
+                "transfer",
+                "teller",
+                account=L["savings"],
+                amount=amt,
+                direction="out",
+                counterparty_id=payee.get("id"),
+                to_account=L.get("to_account"),
+                to_name=payee.get("name"),
+                purpose_stated=purpose,
+            )
+        else:
+            self.emit("withdrawal", "teller", account=L["savings"], amount=amt, direction="out", method="cash")
+
+    # ---- 結案後續動作（寫成 events；views 見 db/migrations/0002）
+    def _follow_followup(self, reason: str, outcome: str) -> None:
+        S = self.S
+        self.emit(
+            "followup.scheduled",
+            "teller",
+            followup_id=f"FU-{S.id}",
+            case_id=S.case_id,
+            due_at=_iso(S.t + 3 * 86400),
+            assignee=S.teller_id,
+            reason=summary(S),
+        )
+
+    def _follow_report(self, reason: str, outcome: str) -> None:
+        S = self.S
+        payee = S.txn.get("payee") or {}
+        quotes = [t["text"] for t in S.turns if t["sp"] == "C"][-5:]
+        labels = [R.PATTERNS[c][0] for c in S.pattern_order]
+        text = "\n".join(
+            [
+                f"案件：{S.case_id}",
+                f"疑似人頭收款帳戶：{payee.get('name', '（領現，無收款帳戶）')} {payee.get('account', '')}",
+                f"交易：{'匯款' if S.txn.get('type') == 'transfer' else '領現'} {money(S.txn.get('amount', 0))}",
+                f"話術特徵：{'、'.join(labels) or '無'}",
+                "客戶原話：",
+                *[f"  「{q}」" for q in quotes],
+                f"經過：{reason}",
+            ]
+        )
+        self.emit(
+            "report.drafted",
+            "ai",
+            report_id=f"RPT-{S.id}",
+            case_id=S.case_id,
+            payee={k: payee.get(k) for k in ("id", "name", "account", "status")},
+            amount=S.txn.get("amount"),
+            patterns=list(S.pattern_order),
+            text=text,
+        )
+
+    def _follow_pattern(self, reason: str, outcome: str) -> None:
+        S = self.S
+        self.emit(
+            "case_pattern.submitted",
+            "teller",
+            case_id=S.case_id,
+            patterns=list(S.pattern_order),
+            purposes=[p["label"] for p in S.purposes],
+            relations=S.relations,
+            cases_shown=[
+                t.get("case_id") for t in S.tools if t["name"] == "show_customer_case" and t["status"] == "ok"
+            ],
+            tools=[{"name": t["name"], "status": t["status"]} for t in S.tools if not t.get("auto")],
+            declines=S.declines,
+            notes=S.notes,
+            decision=S.decision,
+            call_result=S.call_result,
+            outcome=outcome,
+            txn_status=S.txn_status,
+        )
 
 
 # ================================================================ 畫面
@@ -879,7 +994,26 @@ EVENT_TEXT = {
     "review.decided": lambda p: "主管覆核：" + ("暫緩交易" if p["result"] == "hold" else "依客戶意願辦理"),
     "teller.note": lambda p: f"行員註記：{p['text']}",
     "session.closed": lambda p: f"結束：{R.OUTCOMES[p['outcome']]}",
+    "transaction.posted": lambda p: f"交易已入帳（{p['reason']}）",
+    "transaction.cancelled": lambda p: f"交易已撤回（{p['reason']}）",
+    "transaction.held": lambda p: f"交易暫緩（{p['reason']}）",
+    "transfer": lambda p: f"匯出 {money(p['amount'])} → {p.get('to_name') or ''}",
+    "withdrawal": lambda p: f"提領現金 {money(p['amount'])}",
+    "time_deposit.terminated": lambda p: f"定存解約 {money(p['amount'])}",
+    "time_deposit.paid_out": lambda p: f"定存本金轉入活存 {money(p['amount'])}",
+    "care_check.recorded": lambda p: "留存關懷提問紀錄",
+    "followup.scheduled": lambda p: f"排定 3 天後電話關懷（{p['followup_id']}）",
+    "report.drafted": lambda p: f"AI 草擬警示帳戶通報（{p['report_id']}）",
+    "case_pattern.submitted": lambda p: "回饋 SOP：本案特徵與結果",
 }
+
+
+def public_txn(S: State) -> dict:
+    return {k: v for k, v in S.txn.items() if k != "ledger"}
+
+
+def _iso(t: float) -> str:
+    return datetime.fromtimestamp(t, UTC).isoformat()
 
 
 def describe(e: dict) -> str:
@@ -943,7 +1077,8 @@ def teller_view(S: State) -> dict:
         "phase": S.phase,
         "case_id": S.case_id,
         "customer": S.customer,
-        "txn": S.txn,
+        "txn": public_txn(S),
+        "txn_status": S.txn_status,
         "recording": S.recording,
         "turns": [
             {
@@ -1033,7 +1168,7 @@ def supervisor_view(S: State | None) -> dict:
         "session_id": S.id,
         "case_id": S.case_id,
         "customer": S.customer,
-        "txn": S.txn,
+        "txn": public_txn(S),
         "summary": summary(S),
         "facts": facts(S),
         "decision": S.decision,

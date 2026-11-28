@@ -48,6 +48,13 @@ def txn(payee=MULE, amount=800_000, source="time_deposit", first=True):
         "patterns": pats,
         "signals": [{"code": p, "label": R.PATTERNS[p][0]} for p in pats],
         "baseline": {"max": 20000},
+        "ledger": {
+            "savings": "999-0001",
+            "savings_balance": 300_000,
+            "time_deposit": "999-0002" if source == "time_deposit" else None,
+            "td_balance": 1_000_000 if source == "time_deposit" else 0,
+            "to_account": "903-0009",
+        },
     }
 
 
@@ -155,8 +162,8 @@ def test_decline_requires_known_reason():
 # ---------------------------------------------------------------- 開案後
 
 
-def opened():
-    s = listening()
+def opened(**kw):
+    s = listening(**kw)
     say(s, "T：請問這筆錢要做什麼用的？", "C：要給外孫買房子。", "C：不能跟他講，檢察官說案子還在查。")
     s.command("teller", "accept_case")
     return s
@@ -218,7 +225,9 @@ def test_165_call_family_and_withdraw_full_branch():
     assert d["outcome"] == "withdrew" and "report" in d["follows"]
     s.command("teller", "close", {"outcome": d["outcome"], "reason": d["reason"], "follows": d["follows"]})
     assert s.S.phase == "closed"
-    assert {"schedule_followup", "draft_police_report", "submit_case_pattern"} <= {t["name"] for t in s.S.tools}
+    types = [e["type"] for e in s.S.events]
+    assert {"followup.scheduled", "report.drafted", "case_pattern.submitted", "transaction.cancelled"} <= set(types)
+    assert not [e for e in s.S.events if "direction" in e["payload"]]  # 撤回：沒有任何金流
 
 
 def test_insist_supervisor_and_trusted_contact():
@@ -283,3 +292,65 @@ def test_replay_rebuilds_identical_state():
 def test_mark_escapes_html():
     out = R.mark("<script>檢察官</script>", "C")
     assert "<script>" not in out and '<mark class="risk">檢察官</mark>' in out
+
+
+# ---------------------------------------------------------------- 交易真的入帳
+
+
+def money_events(s):
+    return [
+        (e["type"], e["payload"]["account"], e["payload"]["amount"], e["payload"]["direction"])
+        for e in s.S.events
+        if "direction" in e["payload"]
+    ]
+
+
+def test_no_case_close_posts_transfer_from_time_deposit():
+    s = listening()
+    s.command("teller", "close", {"outcome": "nc_done", "reason": "照常辦理"})
+    assert s.S.txn_status == "posted"
+    assert money_events(s) == [
+        ("time_deposit.terminated", "999-0002", 1_000_000, "out"),
+        ("time_deposit.paid_out", "999-0001", 1_000_000, "in"),
+        ("transfer", "999-0001", 800_000, "out"),
+    ]
+    t = next(e for e in s.S.events if e["type"] == "transfer")["payload"]
+    assert t["counterparty_id"] == "P0009" and t["to_account"] == "903-0009"
+    assert any(e["type"] == "care_check.recorded" for e in s.S.events)
+
+
+def test_hold_and_supervisor_paths():
+    s = listening(source="savings", amount=100_000)
+    s.command("teller", "close", {"outcome": "nc_hold", "reason": "客戶想再想想"})
+    assert s.S.txn_status == "held" and money_events(s) == []
+
+    s = opened(source="savings", amount=100_000)
+    s.command("teller", "decide", {"decision": "review"})
+    s.command("supervisor", "review", {"result": "proceed"})
+    assert s.S.txn_status == "posted"
+    assert money_events(s) == [("transfer", "999-0001", 100_000, "out")]
+    # 結案不會再入帳一次
+    s.command("teller", "close", {"outcome": "escalated", "reason": "主管同意"})
+    assert len(money_events(s)) == 1
+
+
+def test_ledger_not_sent_to_screens():
+    s = listening()
+    assert "ledger" not in teller_view(s.S)["txn"]
+
+
+def test_replay_keeps_txn_status():
+    s = listening()
+    s.command("teller", "close", {"outcome": "nc_done", "reason": "照常辦理"})
+    assert replay(s.S.events).txn_status == "posted"
+
+
+def test_notify_after_review_goes_back_to_supervisor():
+    s = opened(source="savings", amount=100_000)
+    s.command("teller", "decide", {"decision": "review"})
+    s.command("supervisor", "review", {"result": "hold"})
+    tc = next(t for t in s.S.tools if t["name"] == "notify_trusted_contact")
+    s.command("teller", "approve_tool", {"tool_id": tc["id"]})
+    assert s.S.review == "pending"
+    s.command("supervisor", "review", {"result": "hold"})
+    assert next(t for t in s.S.tools if t["id"] == tc["id"])["status"] == "ok"

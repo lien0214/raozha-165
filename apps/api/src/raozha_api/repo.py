@@ -156,10 +156,22 @@ def assess(customer: dict, txn_in: dict) -> tuple[dict, list[dict]]:
         if payee is None:
             raise ValueError("unknown payee")
     with pool().connection() as c:
+        prof = c.execute("select profile from users where id = %s", (customer["id"],)).fetchone()["profile"]
+        bal = {
+            r["account"]: float(r["balance"] or 0)
+            for r in c.execute("select account, balance from account_balances where user_id = %s", (customer["id"],))
+        }
         b = c.execute("select * from customer_baselines where user_id = %s", (customer["id"],)).fetchone() or {}
         cares = c.execute(
             "select count(*) as n from events where user_id = %s and type = 'care_check.recorded'", (customer["id"],)
         ).fetchone()
+    sav = next((a["no"] for a in prof.get("accounts", []) if a["type"] == "savings"), None)
+    td = next((a["no"] for a in prof.get("accounts", []) if a["type"] == "time_deposit"), None)
+    if sav is None or (source == "time_deposit" and td is None):
+        raise ValueError("no such account")
+    available = bal.get(sav, 0.0) + (bal.get(td, 0.0) if source == "time_deposit" else 0.0)
+    if amount > available:
+        raise ValueError(f"insufficient funds (available {int(available)})")
     mx = float(b.get("max_outflow_365d") or 0)
     p95 = float(b.get("p95_outflow_365d") or 0)
     patterns: list[str] = []
@@ -185,6 +197,14 @@ def assess(customer: dict, txn_in: dict) -> tuple[dict, list[dict]]:
         "patterns": patterns,
         "signals": signals,
         "baseline": {"max": mx, "p95": p95, "count": int(b.get("outflow_count_365d") or 0)},
+        # 入帳用（真的帳號，不給前端看）
+        "ledger": {
+            "savings": sav,
+            "savings_balance": bal.get(sav, 0.0),
+            "time_deposit": td if source == "time_deposit" else None,
+            "td_balance": bal.get(td, 0.0) if source == "time_deposit" else 0.0,
+            "to_account": payee and payee_account(payee["id"]),
+        },
     }
     lookups = [
         {
@@ -208,6 +228,75 @@ def assess(customer: dict, txn_in: dict) -> tuple[dict, list[dict]]:
             }
         )
     return txn, lookups
+
+
+def payee_account(user_id: str) -> str | None:
+    with pool().connection() as c:
+        r = c.execute("select profile from users where id = %s", (user_id,)).fetchone()
+    return ((r or {}).get("profile", {}).get("accounts") or [{}])[0].get("no")
+
+
+# ---------------------------------------------------------------- 服務之後的工作（views 見 db/migrations/0002）
+
+
+def _rows(sql: str, args: tuple = ()) -> list[dict]:
+    with pool().connection() as c:
+        return c.execute(sql, args).fetchall()
+
+
+def list_followups(status: str | None = None) -> list[dict]:
+    return _rows(
+        "select * from followups where (%s::text is null or status = %s) order by status desc, due_at",
+        (status, status),
+    )
+
+
+def get_followup(followup_id: str) -> dict | None:
+    r = _rows("select * from followups where followup_id = %s", (followup_id,))
+    return r[0] if r else None
+
+
+def list_reports(status: str | None = None) -> list[dict]:
+    return _rows(
+        "select * from report_drafts where (%s::text is null or status = %s) order by drafted_at desc",
+        (status, status),
+    )
+
+
+def get_report(report_id: str) -> dict | None:
+    r = _rows("select * from report_drafts where report_id = %s", (report_id,))
+    return r[0] if r else None
+
+
+def list_transactions(limit: int = 50) -> list[dict]:
+    return _rows("select * from counter_transactions order by started_at desc limit %s", (limit,))
+
+
+def insights() -> dict:
+    return {
+        "patterns": _rows("select * from pattern_outcomes order by code, outcome"),
+        "proposals": _rows("select * from proposal_feedback order by tool"),
+        "cases": _rows(
+            """select
+                 count(*) filter (where type = 'case_proposal.created') as proposed,
+                 count(*) filter (where type = 'case.created')          as opened,
+                 count(*) filter (where type = 'case_proposal.declined') as declined
+               from events where type in ('case_proposal.created', 'case.created', 'case_proposal.declined')"""
+        )[0],
+        "transactions": _rows(
+            "select status, count(*) as n, sum(amount) as amount from counter_transactions group by status"
+        ),
+    }
+
+
+def insert_event(type_: str, user_id: str, actor_id: str | None, session_id: str | None, payload: dict) -> None:
+    """服務之外的單筆事件（例如完成電話關懷、送出通報）。"""
+    with pool().connection() as c:
+        c.execute(
+            "insert into events (event_id, type, user_id, actor_id, channel, session_id, occurred_at, payload) "
+            "values (%s, %s, %s, %s, 'system', %s, now(), %s)",
+            (str(uuid.uuid4()), type_, user_id, actor_id, session_id, Jsonb(payload)),
+        )
 
 
 # ---------------------------------------------------------------- events

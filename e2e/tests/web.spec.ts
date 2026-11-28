@@ -10,7 +10,7 @@ test("首頁有三個入口", async ({ page }) => {
 
 for (const [link, path, marker] of [
   ["行員端", "/teller", "臨櫃關懷工作台"],
-  ["客戶螢幕", "/customer", "歡迎光臨"],
+  ["客戶螢幕", "/customer", "饒炸165"],
   ["主管", "/admin", "主管"],
 ] as const) {
   test(`點「${link}」進到 ${path}`, async ({ page }) => {

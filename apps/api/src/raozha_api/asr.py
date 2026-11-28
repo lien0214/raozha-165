@@ -6,9 +6,11 @@
 
 from __future__ import annotations
 
+import array
 import asyncio
 import json
 import logging
+import sys
 
 from fastapi import WebSocket
 from websockets.asyncio.client import connect as _connect
@@ -18,6 +20,15 @@ from .session import CommandError
 
 log = logging.getLogger("raozha.asr")
 SPEAKER = {"teller": "T", "customer": "C"}
+
+
+def peak(pcm16: bytes) -> float:
+    """PCM16LE 的峰值（0–1），給行員端畫音量條。"""
+    a = array.array("h")
+    a.frombytes(pcm16[: len(pcm16) // 2 * 2])
+    if sys.byteorder == "big":
+        a.byteswap()
+    return max((abs(x) for x in a), default=0) / 32768
 
 
 def can_record(hub, code: str) -> bool:
@@ -60,6 +71,7 @@ async def bridge(hub, code: str, role: str, browser: WebSocket) -> None:
             if m.get("bytes") is not None:
                 if can_record(hub, code):
                     await asr.send(m["bytes"])
+                    await hub.level(code, role, peak(m["bytes"]))
             elif m.get("text") and '"end"' in m["text"]:
                 break
         await asr.send(json.dumps({"type": "end"}))

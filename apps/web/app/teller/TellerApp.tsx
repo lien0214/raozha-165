@@ -41,6 +41,7 @@ interface CtxT {
   set: (p: Partial<UI>) => void;
   meta: Meta | null;
   live: Partial<Record<string, string>>;
+  levels: Partial<Record<string, number>>;
   mic: ReturnType<typeof useMic>;
 }
 const Ctx = createContext<CtxT | null>(null);
@@ -166,18 +167,20 @@ const Bottombar = ({ left, right }: { left?: ReactNode; right?: ReactNode }) =>
     </footer>
   ) : null;
 
-function Wave({ on }: { on: boolean }) {
+/* 真的音量：行員自己的麥克風（本機）＋客戶的麥克風（api 轉送）。沒有人說話時是平的。 */
+function Wave({ on, level }: { on: boolean; level: number }) {
+  const v = on ? Math.min(1, level * 2.5) : 0;
   return (
-    <span className={`wave ${on ? "on" : ""}`} aria-hidden="true">
+    <span className={`wave ${on ? "on" : ""}`} aria-hidden="true" title={on ? "麥克風音量" : "錄音已暫停"}>
       {Array.from({ length: 32 }, (_, i) => (
-        <i key={i} style={{ "--d": `${((i * 37) % 100) / 100}s`, "--h": `${35 + ((i * 53) % 65)}%` } as React.CSSProperties} />
+        <i key={i} style={{ height: `${12 + v * (40 + ((i * 53) % 60))}%` }} />
       ))}
     </span>
   );
 }
 
 function TranscriptPanel() {
-  const { V, send, set, live: cap, mic } = useT();
+  const { V, send, set, live: cap, mic, levels } = useT();
   const ref = useRef<HTMLDivElement>(null);
   const n = V.turns.length;
   const capT = cap.teller ?? "";
@@ -192,7 +195,7 @@ function TranscriptPanel() {
         <b>逐字稿</b>
         {live && (
           <>
-            <Wave on={V.recording} />
+            <Wave on={V.recording} level={Math.max(mic.level, levels.customer ?? 0)} />
             <button type="button" className="link" onClick={() => send("toggle_rec")}>
               {V.recording ? "暫停" : "恢復錄音"}
             </button>
@@ -480,7 +483,6 @@ function DoNow() {
 
 /* ================================================================ 開始服務：選客戶、輸入交易 */
 
-const LANG: Record<string, string> = { zh: "華語", nan: "台語", hak: "客語", en: "英語" };
 const STATUS: Record<string, string> = { alert: "警示帳戶", suspicious: "疑似人頭", normal: "" };
 
 function Intake({ onError }: { onError: (m: string) => void }) {
@@ -504,14 +506,21 @@ function Intake({ onError }: { onError: (m: string) => void }) {
     const d = await getJSON<CustomerDetail>(`/api/customers/${id}`);
     setSel(d);
     setPayee("");
-    setSource(d.accounts.some((a) => a.type === "time_deposit") ? "time_deposit" : "savings");
+    const td = d.accounts.find((a) => a.type === "time_deposit");
+    setSource(td ? "time_deposit" : "savings");
+    // 預設金額：80 萬，但不超過這位客戶可用的錢（以萬元為單位）
+    const avail = (d.accounts.find((a) => a.type === "savings")?.balance ?? 0) + (td?.balance ?? 0);
+    setAmount(String(Math.max(10_000, Math.min(800_000, Math.floor(avail / 10_000) * 10_000))));
   };
   const fam = sel?.payees?.filter((p) => p.kind === "relative") ?? [];
   const others = sel?.payees?.filter((p) => p.kind === "counterparty") ?? [];
   const label = (p: Payee) =>
     `${p.relation ? `${p.relation}・` : ""}${p.name}　${p.account}${STATUS[p.status] ? `（${STATUS[p.status]}）` : ""}${p.times ? `・往來 ${p.times} 次` : "・首次往來"}`;
   const amt = Number(amount);
-  const ok = sel && amt > 0 && (type === "withdrawal" || payee);
+  const bal = (t: string) => sel?.accounts.find((a) => a.type === t)?.balance ?? 0;
+  const available = bal("savings") + (source === "time_deposit" ? bal("time_deposit") : 0);
+  const short = !!sel && amt > available;
+  const ok = sel && amt > 0 && !short && (type === "withdrawal" || payee);
 
   const start = async () => {
     if (!sel || !ok) return;
@@ -547,7 +556,6 @@ function Intake({ onError }: { onError: (m: string) => void }) {
               >
                 <b>{r.name}</b>
                 <span>{r.age} 歲</span>
-                <span>{LANG[r.language] ?? r.language}</span>
                 <span className="muted">{r.area}</span>
                 {r.lives_alone && <span className="tagx">獨居</span>}
               </button>
@@ -560,7 +568,7 @@ function Intake({ onError }: { onError: (m: string) => void }) {
           ) : (
             <>
               <h2>
-                {sel.name}（{sel.age} 歲・{LANG[sel.language] ?? sel.language}）
+                {sel.name}（{sel.age} 歲）
               </h2>
               <p className="lead">
                 {sel.area}
@@ -578,6 +586,9 @@ function Intake({ onError }: { onError: (m: string) => void }) {
                 <div className="field">
                   <label htmlFor="tamount">金額</label>
                   <input id="tamount" className="inp" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} />
+                  <small className={short ? "field-err" : "field-hint"}>
+                    {short ? "餘額不足・" : ""}可用 {money(available)}
+                  </small>
                 </div>
                 <div className="field">
                   <label htmlFor="tsource">資金來源</label>
@@ -839,7 +850,10 @@ function VClosed({ onNext }: { onNext: () => void }) {
           <h2>
             {V.case_id || "未開案"}：{V.outcome_label}
           </h2>
-          <p className="lead">模擬交易，非真實攔阻。客戶螢幕已回到待機畫面。</p>
+          <p className="lead">
+            交易結果：<b>{{ posted: "已入帳", cancelled: "已撤回，款項未動", held: "暫緩，款項未動", pending: "未處理" }[V.txn_status]}</b>
+            。客戶螢幕已回到待機畫面。
+          </p>
           <div className="stats">
             <div className="stat">
               <b>{mins} 分</b>
@@ -1085,7 +1099,6 @@ function Modal() {
               ))}
             </tbody>
           </table>
-          <div className="tip">不確定的話，可以打 165 問問看。</div>
         </div>
         <div className="foot">
           <Speak />
@@ -1252,7 +1265,7 @@ function Drawer() {
 /* ================================================================ 入口 */
 
 export default function TellerApp() {
-  const { view, presence, connected, toasts, send, pushToast, live: captions } = useCounter<TellerView>("teller");
+  const { view, presence, connected, toasts, send, pushToast, live: captions, levels } = useCounter<TellerView>("teller");
   const mic = useMic("teller", pushToast);
   const [ui, setUI] = useState<UI>(UI0);
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -1313,7 +1326,7 @@ export default function TellerApp() {
   else body = <VClosed onNext={() => setNext(true)} />;
 
   return (
-    <Ctx.Provider value={{ V, send, ui, set, meta, live: captions, mic }}>
+    <Ctx.Provider value={{ V, send, ui, set, meta, live: captions, levels, mic }}>
       <Topbar V={V} presence={presence} connected={connected} />
       <CaseStrip />
       {body}

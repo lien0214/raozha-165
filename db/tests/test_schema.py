@@ -174,6 +174,45 @@ def test_first_transfers(db):
     assert (first_at, times) == ("2026-03-01", 2)
 
 
+# ---------------------------------------------------------------- 0002：服務之後的工作
+
+
+def sev(db, type, user_id, session, at, **payload):
+    db.execute(
+        "insert into events (event_id, type, user_id, session_id, occurred_at, payload) values (%s, %s, %s, %s, %s, %s)",
+        (str(uuid.uuid4()), type, user_id, session, at, json.dumps(payload)),
+    )
+
+
+def test_counter_transactions_latest_status(db):
+    user(db, "C1")
+    sev(db, "session.started", "C1", "S1", "2026-11-28 10:00+08", counter="03", txn={"type": "transfer", "amount": 500})
+    assert one(db, "select status from counter_transactions where session_id = 'S1'")[0] == "pending"
+    sev(db, "transaction.held", "C1", "S1", "2026-11-28 10:05+08", by="teller")
+    sev(db, "transaction.posted", "C1", "S1", "2026-11-28 10:09+08", by="supervisor")
+    assert one(db, "select status, decided_by from counter_transactions where session_id = 'S1'") == ("posted", "supervisor")
+
+
+def test_followups_open_then_done(db):
+    user(db, "C1")
+    sev(db, "followup.scheduled", "C1", "S1", "2026-11-28 10:00+08", followup_id="FU-S1", due_at="2026-12-01T02:00:00+00:00")
+    assert one(db, "select status from followups")[0] == "open"
+    sev(db, "followup.completed", "C1", "S1", "2026-12-01 10:00+08", followup_id="FU-S1", result="no_answer")
+    assert one(db, "select status, result from followups") == ("done", "no_answer")
+
+
+def test_report_drafts_and_feedback(db):
+    user(db, "C1")
+    sev(db, "report.drafted", "C1", "S1", "2026-11-28 10:00+08", report_id="R1", amount=1000, text="草稿", payee={})
+    sev(db, "report.submitted", "C1", "S1", "2026-11-28 10:30+08", report_id="R1", text="定稿")
+    assert one(db, "select status from report_drafts")[0] == "submitted"
+    sev(db, "case_pattern.submitted", "C1", "S1", "2026-11-28 10:00+08", patterns=["SECRECY", "SAFE_ACCOUNT"], outcome="withdrew")
+    assert one(db, "select count(*) from pattern_outcomes where outcome = 'withdrew'")[0] == 2
+    sev(db, "tool.proposed", "C1", "S1", "2026-11-28 10:00+08", id="tc4", name="dial_165_speaker")
+    sev(db, "tool.rejected", "C1", "S1", "2026-11-28 10:01+08", tool_id="tc4")
+    assert one(db, "select proposed, approved, rejected from proposal_feedback") == (1, 0, 1)
+
+
 # ---------------------------------------------------------------- migration down
 
 
@@ -184,4 +223,4 @@ def test_migration_down_then_up(dburl):
         assert one(c, "select count(*) from information_schema.tables where table_schema='public'")[0] == 0
         for m in MIGRATIONS:
             c.execute(up_sql(m))
-        assert one(c, "select count(*) from information_schema.views where table_schema='public'")[0] == 4
+        assert one(c, "select count(*) from information_schema.views where table_schema='public'")[0] == 9

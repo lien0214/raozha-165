@@ -19,6 +19,8 @@ test("客戶開麥克風說話 → 行員看到暫定字幕與定稿 → AI 提�
   const customer = await (await micBrowser.newContext({ permissions: ["microphone"] })).newPage();
   await teller.goto(`${baseURL}/teller?counter=${counter}`);
   await customer.goto(`${baseURL}/customer?counter=${counter}`);
+  // 固定一位有定存、有指定聯絡人的長輩（seed 固定，餘額夠多次測試扣款）
+  await teller.getByLabel("搜尋客戶").fill("C0075");
   await teller.locator(".prow").first().click();
   const v = await teller.locator("#tpayee option", { hasText: "疑似人頭" }).first().getAttribute("value");
   await teller.getByLabel("收款帳戶").selectOption(v as string);

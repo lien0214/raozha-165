@@ -1,7 +1,7 @@
 "use client";
 
 /* 饒炸165 客戶螢幕（高齡友善：大字、高對比、一屏一件事、不催促）
-   畫面由 api 決定（WebSocket）；客戶能做的事：同意／不同意錄音、我看完了、說話（先用模擬麥克風）。 */
+   畫面由 api 決定（WebSocket）；客戶能做的事：同意／不同意錄音、我看完了、說話。 */
 
 import { MicButton, MicInput, Toasts } from "@/components/common";
 import { useMic } from "@/lib/mic";
@@ -14,23 +14,7 @@ function Top() {
   return (
     <header className="top">
       <span className="logo-mark">饒</span>
-      <span className="name">匯款安全小提醒</span>
-      <div className="spacer" />
-      <span className="speak">🔊 唸給我聽</span>
-      <div className="seg">
-        <small>語言</small>
-        <div className="opts">
-          <span className="on">華語</span>
-          <span>台語</span>
-        </div>
-      </div>
-      <div className="seg">
-        <small>字</small>
-        <div className="opts">
-          <span>大</span>
-          <span className="on">特大</span>
-        </div>
-      </div>
+      <span className="name">饒炸165</span>
     </header>
   );
 }
@@ -44,18 +28,9 @@ function Shield() {
   );
 }
 
-function ReadBar({ send, help }: { send: Send; help?: React.ReactNode }) {
+function ReadBar({ send }: { send: Send }) {
   return (
     <section className="bottom">
-      <p className="help">
-        {help ?? (
-          <>
-            有問題，<b>直接跟櫃台的行員說</b>就好。
-            <br />
-            要不要匯款，由您自己決定。
-          </>
-        )}
-      </p>
       <button type="button" className="btn btn-primary" onClick={() => send("read")}>
         我看完了
       </button>
@@ -149,18 +124,8 @@ function Screen({ v, send }: { v: CustomerView; send: Send }) {
                 這次服務會<em>錄音</em>
               </>
             }
-            sub={
-              <>
-                錄音只用在這次服務。
-                <br />
-                您可以<b>不同意</b>，不影響辦理業務。
-              </>
-            }
           />
           <section className="bottom">
-            <p className="help">
-              有問題，<b>直接跟櫃台的行員說</b>就好。
-            </p>
             <button type="button" className="btn btn-outline big" onClick={() => send("consent", { yes: false })}>
               不同意
             </button>
@@ -185,15 +150,7 @@ function Screen({ v, send }: { v: CustomerView; send: Send }) {
               <div className="src">{v.case.src}</div>
             </article>
           </main>
-          <ReadBar
-            send={send}
-            help={
-              <>
-                看看這個故事，<b>和您遇到的有沒有像的地方</b>。<br />
-                有問題直接跟行員說就好。
-              </>
-            }
-          />
+          <ReadBar send={send} />
         </>
       ) : null;
     case "compare":
@@ -220,14 +177,7 @@ function Screen({ v, send }: { v: CustomerView; send: Send }) {
               </table>
             </section>
           </main>
-          <ReadBar
-            send={send}
-            help={
-              <>
-                不確定的話，<b>可以打 165 問問看</b>。
-              </>
-            }
-          />
+          <ReadBar send={send} />
         </>
       );
     case "calling":
@@ -271,11 +221,6 @@ function Screen({ v, send }: { v: CustomerView; send: Send }) {
       return (
         <Calm
           title="行員正在為您服務"
-          sub={
-            <>
-              有問題，<b>直接跟行員說</b>就好。
-            </>
-          }
         />
       );
     default:
@@ -293,7 +238,6 @@ export default function CustomerApp() {
       <Top />
       <Screen v={v} send={send} />
       <footer className="foot">
-        <span>這個畫面是櫃台行員給您看的・不會要您輸入密碼或驗證碼</span>
         <span className="demo-tag">模擬資料・櫃台 {code}</span>
       </footer>
       {v.can_speak && (

@@ -515,3 +515,9 @@ a.dbtn { text-decoration: none; }
 .prow .muted { color: var(--ink-500); font-size: 13px; }
 .tagx { font-size: 12px; color: var(--warn-700); background: var(--warn-100); border-radius: 10px; padding: 1px 8px; }
 select.inp, input.inp { font: inherit; width: 100%; }
+.micbtn { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-700); cursor: pointer; margin-right: 10px; }
+.micbtn:disabled { opacity: .45; cursor: default; }
+.micbtn.on { border-color: var(--brand-600); color: var(--brand-600); background: var(--brand-050); }
+.micdot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-400); transition: transform .08s linear; }
+.micbtn.on .micdot { background: var(--brand-600); }
+.turn.partial p { color: var(--ink-400); font-style: italic; }

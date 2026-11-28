@@ -61,6 +61,7 @@ export function useCounter<V>(role: Role) {
   const [presence, setPresence] = useState<Presence>({ teller: 0, customer: 0, supervisor: 0 });
   const [connected, setConnected] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [live, setLive] = useState<Partial<Record<Role, string>>>({});
   const ws = useRef<WebSocket | null>(null);
   const seq = useRef(0);
 
@@ -83,6 +84,7 @@ export function useCounter<V>(role: Role) {
         if (m.type === "state") {
           setView(m.view);
           if (m.presence) setPresence(m.presence);
+          setLive(m.live ?? {});
           for (const t of m.toasts ?? []) pushToast(t.msg, t.code);
         } else if (m.type === "error") {
           pushToast(`無法執行：${m.msg}`);
@@ -105,7 +107,7 @@ export function useCounter<V>(role: Role) {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ cmd, args: args ?? {} }));
   }, []);
 
-  return { view, presence, connected, toasts, send, pushToast };
+  return { view, presence, connected, toasts, send, pushToast, live };
 }
 
 export function hhmmss(t: number): string {

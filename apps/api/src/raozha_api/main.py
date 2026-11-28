@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from . import repo
 from . import rules as R
+from .asr import SPEAKER, bridge
 from .config import settings
 from .hub import ROLES, Conflict, hub
 from .session import CommandError
@@ -104,3 +105,16 @@ async def counter_ws(ws: WebSocket, code: str, role: str = Query(...)) -> None:
         pass
     finally:
         await hub.leave(c, role, ws)
+
+
+@app.websocket("/api/counters/{code}/audio")
+async def counter_audio(ws: WebSocket, code: str, role: str = Query(...)) -> None:
+    """瀏覽器麥克風：16 kHz mono PCM16LE 二進位音訊；文字 {"type":"end"} 結束。"""
+    origin = ws.headers.get("origin")
+    if role not in SPEAKER or (origin and origin not in settings.cors_origins):
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    await hub.counter(code)
+    await bridge(hub, code, role, ws)
+    await ws.close()

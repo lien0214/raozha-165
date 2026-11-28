@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Toast } from "@/lib/api";
+import type { MicState } from "@/lib/mic";
 
 /* 模擬麥克風：送出的文字 = ASR 定稿 */
 export function MicInput({ enabled, onSay, who, hint }: { enabled: boolean; onSay: (t: string) => void; who: string; hint?: string }) {
@@ -46,3 +47,27 @@ export function Toasts({ items }: { items: Toast[] }) {
   );
 }
 
+
+/* 麥克風開關＋音量 */
+export function MicButton({ state, level, onStart, onStop, enabled, big }: {
+  state: MicState;
+  level: number;
+  onStart: () => void;
+  onStop: () => void;
+  enabled: boolean;
+  big?: boolean;
+}) {
+  const on = state === "on" || state === "starting";
+  return (
+    <button
+      type="button"
+      className={`micbtn ${on ? "on" : ""} ${big ? "big" : ""}`}
+      disabled={!enabled && !on}
+      onClick={on ? onStop : onStart}
+      aria-pressed={on}
+    >
+      <span className="micdot" style={{ transform: `scale(${1 + Math.min(level * 3, 1.2)})` }} />
+      {state === "starting" ? "連線中…" : on ? "收音中・按一下停止" : "🎙 開麥克風"}
+    </button>
+  );
+}

@@ -98,7 +98,17 @@ def apply(S: State, e: dict) -> None:
     elif k == "recording.resumed":
         S.recording = True
     elif k == "transcript.finalized":
-        S.turns.append({"id": p["turn_id"], "sp": p["sp"], "text": p["text"], "t": e["t"], "did": None, "ban": False})
+        S.turns.append(
+            {
+                "id": p["turn_id"],
+                "sp": p["sp"],
+                "text": p["text"],
+                "t": e["t"],
+                "did": None,
+                "ban": False,
+                "source": p.get("source", "typed"),
+            }
+        )
     elif k == "guidance.done":
         S.did[p["did"]] = p["turn_id"]
         S.last_did = p["did"]
@@ -405,8 +415,8 @@ class Session:
             self.emit("consent.declined", "customer")
             self.toast("客戶未同意錄音", "consent.declined")
 
-    def customer_say(self, text: str) -> None:
-        self._say("C", text)
+    def customer_say(self, text: str, source: str = "typed") -> None:
+        self._say("C", text, source)
 
     def customer_read(self) -> None:
         self._need(bool(self.S.push and self.S.push["state"] == "sent"), "nothing on screen")
@@ -415,16 +425,24 @@ class Session:
         self._react()
 
     # ---- 行員：對話
-    def teller_say(self, text: str) -> None:
-        self._say("T", text)
+    def teller_say(self, text: str, source: str = "typed") -> None:
+        self._say("T", text, source)
 
-    def _say(self, sp: str, text: str) -> None:
+    def _say(self, sp: str, text: str, source: str = "typed") -> None:
         text = text.strip()
         self._need(bool(text), "empty")
         self._need(self.S.phase in ("listening", "sop"), "not listening")
         self._need(self.S.recording, "recording paused")
         turn_id = f"u{len(self.S.turns) + 1}"
-        self.emit("transcript.finalized", "customer" if sp == "C" else "teller", turn_id=turn_id, sp=sp, text=text)
+        self._need(source in ("typed", "mic"), "bad source")
+        self.emit(
+            "transcript.finalized",
+            "customer" if sp == "C" else "teller",
+            turn_id=turn_id,
+            sp=sp,
+            text=text,
+            source=source,
+        )
         if sp == "T":
             for did in R.detect_teller(text):
                 if did not in self.S.did:
@@ -937,6 +955,7 @@ def teller_view(S: State) -> dict:
                 "t": t["t"],
                 "did": R.TELLER_DID[t["did"]][0] if t["did"] else None,
                 "ban": t["ban"],
+                "source": t["source"],
             }
             for t in S.turns
         ],

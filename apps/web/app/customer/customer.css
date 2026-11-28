@@ -127,3 +127,9 @@ body { font-family: var(--font); color: var(--ink-900); background: var(--bg); -
 .toasts { position: fixed; top: 90px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; z-index: 50; }
 .toast { background: var(--ink-900); color: #fff; font-size: 15px; padding: 10px 16px; border-radius: 12px; }
 .toast code { display: none; }
+.mic-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px 0; }
+.mic-cap { font-size: 16px; color: var(--ink-500); font-style: italic; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.micbtn { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px; border-radius: 22px; border: 2px solid var(--ink-900); background: #fff; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; }
+.micbtn.on { border-color: var(--brand-600); color: var(--brand-600); background: var(--brand-050); }
+.micdot { width: 10px; height: 10px; border-radius: 50%; background: var(--ink-400); transition: transform .08s linear; }
+.micbtn.on .micdot { background: var(--brand-600); }

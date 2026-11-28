@@ -3,7 +3,8 @@
 /* 饒炸165 客戶螢幕（高齡友善：大字、高對比、一屏一件事、不催促）
    畫面由 api 決定（WebSocket）；客戶能做的事：同意／不同意錄音、我看完了、說話（先用模擬麥克風）。 */
 
-import { MicInput, Toasts } from "@/components/common";
+import { MicButton, MicInput, Toasts } from "@/components/common";
+import { useMic } from "@/lib/mic";
 import { useCounter, useCounterCode } from "@/lib/api";
 import type { CustomerView } from "@/lib/types";
 
@@ -283,7 +284,8 @@ function Screen({ v, send }: { v: CustomerView; send: Send }) {
 }
 
 export default function CustomerApp() {
-  const { view, connected, toasts, send } = useCounter<CustomerView>("customer");
+  const { view, connected, toasts, send, pushToast, live } = useCounter<CustomerView>("customer");
+  const mic = useMic("customer", pushToast);
   const code = useCounterCode();
   const v: CustomerView = view ?? { screen: "standby", can_speak: false };
   return (
@@ -296,6 +298,10 @@ export default function CustomerApp() {
       </footer>
       {v.can_speak && (
         <div className="mic-dock">
+          <div className="mic-row">
+            <MicButton state={mic.state} level={mic.level} onStart={mic.start} onStop={mic.stop} enabled big />
+            {live.customer && <span className="mic-cap">{live.customer}…</span>}
+          </div>
           <MicInput who="客戶" enabled onSay={(text) => send("say", { text })} />
         </div>
       )}

@@ -4,7 +4,8 @@
    音訊先用「模擬麥克風」文字輸入代替：送出的文字就是 ASR 定稿的逐字稿。 */
 
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { MicInput, Toasts } from "@/components/common";
+import { MicButton, MicInput, Toasts } from "@/components/common";
+import { useMic } from "@/lib/mic";
 import { counterCode, getJSON, hhmm, hhmmss, money, postJSON, type Presence, useCounter, useCounterCode } from "@/lib/api";
 import type { CustomerDetail, CustomerRow, Match, Meta, Payee, TellerView } from "@/lib/types";
 
@@ -33,8 +34,17 @@ const UI0: UI = {
   showDecide: false,
 };
 
-const Ctx = createContext<{ V: TellerView; send: Send; ui: UI; set: (p: Partial<UI>) => void; meta: Meta | null } | null>(null);
-const useT = () => useContext(Ctx) as { V: TellerView; send: Send; ui: UI; set: (p: Partial<UI>) => void; meta: Meta | null };
+interface CtxT {
+  V: TellerView;
+  send: Send;
+  ui: UI;
+  set: (p: Partial<UI>) => void;
+  meta: Meta | null;
+  live: Partial<Record<string, string>>;
+  mic: ReturnType<typeof useMic>;
+}
+const Ctx = createContext<CtxT | null>(null);
+const useT = () => useContext(Ctx) as CtxT;
 
 /* api 已經 escape 過再加 <mark>，可以直接當 HTML */
 const Html = ({ html }: { html: string }) => <p dangerouslySetInnerHTML={{ __html: html }} />;
@@ -167,12 +177,14 @@ function Wave({ on }: { on: boolean }) {
 }
 
 function TranscriptPanel() {
-  const { V, send, set } = useT();
+  const { V, send, set, live: cap, mic } = useT();
   const ref = useRef<HTMLDivElement>(null);
   const n = V.turns.length;
+  const capT = cap.teller ?? "";
+  const capC = cap.customer ?? "";
   useEffect(() => {
-    if (ref.current && n >= 0) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [n]);
+    if (ref.current && n + capT.length + capC.length >= 0) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [n, capT, capC]);
   const live = V.phase === "listening" || V.phase === "sop";
   return (
     <section className="panel tx">
@@ -187,6 +199,7 @@ function TranscriptPanel() {
           </>
         )}
         <div className="spacer" />
+        <MicButton state={mic.state} level={mic.level} onStart={mic.start} onStop={mic.stop} enabled={live && V.recording} />
         {live && (
           <button type="button" className="link" onClick={() => set({ modal: "note" })}>
             ＋記錄觀察
@@ -207,8 +220,20 @@ function TranscriptPanel() {
             </div>
           ))
         ) : (
-          <p className="empty">尚無對話。行員和客戶的話會出現在這裡（目前用下方的模擬麥克風輸入）。</p>
+          <p className="empty">尚無對話。開麥克風直接說，或用下方的文字輸入。</p>
         )}
+        {[
+          ["行員", capT, "old"],
+          ["客戶", capC, "c"],
+        ]
+          .filter(([, t]) => t)
+          .map(([who, t, cls]) => (
+            <div key={who} className={`turn ${cls} partial`}>
+              <span className="sp">{who}</span>
+              <p className="live">{t}…</p>
+              <span className="t">辨識中</span>
+            </div>
+          ))}
       </div>
       <MicInput
         who="行員"
@@ -1227,7 +1252,8 @@ function Drawer() {
 /* ================================================================ 入口 */
 
 export default function TellerApp() {
-  const { view, presence, connected, toasts, send, pushToast } = useCounter<TellerView>("teller");
+  const { view, presence, connected, toasts, send, pushToast, live: captions } = useCounter<TellerView>("teller");
+  const mic = useMic("teller", pushToast);
   const [ui, setUI] = useState<UI>(UI0);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [next, setNext] = useState(false); // 結案後按「開始下一位」
@@ -1287,7 +1313,7 @@ export default function TellerApp() {
   else body = <VClosed onNext={() => setNext(true)} />;
 
   return (
-    <Ctx.Provider value={{ V, send, ui, set, meta }}>
+    <Ctx.Provider value={{ V, send, ui, set, meta, live: captions, mic }}>
       <Topbar V={V} presence={presence} connected={connected} />
       <CaseStrip />
       {body}

@@ -1,10 +1,41 @@
+"""饒炸165 串流 ASR 服務（無狀態、不連資料庫）。
+
+WS /ws/stream：client 送 16 kHz mono PCM16LE 二進位音訊；送文字 {"type":"end"} 表示結束。
+server 回 {"type":"partial"|"final","text","audio_s","latency_s"}。
+"""
+
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import numpy as np
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from .config import settings
+from .stream import SR, Stream
 
-state: dict = {"model": None}
+log = logging.getLogger("raozha.asr")
+state: dict = {"transcribe": None, "model": None}
+lock = asyncio.Lock()  # 同一個模型：推論排隊
+
+
+def fake_transcribe(audio: np.ndarray, final: bool) -> str:
+    return f"（測試語音 {len(audio) / SR:.1f} 秒）" if final else "（說話中…）"
+
+
+def make_transcribe(model):
+    def run(audio: np.ndarray, final: bool) -> str:
+        segs, _ = model.transcribe(
+            audio,
+            language=settings.language,
+            beam_size=5 if final else 1,
+            vad_filter=final,  # 定稿時去掉靜音，避免幻覺字
+            condition_on_previous_text=False,
+            without_timestamps=True,
+        )
+        return "".join(s.text for s in segs)
+
+    return run
 
 
 @asynccontextmanager
@@ -12,14 +43,50 @@ async def lifespan(app: FastAPI):
     if settings.model_path:
         from faster_whisper import WhisperModel  # 延後 import：沒有模型時不需要 CUDA
 
-        state["model"] = WhisperModel(settings.model_path, device=settings.device, compute_type=settings.compute_type)
+        model = WhisperModel(settings.model_path, device=settings.device, compute_type=settings.compute_type)
+        run = make_transcribe(model)
+        await asyncio.to_thread(run, np.zeros(SR, dtype=np.float32), True)  # 暖機
+        state.update(model=model, transcribe=run)
+        log.info("model loaded: %s", settings.model_path)
+    elif settings.fake:
+        state["transcribe"] = fake_transcribe
+        log.warning("RAOZHA_ASR_FAKE=1：使用假的辨識結果")
     yield
-    state["model"] = None
+    state.update(model=None, transcribe=None)
 
 
-app = FastAPI(title="raozha-asr", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="raozha-asr", version="0.2.0", lifespan=lifespan)
 
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": "asr", "model_loaded": state["model"] is not None}
+    return {
+        "status": "ok",
+        "service": "asr",
+        "model_loaded": state["model"] is not None,
+        "mode": "model" if state["model"] is not None else "fake" if state["transcribe"] else "none",
+    }
+
+
+@app.websocket("/ws/stream")
+async def stream(ws: WebSocket) -> None:
+    await ws.accept()
+    if state["transcribe"] is None:
+        await ws.send_json({"type": "error", "msg": "no model loaded"})
+        await ws.close(code=1011)
+        return
+    s = Stream(state["transcribe"], ws.send_json, lock)
+    try:
+        while True:
+            m = await ws.receive()
+            if m.get("bytes"):
+                await s.feed(m["bytes"])
+            elif m.get("text") and '"end"' in m["text"]:
+                break
+            elif m["type"] == "websocket.disconnect":
+                return
+        await s.close()
+        await ws.send_json({"type": "closed"})
+        await ws.close()
+    except WebSocketDisconnect:
+        pass

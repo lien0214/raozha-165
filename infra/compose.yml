@@ -27,7 +27,9 @@ services:
     build: ../apps/api
     environment:
       RAOZHA_DATABASE_URL: postgresql://raozha:raozha-dev@db:5432/raozha
-      RAOZHA_ASR_URL: ws://asr:8100
+      # ASR：預設連主機的 8100（本機 ssh -L 到 GPU 機器，或本機跑 fake 模式）；有 GPU 時改 ws://asr:8100
+      RAOZHA_ASR_URL: ${RAOZHA_ASR_URL:-ws://host.docker.internal:8100}
+    extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:8000:8000"]
     depends_on: { migrate: { condition: service_completed_successfully } }
 

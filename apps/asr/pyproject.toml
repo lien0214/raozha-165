@@ -11,6 +11,13 @@ dependencies = [
     "numpy>=1.26",
 ]
 
+[project.optional-dependencies]
+# GPU 機器（Linux）：ctranslate2 需要的 cuBLAS／cuDNN 9。uv sync --extra gpu
+gpu = [
+    "nvidia-cublas-cu12; sys_platform == 'linux'",
+    "nvidia-cudnn-cu12>=9,<10; sys_platform == 'linux'",
+]
+
 [dependency-groups]
 dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
 

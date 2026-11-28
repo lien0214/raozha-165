@@ -28,6 +28,7 @@ class Counter:
     loaded: bool = False
     sockets: dict[str, set[WebSocket]] = field(default_factory=lambda: {r: set() for r in ROLES})
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    live: dict[str, str] = field(default_factory=dict)  # 暫定字幕（不寫入 events）
 
 
 class Hub:
@@ -57,7 +58,13 @@ class Hub:
     async def broadcast(self, c: Counter, toasts: list[dict] | None = None) -> None:
         views = self.views(c)
         for role, socks in c.sockets.items():
-            msg = {"type": "state", "view": views[role], "toasts": toasts or [], "presence": self.presence(c)}
+            msg = {
+                "type": "state",
+                "view": views[role],
+                "toasts": toasts or [],
+                "presence": self.presence(c),
+                "live": c.live,
+            }
             for ws in list(socks):
                 try:
                     await ws.send_json(msg)
@@ -108,6 +115,13 @@ class Hub:
 
     async def leave(self, c: Counter, role: str, ws: WebSocket) -> None:
         c.sockets[role].discard(ws)
+        await self.broadcast(c)
+
+    async def live(self, code: str, role: str, text: str) -> None:
+        c = await self.counter(code)
+        if (c.live.get(role) or "") == text:
+            return
+        c.live = {**c.live, role: text}
         await self.broadcast(c)
 
     def presence(self, c: Counter) -> dict[str, int]:

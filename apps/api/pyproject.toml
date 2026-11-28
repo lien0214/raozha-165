@@ -8,6 +8,7 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "pydantic-settings>=2.4",
     "psycopg[binary,pool]>=3.2",
+    "websockets>=13",
 ]
 
 [dependency-groups]

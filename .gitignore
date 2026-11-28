@@ -1,5 +1,26 @@
 .DS_Store
 .env
+.env.*
 toy/
 .claude/
+
+# 資料不進 git（之後放 Hugging Face）
 data/
+models/
+db/seed/out/
+eval/**/results/
+eval/**/audio/
+*.wav
+*.mp3
+*.flac
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Node
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo

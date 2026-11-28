@@ -18,7 +18,7 @@ related: [20-domain/case-lifecycle.md, 50-architecture/agent-and-event-contract.
 
 帳戶餘額、熟客基準、收款帳戶狀態都從 events 推導（views）。案件狀態也一樣，不另外存表。
 
-實作：[backend/db/schema.sql](../../backend/db/schema.sql)。模擬資料：[backend/seed/](../../backend/seed/)。
+實作：[db/migrations/0001_init.sql](../../db/migrations/0001_init.sql)。模擬資料：[db/seed/](../../db/seed/)。
 
 ## 為什麼這樣設計
 
@@ -90,7 +90,7 @@ related: [20-domain/case-lifecycle.md, 50-architecture/agent-and-event-contract.
 
 ## 標準答案不進資料庫
 
-`backend/seed/out/scenarios.json` 記錄每位客戶「今天來臨櫃要辦的事」（`request`），以及標準答案（`hidden`：詐騙類型、是否被教過說詞、矛盾點）。
+`db/seed/out/scenarios.json`（產生的檔案，不進 git） 記錄每位客戶「今天來臨櫃要辦的事」（`request`），以及標準答案（`hidden`：詐騙類型、是否被教過說詞、矛盾點）。
 
 這份檔案只給模擬器和離線評分讀取，**不進資料庫、不給 API**。所以行員端 Agent 不可能讀到答案（[fixtures](../40-scenarios/fixtures.md)「重要隔離」）。
 

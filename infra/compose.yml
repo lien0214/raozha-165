@@ -1,0 +1,52 @@
+# 本機全套：make up（在 repo 根目錄）。ASR 需要 GPU，預設不啟動：make up-gpu
+name: raozha
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: raozha
+      POSTGRES_USER: raozha
+      POSTGRES_PASSWORD: raozha-dev   # 本機開發用，只放模擬資料
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U raozha"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    image: ghcr.io/amacneil/dbmate:2
+    environment:
+      DATABASE_URL: postgres://raozha:raozha-dev@db:5432/raozha?sslmode=disable
+    command: ["--migrations-dir", "/db/migrations", "--no-dump-schema", "up"]
+    volumes: [../db:/db:ro]
+    depends_on: { db: { condition: service_healthy } }
+
+  api:
+    build: ../apps/api
+    environment:
+      RAOZHA_DATABASE_URL: postgresql://raozha:raozha-dev@db:5432/raozha
+      RAOZHA_ASR_URL: ws://asr:8100
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  web:
+    build: ../apps/web
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [api]
+
+  asr:
+    profiles: [gpu]
+    build: ../apps/asr
+    environment:
+      RAOZHA_ASR_MODEL_PATH: /models/breeze-26
+    volumes: [${RAOZHA_MODELS_DIR:-../models}:/models:ro]
+    ports: ["127.0.0.1:8100:8100"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+volumes:
+  pgdata:

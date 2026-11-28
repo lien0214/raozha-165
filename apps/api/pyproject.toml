@@ -1,0 +1,24 @@
+[project]
+name = "raozha-api"
+version = "0.1.0"
+description = "饒炸165 主服務：users/events、觸發規則、AI 協調、事件 WebSocket"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic-settings>=2.4",
+    "psycopg[binary,pool]>=3.2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/raozha_api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

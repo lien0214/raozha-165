@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "raozha/events/envelope",
+  "title": "Event",
+  "description": "events 表的一列。payload 依 type 另見同目錄的 <type>.schema.json。",
+  "type": "object",
+  "required": ["event_id", "type", "occurred_at", "payload"],
+  "properties": {
+    "seq": { "type": "integer" },
+    "event_id": { "type": "string", "format": "uuid" },
+    "type": { "type": "string" },
+    "user_id": { "type": ["string", "null"] },
+    "actor_id": { "type": ["string", "null"] },
+    "channel": { "enum": ["counter", "atm", "netbank", "mobile", "phone", "system", null] },
+    "session_id": { "type": ["string", "null"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "payload": { "type": "object" },
+    "schema_version": { "type": "integer", "default": 1 }
+  }
+}

@@ -44,7 +44,7 @@ documents:
   - { id: scenarios.fixtures,          path: 40-scenarios/fixtures.md,                  title: 測試資料 Fixture }
   - { id: scenarios.data-sources,      path: 40-scenarios/data-sources.md,              title: 資料來源登錄表 }
   - { id: arch.overview,               path: 50-architecture/system-overview.md,        title: 系統架構與技術選型, nature: reference-draft }
-  - { id: arch.domain-model,           path: 50-architecture/domain-model.md,           title: 資料模型：users + events, nature: draft, impl: backend/db/schema.sql }
+  - { id: arch.domain-model,           path: 50-architecture/domain-model.md,           title: 資料模型：users + events, nature: draft, impl: db/migrations/0001_init.sql }
   - { id: arch.api,                    path: 50-architecture/api-contract.md,           title: API Contract 初稿, nature: reference-draft }
   - { id: arch.agent-event,            path: 50-architecture/agent-and-event-contract.md, title: Agent 內部契約與 Event Contract, nature: reference-draft }
   - { id: quality.nfr,                 path: 60-quality/nfr.md,                         title: 非功能性需求 }

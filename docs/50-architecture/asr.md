@@ -15,7 +15,9 @@ related: [90-decisions/ADR-002-asr-taiwan-tongues.md, 50-architecture/system-ove
 > 決策見 [ADR-002](../90-decisions/ADR-002-asr-taiwan-tongues.md)。本文件說明選型理由、授權義務、部署資源與延遲設計。
 > ⚠️ **本文件的資源與延遲數字都是推算，尚未實測。** 實測計畫見最後一節。
 
-## 一、選定模型：Taiwan-Tongues-ASR-CE
+> ⚠️ **2026-11-28 實測後已改用 Breeze-ASR-26**，見 [ADR-003](../90-decisions/ADR-003-asr-breeze-26.md)。以下保留選型當時的調查，作為背景參考。
+
+## 一、選定模型：Taiwan-Tongues-ASR-CE（已被取代）
 
 | 項目 | 內容 |
 |---|---|

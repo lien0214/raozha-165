@@ -55,7 +55,8 @@ docs/
 │   └── elder-and-fraud-evidence.md 長者心理、付款習慣、詐騙交付管道
 ├── 90-decisions/
 │   ├── ADR-001-counter-first.md  第一版以臨櫃為目標
-│   ├── ADR-002-asr-taiwan-tongues.md 語音辨識採用 Taiwan-Tongues-ASR-CE
+│   ├── ADR-002-asr-taiwan-tongues.md 語音辨識採用 Taiwan-Tongues-ASR-CE（已被 ADR-003 取代）
+│   ├── ADR-003-asr-breeze-26.md     語音辨識改用 Breeze-ASR-26
 │   └── open-questions.md     OQ-xx 待決策問題
 └── _archive/                 v0.1 原始單一規格書（唯讀保存）
 ```

@@ -1,76 +1,60 @@
 ---
 id: arch.overview
-title: 系統架構與技術選型（參考草案）
-version: 0.1
+title: 系統架構與技術選型（現行實作）
+version: 0.2
 status: draft
-last_updated: 2026-11-26
-source: _archive/rao_zha_165_bdd_spec.v0.1.md（原 §9.1–9.2）
+last_updated: 2026-11-29
+source: 現行 monorepo；v0.1 草案（NestJS＋Python AI Service）保留在 _archive/rao_zha_165_bdd_spec.v0.1.md
 audience: [engineering]
 tags: [architecture]
-related: [50-architecture/domain-model.md]
+related: [50-architecture/domain-model.md, 50-architecture/api-contract.md, 50-architecture/agent-design.md, 50-architecture/telephony.md, 90-decisions/ADR-003-asr-breeze-26.md]
 ---
 
-# 系統架構與技術選型（參考草案）
-
-> ⚠️ 本資料夾為**實作參考草案**，非本階段（文件／政策）的決策範圍；技術選型仍以 [open-questions](../90-decisions/open-questions.md) 的結論為準。
+# 系統架構與技術選型（現行實作）
 
 ## 技術選型
 
-| 層 | 技術 | 職責 |
-|---|---|---|
-| 行員／客戶／後台 Web | **Next.js + TypeScript** | 三個 role-aware UI，依路由與權限顯示功能 |
-| 核心 API | **NestJS + TypeScript** | RBAC、Case State Machine、Mock Banking、Event Orchestration、Policy、Audit |
-| AI 服務 | **Python + FastAPI** | STT Adapter、特徵抽取、Agent Planning、RAG／工具邏輯、評測 |
-| 主資料庫 | **PostgreSQL** | 帳戶／案件／交易／逐字稿版本／決策／稽核／配置 |
-| 快取／可選佇列 | **Redis** | Session、短暫狀態、通知、背景工作佇列；非唯一事實來源 |
-| 物件儲存 | **S3 或本地 S3 相容層** | 合成錄音、測試集、文件與工件 |
-| LLM／ASR | Provider Adapters | Bedrock 或外部合法可用服務，可依環境替換 |
-| 即時通訊 | WebSocket 或 SSE | 行員端與客戶端更新，需 Event Replay／Snapshot |
-| 可觀測性 | 結構化日誌、Tracing、Metrics | latency、error、tool usage、stream reconnect、model cost |
-| 開發環境 | Docker Compose；視需要轉 ECS／EC2／K8s | Local-first、部署可攜、環境配置分離 |
+| 層 | 技術 | 職責 | 跟 v0.1 草案的差別 |
+|---|---|---|---|
+| Web | **Next.js 16 + TypeScript**（`apps/web`） | `/teller`、`/customer`、`/admin`、`/family`；畫面只負責顯示，狀態由 api 推送 | 同 |
+| 核心 API | **Python + FastAPI**（`apps/api`） | session 引擎（事件溯源狀態機）、規則引擎、WebSocket hub、音訊橋接、電話端口、通知、交易入帳 | v0.1 是 NestJS 核心＋Python AI Service 兩個服務；合併成一個，減少一層 |
+| 語音辨識 | **Breeze-ASR-26** + 自建串流服務（`apps/asr`，faster-whisper） | VAD 切句、暫定字幕、定稿 | v0.1 未定；ADR-002 的 Taiwan-Tongues 已被 ADR-003 取代 |
+| AI 判斷 | 規則引擎（`rules.py`）；下一步接閉源 LLM | 話術特徵、確認事項、提議 | 設計見 `agent-design.md` |
+| 資料庫 | **PostgreSQL 16**（dbmate migrations） | 只有 `users`、`events` 兩張表（只新增）＋ views | v0.1 是多張業務表 |
+| 電話／通知 | Twilio Media Streams；LINE Messaging API（選用） | 電話服務、通知指定聯絡人 | 新增 |
+| 快取、佇列、物件儲存 | **沒有** | — | v0.1 的 Redis／S3 目前不需要 |
+| 部署 | Docker Compose（db、migrate、api、web；asr 在 `gpu` profile） | 每個 app 可分開部署 | 同 |
 
-**架構原則**：NestJS 是金融業務狀態與授權的唯一決策入口；Python AI Service 只提出建議、取得授權的只讀工具資料，不直接變更帳戶或執行實際金融動作。
+**架構原則（不變）**：核心 API 是業務狀態與授權的唯一入口；AI 只提出建議，行員核准才執行，不直接變更帳戶。
 
 ```mermaid
 flowchart LR
-    T[Next.js Teller] --> N[NestJS Core API]
-    C[Next.js Customer] --> N
-    A[Next.js Admin] --> N
-    N --> P[(PostgreSQL)]
-    N --> R[(Redis / Event Stream)]
-    N --> B[Mock Banking Service]
-    N --> AI[Python FastAPI Agent]
-    AI --> KB[Fraud Knowledge Base]
-    AI --> LLM[LLM Provider Adapter]
-    AI --> ASR[ASR Provider Adapter]
-    AI --> OBJ[S3 / Object Store]
-    N --> OBJ
+    T[行員 /teller] -- WebSocket 指令／狀態 --> API[核心 API<br/>FastAPI session 引擎]
+    C[客戶 /customer] -- WebSocket --> API
+    S[主管 /admin] -- WebSocket＋REST --> API
+    F[家人手機 /family] -- REST --> API
+    T -- 麥克風 PCM16 --> API
+    C -- 麥克風 PCM16 --> API
+    TW[Twilio 電話] -- Media Stream μ-law --> API
+    API -- 音訊 WebSocket --> ASR[apps/asr<br/>Breeze-ASR-26 / GPU]
+    API --> DB[(PostgreSQL<br/>users + events)]
+    API -. 推播 .-> LINE[LINE Messaging API]
+    API -. 下一步 .-> LLM[閉源 LLM API]
 ```
 
-## 建議的 Monorepo
+## Monorepo
 
 ```text
 rao-zha-165/
 ├── apps/
-│   ├── web/                         # Next.js，/teller /customer /admin
-│   ├── api/                         # NestJS，REST + WebSocket + policy
-│   └── ai/                          # FastAPI，Agent + RAG + ASR
-├── packages/
-│   ├── contracts/                   # TypeScript / OpenAPI / JSON Schema
-│   ├── ui/                          # 共用元件
-│   └── config/
-├── data/
-│   ├── fixtures/                    # 合成客戶／交易／對話，無真實個資
-│   ├── benchmarks/                  # 版本化評測資料
-│   └── sources.md                   # 公開資料來源與授權
-├── features/                         # BDD .feature 檔案
-│   ├── teller/
-│   ├── customer/
-│   ├── admin/
-│   └── platform/
-├── infra/
-│   ├── compose.yaml
-│   └── aws/
-├── docs/                            # 結構見 docs/README.md 與 docs/index.yaml
-└── README.md
+│   ├── web/        # Next.js：teller / customer / admin / family
+│   ├── api/        # FastAPI：session 引擎、規則、hub、音訊、電話、通知
+│   └── asr/        # FastAPI：串流語音辨識（GPU）
+├── packages/contracts/openapi/   # OpenAPI（由 api 匯出，CI 檢查同步）
+├── db/             # migrations（0001 users+events、0002 服務後工作、0003 通知）、seed、schema 測試
+├── e2e/            # Playwright：兩到三個瀏覽器的真實流程
+├── eval/           # ASR／TTS 實驗腳本（結果與音檔不進 git）
+├── infra/          # compose.yml
+├── scripts/        # CI 檢查、OpenAPI 匯出
+└── docs/
 ```

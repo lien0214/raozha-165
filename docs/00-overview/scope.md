@@ -25,7 +25,7 @@ related: [60-quality/definition-of-done.md]
 | 風險 | 可說明的規則＋模型輔助，清楚註明示意分數 | 經過校準的評分實驗、分層 Policy Engine、風險版本化與漂移監測 |
 | 知識庫 | 官方可信案例、引用來源、版本 | 審核上架流程、內容失效通知、語義檢索、來源可信度與版本稽核 |
 | 後台 | 管理 Demo 案件、基本規則與知識庫、檢視事件 | RBAC、審核雙人制、監控儀表板、Prompt／Model 版本、評測平台、稽核查詢 |
-| 系統整合 | Next.js／NestJS／Python／PostgreSQL；模擬 API | Event Bus、Redis、S3／物件儲存、任務佇列、重試／補償、Observability、CI/CD |
+| 系統整合 | Next.js／Python（FastAPI）／PostgreSQL；模擬資料 | Event Bus、Redis、S3／物件儲存、任務佇列、重試／補償、Observability、CI/CD |
 | 測試 | 可重播劇本、BDD 自動化關鍵路徑、正常案件對照 | 跨服務契約、壓力／安全／公平性測試、離線 Agent Benchmark、故障注入 |
 
 **明確不在本版宣稱完成的項目**：串接華南正式雷神、讀取真實交易歷史、實際銀行行員使用成效、真實錄音長期監控、真實交易攔阻權限、臨床式「客戶情緒讀心」、未經同意的語音監聽。

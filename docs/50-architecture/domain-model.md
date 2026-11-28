@@ -1,9 +1,9 @@
 ---
 id: arch.domain-model
 title: 資料模型：users + events
-version: 0.2
+version: 0.3
 status: draft
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 source: 2026-11-28 產品討論（「資料上只存 user 跟 event」）
 audience: [engineering]
 tags: [entity, data-model, event-sourcing]
@@ -85,6 +85,14 @@ related: [20-domain/case-lifecycle.md, 50-architecture/agent-and-event-contract.
 | `customer_baselines` | 熟客基準：近 365 天的流出次數、最大金額、p95、轉帳次數、臨櫃次數 |
 | `counterparty_status` | 收款帳戶目前狀態（以最新一筆 flag 事件為準） |
 | `first_transfers` | 客戶與每個收款人第一次往來的時間和次數，用來判斷「首次往來」 |
+| `counter_transactions` | 每次臨櫃（或電話）服務的交易最後狀態：pending／posted／cancelled／held（0002） |
+| `followups` | 3 天後電話關懷：排定與完成（0002） |
+| `report_drafts` | 警示帳戶通報草稿與送出狀態（0002） |
+| `pattern_outcomes` | SOP 回饋：話術特徵 × 案件結果（0002） |
+| `proposal_feedback` | SOP 回饋：AI 每種提議被採用／拒絕的次數（0002） |
+| `notifications` | 通知指定聯絡人與各管道送達結果（0003） |
+
+交易真的入帳時，session 會寫入跟 seed 相同格式的金流事件（`transfer`、`withdrawal`…），所以餘額、熟客基準、首次往來會跟著變；撤回或暫緩不寫金流事件。
 
 資料量變大時，再把常用的 view 改成 materialized view 或另外建投影表，不影響 events。
 

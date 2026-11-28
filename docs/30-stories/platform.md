@@ -90,7 +90,7 @@ Feature: 安全警示發布
   Scenario: 合格警示
     Given Agent 回傳包含 evidence_ids 與 hypothesis 的 warning_proposal
     When Schema、Evidence Link 與 Policy Validation 均通過
-    Then NestJS 應建立 warning_id、version 與 status
+    Then 核心 API 應建立 warning_id、version 與 status
     And 發布 warning.created 至 Case Event Stream
 
   Scenario: 幻覺證據或錯誤格式

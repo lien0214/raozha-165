@@ -2,8 +2,8 @@
 id: decisions.adr-002
 title: ADR-002 語音辨識採用 Taiwan-Tongues-ASR-CE
 version: 1.0
-status: approved
-last_updated: 2026-11-28
+status: deprecated
+last_updated: 2026-11-29
 source: 2026-11-28 產品討論
 audience: [all]
 tags: [decision, adr, asr, speech]
@@ -13,7 +13,7 @@ related: [50-architecture/asr.md, 90-decisions/open-questions.md]
 # ADR-002 語音辨識採用 Taiwan-Tongues-ASR-CE
 
 - **日期**：2026-11-28
-- **狀態**：已決定
+- **狀態**：**已被 [ADR-003](ADR-003-asr-breeze-26.md) 取代**（2026-11-28 實測後改用 Breeze-ASR-26）
 - **回應**：`OQ-07`（ASR Provider）
 
 ## 背景

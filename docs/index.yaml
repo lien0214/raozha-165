@@ -5,8 +5,8 @@
 project:
   name: 饒炸165（RaoZha 165）
   summary: 面向銀行第一線的即時防詐調查 Agent（PRD + BDD 規格）
-  spec_version: 0.1
-  last_updated: 2026-11-26
+  spec_version: 0.2
+  last_updated: 2026-11-29
   status: draft
   original_source: _archive/rao_zha_165_bdd_spec.v0.1.md
 
@@ -25,6 +25,7 @@ documents:
   - { id: overview.vision,             path: 00-overview/product-vision.md,             title: 產品定位與問題陳述 }
   - { id: overview.scope,              path: 00-overview/scope.md,                      title: 產品範圍：MVP 與 Full Tech Prototype }
   - { id: overview.glossary,           path: 00-overview/glossary.md,                   title: 名詞對照表 }
+  - { id: overview.spec-delta-2026-11-29, path: 00-overview/spec-delta-2026-11-29.md, title: 規格與實作差異（BDD v0.1 → 2026-11-29）, status: review }
   - { id: policy.principles,           path: 10-policy/product-principles.md,           title: 產品原則與系統不變條件, canonical: true }
   - { id: policy.compliance,           path: 10-policy/compliance-and-privacy.md,       title: 安全與法遵設計要求 }
   - { id: policy.data-ai-governance,   path: 10-policy/data-and-ai-governance.md,       title: 資料與 AI 治理 }
@@ -62,7 +63,8 @@ documents:
   - { id: arch.agent-design,           path: 50-architecture/agent-design.md,           title: Agent 設計：SOP 圖＋決定性 harness＋LLM 負責理解, nature: draft }
   - { id: arch.telephony,              path: 50-architecture/telephony.md,              title: 電話與通知端口：Twilio 電話、LINE 通知、模擬家人手機, nature: draft, impl: apps/api/src/raozha_api/telephony.py }
   - { id: arch.cross-channel,          path: 50-architecture/cross-channel.md,          title: 跨通路接力：臨櫃風險交給網銀／ATM／電話接手, nature: draft }
-  - { id: decisions.adr-002,           path: 90-decisions/ADR-002-asr-taiwan-tongues.md, title: ADR-002 語音辨識採用 Taiwan-Tongues-ASR-CE, status: approved }
+  - { id: decisions.adr-002,           path: 90-decisions/ADR-002-asr-taiwan-tongues.md, title: ADR-002 語音辨識採用 Taiwan-Tongues-ASR-CE, status: deprecated }
+  - { id: decisions.adr-003,           path: 90-decisions/ADR-003-asr-breeze-26.md,     title: ADR-003 語音辨識改用 Breeze-ASR-26（取代 ADR-002）, status: approved }
   - { id: decisions.open-questions,    path: 90-decisions/open-questions.md,            title: 待決策問題 }
 
 # 政策類 ID 前綴 → 正本位置

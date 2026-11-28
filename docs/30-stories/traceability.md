@@ -13,6 +13,8 @@ related: [index.yaml]
 # 驗收總表（Traceability Matrix）
 
 > 機器可讀版本見 [index.yaml](../index.yaml) 的 `stories` 區塊。
+>
+> **2026-11-29**：每個 story 目前的實作狀態，以及「主要 API／事件」欄跟現行實作的對應，見 [規格與實作差異](../00-overview/spec-delta-2026-11-29.md)。本表的 API／事件欄仍是 v0.1 設計。
 
 | 模組 | P0 Story | P1 Story | 主要 API／事件 | 最終可見成果 |
 |---|---|---|---|---|

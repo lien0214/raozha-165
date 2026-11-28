@@ -78,4 +78,4 @@ sequenceDiagram
 - `SUPERSEDED`：對話或工具更新後，舊警示被新版本取代。
 - `RESOLVED`：已完成後續查證或處理。
 
-**重要**：不以 LLM 輸出字面上的 `<warning/>` 直接當成可信事件。模型應輸出結構化的 `warning_proposal`，由 NestJS 驗證後發布 `warning.created`。可以保留特殊標記作為串流 UI 的暫態提示，但它不是授權／稽核依據。
+**重要**：不以 LLM 輸出字面上的 `<warning/>` 直接當成可信事件。模型應輸出結構化的 `warning_proposal`，由核心 API 驗證後發布 `warning.created`。可以保留特殊標記作為串流 UI 的暫態提示，但它不是授權／稽核依據。

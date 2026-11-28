@@ -31,7 +31,7 @@ related: [10-policy/regulatory-checklist.md, 00-overview/scope.md]
 
 | ID | 問題 | 原文建議 | 狀態 | 決策 |
 |---|---|---|---|---|
-| `OQ-07` | ASR 要採哪個 Provider？國臺語混合的驗證集與誤差門檻如何定義？ | — | partial | 2026-11-28：Provider 採 Taiwan-Tongues-ASR-CE，備援 Amazon Transcribe（[ADR-002](ADR-002-asr-taiwan-tongues.md)）。驗證集與 CER 門檻待實測後訂定 |
+| `OQ-07` | ASR 要採哪個 Provider？國臺語混合的驗證集與誤差門檻如何定義？ | — | partial | 2026-11-28：實測後改採 Breeze-ASR-26 單一模型（[ADR-003](ADR-003-asr-breeze-26.md)，取代 ADR-002）。臨櫃對話驗證集與 CER 門檻仍待收集錄音後訂定 |
 | `OQ-08` | Case Memory 以事件事實表為準，還是用摘要加速？ | 事實表是唯一可稽核依據，摘要是衍生快取 | proposed | |
 | `OQ-09` | RAG 哪些來源進入正式可信庫？來源失效如何撤稿與再索引？ | — | open | |
 | `OQ-10` | 風險程度作成等級還是數值？ | 初版使用等級（見 `GOV-12`） | proposed | |
@@ -44,7 +44,7 @@ related: [10-policy/regulatory-checklist.md, 00-overview/scope.md]
 | ID | 問題 | 原文建議 | 狀態 | 決策 |
 |---|---|---|---|---|
 | `OQ-14` | 三端採一個 Next.js App 不同路由，或多 App？ | 起初共用 App，權限仍由後端強制檢查 | proposed | |
-| `OQ-15` | 即時音訊走 NestJS 中轉或 Python 直連？ | 依延遲、授權與部署環境決定；不可因直連繞過身分檢查 | open | |
+| `OQ-15` | 即時音訊走 NestJS 中轉或 Python 直連？ | 依延遲、授權與部署環境決定；不可因直連繞過身分檢查 | decided | 2026-11-28：沒有 NestJS；音訊一律經核心 api（FastAPI）中轉，先檢查錄音同意再送 ASR（[ADR-003](ADR-003-asr-breeze-26.md) D4） |
 | `OQ-16` | 哪些服務可以部署在 AWS？ | 待主辦方提供帳號、Credits、IAM、Service Quotas 文件後決定 | open | |
 | `OQ-17` | 是否需要 Redis／Queue？ | 事件量小時先用 PostgreSQL Transaction + Outbox；Full Prototype 再加可靠佇列 | proposed | |
 | `OQ-18` | 如何處理 Event Outbox、失敗重試與雙寫一致性？ | 優先採用可重放事件與冪等消費者 | proposed | |

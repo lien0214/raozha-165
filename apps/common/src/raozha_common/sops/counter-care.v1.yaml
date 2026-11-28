@@ -1,0 +1,78 @@
+# 臨櫃關懷提問 SOP（Demo SOP，非任何銀行的正式流程）
+# 依據：銀行公會關懷提問參考範本（docs/70-research/care-question-baseline.md）、詐團教戰說詞（evasion-scripts.md）
+# v1：把標籤、標準問法、提示、可用動作搬成資料；「走哪一步」的條件仍在 apps/api session.instr()，v2 再資料化。
+id: counter-care
+version: 1
+title: 臨櫃關懷提問（Demo）
+banned: [詐騙, 被騙了, 騙子, 騙人]
+style: 用長輩聽得懂的口語，一次只問一件事，不超過 30 字，不說「詐騙」「被騙」，不要求客戶提供密碼或驗證碼。
+
+goals:
+  - key: purpose
+    label: 用途
+    description: 確認這筆錢實際要做什麼、要給誰用
+    ask: 請問這筆錢要做什麼用的？
+  - key: payee
+    label: 收款人
+    description: 確認收款帳戶是誰、跟客戶是什麼關係、怎麼認識的
+    ask: 請問收款帳戶是誰的名字呢？
+  - key: verify
+    label: 官方查證
+    description: 邀客戶一起打 165 或直接打給家人確認
+    ask: 我們一起打 165 問問看，好不好？
+  - key: decision
+    label: 客戶決定
+    description: 由客戶自己決定今天要不要辦，尊重客戶
+    ask: 您想今天辦，還是先回家跟家人討論？
+
+# 偵測到某個特徵時，給行員的提示（cue）與建議追問（asks）
+responses:
+  AUTHORITY_CLAIM:
+    cue: {cls: care, tag: 關懷, text: 客戶可能正承受壓力，先別急著反駁}
+    asks: [對方是怎麼跟您聯絡的呢？, 對方有給您公文或案號嗎？]
+  SAFE_ACCOUNT:
+    cue: {cls: info, tag: 資訊, text: 檢警不會要民眾匯款到「監管帳戶」}
+    asks: [法院的帳戶，戶名會是個人嗎？]
+  SECRECY_REQUEST:
+    cue: {cls: act, tag: 行動, text: 被要求保密是常見話術，溫和地問為什麼}
+    asks: [為什麼不能讓家人知道呢？]
+  PRE_WARNED:
+    cue: {cls: act, tag: 行動, text: 改用提問，讓客戶自己發現矛盾}
+    asks: [您覺得對方為什麼要先跟您說這個呢？]
+  URGENCY:
+    cue: {cls: act, tag: 行動, text: 不用急，先把節奏放慢}
+    asks: [如果今天不匯，會怎麼樣呢？]
+  CASH_HANDOVER:
+    cue: {cls: info, tag: 資訊, text: 檢警不會派人收現金}
+    asks: [錢領出來之後，要交給誰呢？]
+  NEW_PHONE:
+    cue: {cls: act, tag: 行動, text: 請客戶打對方原本的號碼確認}
+    asks: [要不要打他原本的號碼問問看？]
+  ONLINE_ONLY:
+    cue: {cls: info, tag: 資訊, text: 網路認識、沒見過面的人要錢，先停下來確認}
+    asks: [你們有見過面嗎？]
+  HIGH_RETURN:
+    cue: {cls: info, tag: 資訊, text: 正規投資不保證獲利，也不匯個人帳戶}
+    asks: [這個投資是誰介紹的呢？]
+  FAMILY_EMERGENCY:
+    cue: {cls: act, tag: 行動, text: 請客戶直接打給這位親友確認}
+    asks: [要不要直接打給他問問看？]
+  COVER_STORY:
+    cue: {cls: act, tag: 行動, text: 用途說法變了，溫和地請客戶再說一次}
+    asks: [這筆錢最後是要給誰用的呢？]
+  PAYEE_MISMATCH:
+    cue: {cls: act, tag: 行動, text: 收款人不是客戶說的人，請客戶直接打給家人確認}
+    asks: [要不要直接打給家人問一下？]
+  ON_CALL:
+    cue: {cls: act, tag: 行動, text: 請客戶先掛掉電話，專心辦手續}
+    asks: []
+  BANNED:
+    cue: {cls: ban, tag: 提醒, text: 避免說「詐騙」}
+    asks: []
+
+# AI 可以提議的動作（一律由行員核准；有副作用的再加主管覆核）
+tools:
+  show_customer_case: {title: 讓客戶看一則相似案例, button: 預覽並核准}
+  show_customer_comparison: {title: 讓客戶看「您遇到的」對照「真正的檢察官」, button: 預覽並核准}
+  dial_165_speaker: {title: 用櫃台電話撥 165，開擴音陪客戶一起聽, button: 我撥了，開始記錄}
+  notify_trusted_contact: {title: 通知客戶登記的指定聯絡人, button: 核准，送主管, needs_supervisor: true}

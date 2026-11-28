@@ -9,10 +9,16 @@ dependencies = [
     "pydantic-settings>=2.4",
     "psycopg[binary,pool]>=3.2",
     "websockets>=13",
+    "raozha-common",
+    "raozha-agent",
 ]
 
 [dependency-groups]
 dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
+
+[tool.uv.sources]
+raozha-common = { path = "../common", editable = true }
+raozha-agent = { path = "../agent", editable = true }
 
 [build-system]
 requires = ["hatchling"]

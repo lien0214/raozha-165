@@ -31,6 +31,7 @@ async function startTransfer(teller: Page, status = "警示帳戶") {
   await expect(teller.getByLabel("收款帳戶")).toBeVisible();
   const value = await teller.locator("#tpayee option", { hasText: status }).first().getAttribute("value");
   await teller.getByLabel("收款帳戶").selectOption(value as string);
+  await teller.getByLabel("金額").fill("300000"); // 固定金額：交易會真的入帳，避免每次測試把模擬客戶的錢扣光
   await teller.getByRole("button", { name: "開始臨櫃服務" }).click();
 }
 async function consentAndOpenCase(teller: Page, customer: Page) {

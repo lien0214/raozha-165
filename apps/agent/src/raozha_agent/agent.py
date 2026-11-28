@@ -1,0 +1,117 @@
+"""Agent 門面：harness 只跟這裡打交道。
+
+模式（RAOZHA_AGENT_MODE）：
+  rules   只用規則（預設；沒有 LLM 也能跑，測試也用這個）
+  hybrid  規則先給即時結果，LLM 晚一點補上規則沒抓到的（聯集）
+  llm     只用 LLM（規則只負責禁用語與行員動作這類必須寫死的防線）；LLM 失敗就退回規則
+  shadow  規則照常運作；LLM 也跑，但結果只記錄（agent.shadow event），用來並排比較
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import Literal
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from raozha_common.observation import Finding, Observation, TurnContext
+from raozha_common.sop import SOP
+from raozha_common.sop import load as load_sop
+
+from .llm import LLMAnalyzer
+from .providers import Anthropic, Bedrock, LLMError, OpenAICompatible, Provider
+from .rules import RuleAnalyzer
+
+log = logging.getLogger("raozha.agent")
+Mode = Literal["rules", "hybrid", "llm", "shadow"]
+
+
+class AgentSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="RAOZHA_AGENT_", env_file=".env", extra="ignore")
+
+    mode: Mode = "rules"
+    provider: Literal["none", "openai", "anthropic", "bedrock"] = "none"
+    base_url: str = "http://localhost:8200/v1"  # openai 相容（開發：ryan5080 vLLM 經 SSH tunnel）
+    model: str = "qwen3-8b"
+    api_key: SecretStr = SecretStr("")
+    region: str = "us-east-1"
+    timeout_s: float = 15.0
+    extra_body: str = '{"chat_template_kwargs": {"enable_thinking": false}}'  # Qwen3 關閉思考；其他模型設成 {}
+    sop_version: int = 1
+    news_path: str = ""  # 相似案例檢索的新聞語料（data/news/articles.jsonl）
+
+
+def make_provider(s: AgentSettings) -> Provider | None:
+    if s.provider == "openai":
+        return OpenAICompatible(
+            s.base_url, s.model, s.api_key.get_secret_value(), s.timeout_s, json.loads(s.extra_body or "{}")
+        )
+    if s.provider == "anthropic":
+        return Anthropic(s.api_key.get_secret_value(), s.model, s.timeout_s)
+    if s.provider == "bedrock":
+        return Bedrock(s.model, s.region)
+    return None
+
+
+def merge(quick: Observation, deep: Observation) -> Observation:
+    """聯集：規則已經有的不重複；LLM 的 quote 通常比較精準，同一個特徵優先用 LLM 的。"""
+    by_code: dict[str, Finding] = {f.code: f for f in quick.findings}
+    for f in deep.findings:
+        by_code[f.code] = f
+    return Observation(
+        turn_id=quick.turn_id,
+        findings=list(by_code.values()),
+        purpose=quick.purpose or deep.purpose,
+        relation=quick.relation or deep.relation,
+        denial=quick.denial or deep.denial,
+        wants_165=quick.wants_165 or deep.wants_165,
+        decision=deep.decision or quick.decision,
+        teller_did=sorted(set(quick.teller_did) | set(deep.teller_did)),
+        banned=quick.banned,
+        by="merged",
+        model=deep.model,
+        latency_ms=deep.latency_ms,
+        dropped=deep.dropped,
+    )
+
+
+class Agent:
+    def __init__(
+        self, mode: Mode = "rules", provider: Provider | None = None, sop: SOP | None = None, timeout_s: float = 15.0
+    ):
+        self.sop = sop or load_sop()
+        self.rules = RuleAnalyzer()
+        self.llm = LLMAnalyzer(provider, self.sop) if provider else None
+        self.mode: Mode = mode if (self.llm or mode == "rules") else "rules"
+        if mode != self.mode:
+            log.warning("agent mode %s needs an LLM provider; using rules", mode)
+        self.timeout_s = timeout_s
+
+    @classmethod
+    def from_settings(cls, s: AgentSettings | None = None) -> Agent:
+        s = s or AgentSettings()
+        return cls(s.mode, make_provider(s), load_sop(version=s.sop_version), s.timeout_s)
+
+    # 規則：同步、即時；rules／hybrid／shadow 都先用它
+    def quick(self, ctx: TurnContext) -> Observation:
+        obs = self.rules.analyze(ctx)
+        if self.mode == "llm" and ctx.turn.sp == "C":
+            # llm 模式：客戶說的話交給 LLM；規則只留禁用語、行員動作這類寫死的防線
+            return Observation(turn_id=obs.turn_id, by="rules")
+        return obs
+
+    @property
+    def wants_deep(self) -> bool:
+        return self.mode in ("hybrid", "llm", "shadow") and self.llm is not None
+
+    async def deep(self, ctx: TurnContext) -> Observation | None:
+        """LLM 理解；逾時或失敗回 None。"""
+        if not self.llm:
+            return None
+        try:
+            return await asyncio.wait_for(self.llm.analyze(ctx), self.timeout_s)
+        except (LLMError, TimeoutError) as e:
+            log.warning("LLM analyze failed for %s: %s", ctx.turn.turn_id, e)
+            return None

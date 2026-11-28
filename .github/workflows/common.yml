@@ -1,0 +1,22 @@
+name: common
+on:
+  push:
+    branches: [main]
+    paths: ["apps/common/**", "apps/common/**", ".github/workflows/common.yml"]
+  pull_request:
+    paths: ["apps/common/**", "apps/common/**", ".github/workflows/common.yml"]
+permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: apps/common } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - name: lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: test
+        run: uv run pytest -q

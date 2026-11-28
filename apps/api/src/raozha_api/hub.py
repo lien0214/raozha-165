@@ -9,6 +9,8 @@ import uuid
 from dataclasses import dataclass, field
 
 from fastapi import WebSocket
+from raozha_agent import Agent
+from raozha_common.observation import TurnContext
 
 from . import notify, repo
 from .session import CommandError, Session, customer_view, replay, supervisor_view, teller_view
@@ -35,9 +37,11 @@ class Counter:
 
 
 class Hub:
-    def __init__(self) -> None:
+    def __init__(self, agent: Agent | None = None) -> None:
         self.counters: dict[str, Counter] = {}
         self.background: set[asyncio.Task] = set()
+        self.agent = agent or Agent.from_settings()
+        log.info("agent mode: %s", self.agent.mode)
 
     async def counter(self, code: str) -> Counter:
         c = self.counters.setdefault(code, Counter(code))
@@ -46,7 +50,7 @@ class Hub:
                 if not c.loaded:
                     events = await asyncio.to_thread(repo.load_open_session, code)
                     if events:
-                        c.session = Session(replay(events))
+                        c.session = Session(replay(events), agent=self.agent)
                         log.info("restored session %s on counter %s (%d events)", c.session.S.id, code, len(events))
                     c.loaded = True
         return c
@@ -85,7 +89,7 @@ class Hub:
                 raise ValueError("unknown customer")
             txn, lookups = await asyncio.to_thread(repo.assess, customer, txn_in)
             sid = f"SES-{code}-{uuid.uuid4().hex[:6]}"
-            s = Session.start(sid, code, TELLER_ID, customer, txn, lookups, channel=channel)
+            s = Session.start(sid, code, TELLER_ID, customer, txn, lookups, channel=channel, agent=self.agent)
             events, toasts = s.flush()
             await asyncio.to_thread(repo.insert_events, sid, customer_id, TELLER_ID, events, channel)
             c.session = s
@@ -112,11 +116,34 @@ class Hub:
                     repo.insert_events, s.S.id, s.S.customer["id"], s.S.teller_id, events, s.S.channel
                 )
         await self.broadcast(c, toasts)
+        deep, s.deep = s.deep, []
+        for ctx in deep:  # LLM 理解（不擋住櫃台流程；結果回來再套用）
+            self._spawn(self._deep(code, s, ctx))
         for e in events:
             if e["type"] == "notification.queued":  # 真的送出（不擋住櫃台流程）
-                t = asyncio.create_task(self._notify(c, s.S.id, s.S.customer["id"], e["payload"]))
-                self.background.add(t)
-                t.add_done_callback(self.background.discard)
+                self._spawn(self._notify(c, s.S.id, s.S.customer["id"], e["payload"]))
+
+    def _spawn(self, coro) -> None:
+        t = asyncio.create_task(coro)
+        self.background.add(t)
+        t.add_done_callback(self.background.discard)
+
+    async def _deep(self, code: str, s: Session, ctx: TurnContext) -> None:
+        obs = await self.agent.deep(ctx)
+        fallback = obs is None
+        if fallback:
+            if self.agent.mode != "llm":
+                return  # hybrid／shadow：規則結果已經套用過了
+            obs = self.agent.rules.analyze(ctx)  # llm 模式：LLM 失敗就退回規則
+        c = await self.counter(code)
+        if c.session is not s:  # 服務已經換人了
+            return
+        try:
+            await self.command(
+                code, "system", "observe", {"observation": obs.model_dump(mode="json"), "fallback": fallback}
+            )
+        except CommandError as e:
+            log.info("drop late observation %s: %s", ctx.turn.turn_id, e)
 
     async def _notify(self, c: Counter, session_id: str, customer_id: str, payload: dict) -> None:
         res = await notify.dispatch(session_id, customer_id, payload)

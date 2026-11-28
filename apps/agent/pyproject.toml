@@ -1,0 +1,37 @@
+[project]
+name = "raozha-agent"
+version = "0.1.0"
+description = "饒炸165 Agent：理解對話（規則／LLM）、驗證證據、相似案例檢索、改寫提問。流程由 harness（apps/api）決定。"
+requires-python = ">=3.12"
+dependencies = ["raozha-common", "httpx>=0.27", "pydantic-settings>=2.4"]
+
+[project.optional-dependencies]
+bedrock = ["boto3>=1.35"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.uv.sources]
+raozha-common = { path = "../common", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/raozha_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["crawler"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]

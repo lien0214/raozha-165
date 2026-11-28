@@ -13,6 +13,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from raozha_agent import Agent, merge
+from raozha_common.catalog import PURPOSES
+from raozha_common.observation import Observation, Turn, TurnContext
+
 from . import rules as R
 
 GOALS = [("purpose", "用途"), ("payee", "收款人"), ("verify", "官方查證"), ("decision", "客戶決定")]
@@ -196,6 +200,10 @@ def _turn(S: State, turn_id: str) -> dict:
     return next(t for t in S.turns if t["id"] == turn_id)
 
 
+def _turn_index(S: State, turn_id: str) -> int:
+    return next((i for i, t in enumerate(S.turns) if t["id"] == turn_id), -1)
+
+
 def _tool(S: State, tool_id: str) -> dict:
     return next(t for t in S.tools if t["id"] == tool_id)
 
@@ -328,11 +336,13 @@ def desired_goals(S: State) -> dict[str, tuple[str, str]]:
 
 
 class Session:
-    def __init__(self, state: State | None = None, clock=time.time):
+    def __init__(self, state: State | None = None, clock=time.time, agent: Agent | None = None):
         self.S = state or State()
         self.clock = clock
+        self.agent = agent or Agent("rules")
         self.new: list[dict] = []
         self.toasts: list[dict] = []
+        self.deep: list[TurnContext] = []  # 要交給 LLM 的句子（hub 取走、非同步分析，結果用 system_observe 送回）
 
     # ---- event 產生
     def emit(self, type_: str, actor: str, **payload: Any) -> dict:
@@ -362,8 +372,9 @@ class Session:
         lookups: list[dict],
         clock=time.time,
         channel: str = "counter",
+        agent: Agent | None = None,
     ):
-        s = cls(clock=clock)
+        s = cls(clock=clock, agent=agent)
         s.emit(
             "session.started",
             "teller",
@@ -373,6 +384,8 @@ class Session:
             customer=customer,
             txn=txn,
             channel=channel,
+            sop=R.SOP.ref,
+            agent_mode=s.agent.mode,
         )
         for i, tool in enumerate(lookups, 1):
             s.emit("tool.executed", "ai", id=f"tc{i}", auto=True, **tool)
@@ -461,33 +474,69 @@ class Session:
             text=text,
             source=source,
         )
-        if sp == "T":
-            for did in R.detect_teller(text):
-                if did not in self.S.did:
-                    self.emit("guidance.done", "ai", did=did, turn_id=turn_id, label=R.TELLER_DID[did][0])
-            if R.find(R.BANNED, text):
-                self.emit("guidance.banned_word", "ai", turn_id=turn_id)
-                self.toast("提醒：避免說「詐騙」")
-        else:
-            self._analyze_customer(text, turn_id)
+        ctx = self.turn_context(turn_id)
+        self._apply(self.agent.quick(ctx))
+        if self.agent.wants_deep:
+            self.deep.append(ctx)
         self._react()
 
-    def _analyze_customer(self, text: str, turn_id: str) -> None:
+    # ---- Agent 的理解 → events（harness 負責要對照資料的推論）
+    def turn_context(self, turn_id: str) -> TurnContext:
         S = self.S
-        for code in R.detect_customer(text):
-            if code not in S.patterns:
-                self.emit("pattern.detected", "ai", code=code, turn_id=turn_id, quote=text)
-        pur = R.detect_purpose(text)
-        if pur and pur[0] not in {p["key"] for p in S.purposes}:
+        i = next(k for k, t in enumerate(S.turns) if t["id"] == turn_id)
+        t = S.turns[i]
+        tx = S.txn
+        payee = tx.get("payee") or {}
+        parts = [
+            ("臨櫃" if S.channel == "counter" else "電話") + ("匯出" if tx.get("type") == "transfer" else "提領現金"),
+            money(tx.get("amount", 0)),
+        ]
+        if tx.get("source") == "time_deposit":
+            parts.append("定存提前解約")
+        if payee:
+            parts.append(
+                f"收款人 {payee.get('name')}（{payee.get('relation') or '非家人'}，{'首次往來' if tx.get('first') else '往來過'}）"
+            )
+        return TurnContext(
+            turn=Turn(turn_id=t["id"], sp=t["sp"], text=t["text"]),
+            recent=[
+                Turn(turn_id=x["id"], sp=x["sp"], text=x["text"]) for x in S.turns[max(0, i - 6) : i] if x["sp"] in "TC"
+            ],
+            phase=S.phase,
+            known_patterns=[f"{c}（{R.PATTERNS[c][0]}）" for c in conv_patterns(S)],
+            purposes=[p["label"] for p in S.purposes],
+            relations=list(S.relations),
+            txn="，".join(parts),
+            goal=instr(S)["goal"] if S.phase == "sop" and S.goals else None,
+        )
+
+    def _apply(self, obs: Observation) -> None:
+        S = self.S
+        turn_id = obs.turn_id
+        t = _turn(S, turn_id)
+        by = obs.by
+        if t["sp"] == "T":
+            for did in obs.teller_did:
+                if did not in S.did:
+                    self.emit("guidance.done", "ai", did=did, turn_id=turn_id, label=R.TELLER_DID[did][0], by=by)
+            if obs.banned and not t["ban"]:
+                self.emit("guidance.banned_word", "ai", turn_id=turn_id)
+                self.toast("提醒：避免說「詐騙」")
+            return
+        text = t["text"]
+        for f in obs.findings:
+            if f.code not in S.patterns and f.code in R.PATTERNS:
+                self.emit("pattern.detected", "ai", code=f.code, turn_id=turn_id, quote=f.quote, by=by)
+        if obs.purpose and obs.purpose.key in PURPOSES and obs.purpose.key not in {p["key"] for p in S.purposes}:
             had = bool(S.purposes)
-            self.emit("purpose.stated", "ai", key=pur[0], label=pur[1], turn_id=turn_id)
-            if had and "COVER_STORY" not in S.patterns:
-                self.emit("pattern.detected", "ai", code="COVER_STORY", turn_id=turn_id, quote=text)
-        rel = R.detect_relation(text)
+            self.emit("purpose.stated", "ai", key=obs.purpose.key, label=obs.purpose.label, turn_id=turn_id, by=by)
+            if had and "COVER_STORY" not in S.patterns:  # 用途類別改變 = 說法前後不一致（harness 判斷）
+                self.emit("pattern.detected", "ai", code="COVER_STORY", turn_id=turn_id, quote=text, by="harness")
+        rel = obs.relation
         if rel and rel not in S.relations:
-            self.emit("relation.claimed", "ai", relation=rel, turn_id=turn_id)
+            self.emit("relation.claimed", "ai", relation=rel, turn_id=turn_id, by=by)
             payee = S.txn.get("payee") or {}
-            if rel in FAMILY and payee and "PAYEE_MISMATCH" not in S.patterns:
+            if rel in FAMILY and payee and "PAYEE_MISMATCH" not in S.patterns:  # 對照資料庫（harness 判斷）
                 known = [x for x in S.customer.get("relatives", []) if x["relation"] == rel]
                 if payee.get("id") not in {x["id"] for x in known}:
                     names = "、".join(x["name"] for x in known) or "資料庫中沒有這位家人"
@@ -498,16 +547,47 @@ class Session:
                         turn_id=turn_id,
                         quote=text,
                         detail=f"收款戶名 {payee.get('name')}；客戶的{rel}：{names}",
+                        by="harness",
                     )
-        if R.find(R.DENIAL, text) and (S.did.get("callFamily") or has(S, "PAYEE_MISMATCH") or has(S, "NEW_PHONE")):
+        if obs.denial and (S.did.get("callFamily") or has(S, "PAYEE_MISMATCH") or has(S, "NEW_PHONE")):
             if not S.denial:
-                self.emit("family.denied", "ai", turn_id=turn_id)
-        if R.find(R.WANT_165, text) and not S.want165:
-            self.emit("customer.wants_165", "ai", turn_id=turn_id)
-        if S.phase == "sop":
-            d = R.detect_decision(text)
-            if d and d != S.decision_signal:
-                self.emit("decision.detected", "ai", choice=d, turn_id=turn_id)
+                self.emit("family.denied", "ai", turn_id=turn_id, by=by)
+        if obs.wants_165 and not S.want165:
+            self.emit("customer.wants_165", "ai", turn_id=turn_id, by=by)
+        if S.phase == "sop" and obs.decision and obs.decision != S.decision_signal:
+            # 晚到的 LLM 結果不能蓋掉之後的句子已經表達的決定
+            later = [
+                e
+                for e in S.events
+                if e["type"] == "decision.detected"
+                and _turn_index(S, e["payload"]["turn_id"]) > _turn_index(S, turn_id)
+            ]
+            if not later:
+                self.emit("decision.detected", "ai", choice=obs.decision, turn_id=turn_id, by=by)
+
+    def system_observe(self, observation: dict, fallback: bool = False) -> None:
+        """hub 把 LLM 的結果送回來（不是 WebSocket 指令；外部不能呼叫 system 角色）。"""
+        S = self.S
+        deep = Observation.model_validate(observation)
+        self._need(any(t["id"] == deep.turn_id for t in S.turns), "unknown turn")
+        meta = {
+            "turn_id": deep.turn_id,
+            "by": deep.by,
+            "model": deep.model,
+            "latency_ms": deep.latency_ms,
+            "codes": deep.codes(),
+            "dropped": deep.dropped,
+            "fallback": fallback,
+        }
+        if self.agent.mode == "shadow":
+            self.emit("agent.shadow", "ai", **meta, observation=deep.model_dump(mode="json"))
+            return
+        self.emit("agent.observed", "ai", **meta)
+        if S.phase not in ("listening", "sop"):
+            return
+        quick = self.agent.quick(self.turn_context(deep.turn_id))
+        self._apply(merge(quick, deep) if self.agent.mode == "hybrid" else deep)
+        self._react()
 
     def _react(self) -> None:
         """每次有新事實後：提議開案、更新目標、提議動作。"""
@@ -1000,7 +1080,11 @@ EVENT_TEXT = {
     "transcript.finalized": lambda p: f"{SPK[p['sp']]}：{p['text']}",
     "guidance.done": lambda p: f"AI 判斷行員已做到：{p['label']}",
     "guidance.banned_word": lambda p: "偵測到行員說出「詐騙」",
-    "pattern.detected": lambda p: f"偵測特徵 {p['code']}：{R.PATTERNS[p['code']][0]}",
+    "pattern.detected": lambda p: (
+        f"偵測特徵 {p['code']}：{R.PATTERNS[p['code']][0]}"
+        + {"llm": "（LLM）", "merged": "（LLM）", "harness": "（比對資料）"}.get(p.get("by", ""), "")
+        + (f"　證據「{p['quote']}」" if p.get("by") in ("llm", "merged") and p.get("quote") else "")
+    ),
     "purpose.stated": lambda p: f"客戶說用途：{p['label']}",
     "relation.claimed": lambda p: f"客戶提到：{p['relation']}",
     "family.denied": lambda p: "客戶轉述家人否認",
@@ -1042,6 +1126,13 @@ EVENT_TEXT = {
     "followup.scheduled": lambda p: f"排定 3 天後電話關懷（{p['followup_id']}）",
     "report.drafted": lambda p: f"AI 草擬警示帳戶通報（{p['report_id']}）",
     "case_pattern.submitted": lambda p: "回饋 SOP：本案特徵與結果",
+    "agent.observed": lambda p: (
+        f"AI（{p.get('model') or p['by']}，{p.get('latency_ms') or 0} ms）理解 {p['turn_id']}："
+        + ("、".join(p["codes"]) or "沒有新特徵")
+        + ("（LLM 失敗，改用規則）" if p.get("fallback") else "")
+        + (f"；丟掉 {len(p['dropped'])} 項沒有證據的判斷" if p.get("dropped") else "")
+    ),
+    "agent.shadow": lambda p: f"影子模式：LLM 認為 {p['turn_id']} 有 {'、'.join(p['codes']) or '（沒有）'}",
 }
 
 

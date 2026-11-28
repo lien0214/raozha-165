@@ -24,11 +24,17 @@ services:
     depends_on: { db: { condition: service_healthy } }
 
   api:
-    build: ../apps/api
+    build: { context: .., dockerfile: apps/api/Dockerfile }   # 要一起打包 apps/common、apps/agent
     environment:
       RAOZHA_DATABASE_URL: postgresql://raozha:raozha-dev@db:5432/raozha
       # ASR：預設連主機的 8100（本機 ssh -L 到 GPU 機器，或本機跑 fake 模式）；有 GPU 時改 ws://asr:8100
       RAOZHA_ASR_URL: ${RAOZHA_ASR_URL:-ws://host.docker.internal:8100}
+      # Agent：預設只用規則；開發時用 ryan5080 的 vLLM（ssh -L 8200）：RAOZHA_AGENT_MODE=hybrid RAOZHA_AGENT_PROVIDER=openai make up
+      RAOZHA_AGENT_MODE: ${RAOZHA_AGENT_MODE:-rules}
+      RAOZHA_AGENT_PROVIDER: ${RAOZHA_AGENT_PROVIDER:-none}
+      RAOZHA_AGENT_BASE_URL: ${RAOZHA_AGENT_BASE_URL:-http://host.docker.internal:8200/v1}
+      RAOZHA_AGENT_MODEL: ${RAOZHA_AGENT_MODEL:-qwen3-8b}
+      RAOZHA_AGENT_API_KEY: ${RAOZHA_AGENT_API_KEY:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:8000:8000"]
     depends_on: { migrate: { condition: service_completed_successfully } }

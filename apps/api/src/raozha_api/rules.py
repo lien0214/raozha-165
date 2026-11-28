@@ -1,7 +1,6 @@
-"""規則引擎：從逐字稿偵測話術特徵、行員是否做到指示，以及提示、追問、相似案例。
+"""harness 用的固定內容：特徵說明、提示與追問（來自 SOP）、示範案例、結案選項、逐字稿標色。
 
-這一層之後可以換成 LLM；輸入（逐字稿＋交易＋客戶資料）與輸出（特徵、目標更新、提議動作）的格式不變。
-規則依據見 docs/70-research/evasion-scripts.md、bank-practices.md。
+「理解對話」在 apps/agent（規則或 LLM），輸出 Observation；這裡不再做偵測。
 """
 
 from __future__ import annotations
@@ -10,124 +9,25 @@ import html
 import re
 from dataclasses import dataclass
 
-# ---------------------------------------------------------------- 特徵定義
+from raozha_agent.rules import BANNED_RX as BANNED
+from raozha_agent.rules import GOOD_RX as _GOOD_RX
+from raozha_agent.rules import RISK_RX as _RISK_RX
+from raozha_common import catalog as _catalog
+from raozha_common import sop as _sop
+
+# ---------------------------------------------------------------- 特徵、提示、追問（正本在 apps/common）
+# 理解對話的規則（正則）已搬到 apps/agent（raozha_agent.rules）；這裡只留 harness 與畫面需要的東西。
 
 PATTERNS: dict[str, tuple[str, str]] = {
-    # code: (說明, 來源)
-    "FIRST_BENEFICIARY": ("首次往來收款人", "交易"),
-    "TD_TERMINATION": ("提前解約定存", "交易"),
-    "LARGE_AMOUNT": ("金額異常偏高", "交易"),
-    "MULE_SIGNALS": ("收款帳戶已被列管", "帳戶查詢"),
-    "AUTHORITY_CLAIM": ("自稱檢警／公務機關", "對話"),
-    "SECRECY_REQUEST": ("要求對家人保密", "對話"),
-    "SAFE_ACCOUNT": ("「監管／安全帳戶」說法", "對話"),
-    "COVER_STORY": ("用途說法前後不一致", "對話"),
-    "PRE_WARNED": ("被預告「銀行會說你被騙」", "對話"),
-    "URGENCY": ("催促當天完成", "對話"),
-    "CASH_HANDOVER": ("要求領現金交給專人", "對話"),
-    "FAMILY_EMERGENCY": ("親友急需用錢", "對話"),
-    "NEW_PHONE": ("對方換了新號碼", "對話"),
-    "ONLINE_ONLY": ("網路認識、未見過面", "對話"),
-    "HIGH_RETURN": ("保證高獲利", "對話"),
-    "PAYEE_MISMATCH": ("收款人不是客戶說的人", "對話"),
-    "ON_CALL": ("辦理時持續通話／看手機指示", "行員觀察"),
-    "NOTE_SCRIPT": ("帶著寫好帳號的紙條", "行員觀察"),
-}
-TRIGGER_SRC = {"對話", "行員觀察"}
-# 這些特徵一出現，AI 就提議開案
-PROPOSE_ON = {
-    "AUTHORITY_CLAIM",
-    "SAFE_ACCOUNT",
-    "CASH_HANDOVER",
-    "PRE_WARNED",
-    "NEW_PHONE",
-    "HIGH_RETURN",
-    "ONLINE_ONLY",
-    "PAYEE_MISMATCH",
-    "SECRECY_REQUEST",
-}
+    c: (p.label, p.source) for c, p in _catalog.PATTERNS.items()
+}  # code: (說明, 來源)
+TRIGGER_SRC = _catalog.TRIGGER_SRC
+PROPOSE_ON = _catalog.PROPOSE_ON  # 這些特徵一出現，AI 就提議開案
+TELLER_DID: dict[str, tuple[str]] = {k: (v,) for k, v in _catalog.TELLER_ACTIONS.items()}
 
-# 客戶說的話 → 特徵
-CUSTOMER_DETECT: dict[str, str] = {
-    "AUTHORITY_CLAIM": r"檢察官|地檢署|警察|警官|法官|法院|調查局|書記官|檢警",
-    "SECRECY_REQUEST": r"不能(跟|和|告訴|讓)[^，。]{0,6}(講|說|知道)|不能講|不能說|不要(跟|告訴|讓)[^，。]{0,6}(家人|別人|兒子|女兒|孫|知道)|保密|偵查不公開",
-    "SAFE_ACCOUNT": r"監管帳戶|安全帳戶|保管帳戶|公證帳戶|監管",
-    "PRE_WARNED": r"(銀行|行員)[^。]{0,8}(說|講)[^。]{0,6}(被騙|詐騙)|不要理(銀行|行員)",
-    "URGENCY": r"今天一定|今天就要|馬上|立刻|三點前|來不及|不然[^。]{0,6}凍結|會被凍結",
-    "CASH_HANDOVER": r"領(現金|出來)[^。]{0,10}(交給|拿給)|專人[^。]{0,4}(保管|來拿|來收|收)|派人[^。]{0,4}(來拿|來收)",
-    "FAMILY_EMERGENCY": r"住院|出事|車禍|急用|急著用|周轉|週轉|病危",
-    "NEW_PHONE": r"換(了)?(新)?(電話|號碼|手機)|新號碼",
-    "ONLINE_ONLY": r"(網路|LINE|line|臉書|網上|交友)[^。]{0,6}(認識|朋友)|沒見過面|沒有見過",
-    "HIGH_RETURN": r"保證(獲利|賺)|穩賺|獲利[^。]{0,4}(成|倍)|老師[^。]{0,6}(報|明牌|帶)|內線",
-}
-
-# 客戶說的用途 → 類別（用途類別改變 = 說法前後不一致）
-PURPOSES: dict[str, tuple[str, str]] = {
-    "housing": ("買房", r"買房|房子|頭期款|購屋"),
-    "renovation": ("裝修", r"裝修|裝潢|修繕|浴缸|整修"),
-    "invest": ("投資", r"投資|股票|基金|加碼"),
-    "loan": ("借錢周轉", r"借錢|借他|借給|周轉|週轉"),
-    "family": ("家用", r"學費|紅包|生活費|家用"),
-    "car": ("買車", r"買車|換車"),
-    "safe_account": ("監管帳戶", r"監管帳戶|安全帳戶|保管"),
-    "customs": ("關稅／運費", r"關稅|包裹|海關|運費"),
-}
-RELATIONS = r"外孫女|外孫|孫女|孫子|兒子|女兒|姪子|姪女|外甥|堂哥|表哥|弟弟|妹妹|朋友|同事|老師"
-
-# 客戶表示家人否認、或自己的決定
-DENIAL = r"不認識|沒有要|沒有借|根本沒有|他說沒有|沒換|沒有換"
-DECISION: dict[str, str] = {
-    "withdraw": r"不(要)?匯了|先不要匯|今天不匯|不匯|不要領了|不領了|算了",
-    "hold": r"回家(問|跟|和)|先問(我)?(女兒|兒子|家人)|明天再來|考慮一下|想一想",
-    "insist": r"還是要匯|一定要匯|我要匯|還是要領|一定要領",
-}
-WANT_165 = r"165[^。]{0,6}(怎麼打|要怎麼|不會打)|手機不(太)?會用|不會打電話"
-
-# 行員說的話 → 做到了哪一項指示
-TELLER_DID: dict[str, tuple[str, str]] = {
-    "askPurpose": ("問客戶這筆錢的用途", r"(做什麼|什麼用|用途|要做什麼)"),
-    "askContact": ("問對方怎麼聯絡客戶", r"(怎麼|如何)[^。]{0,6}(聯絡|聯繫|打來|認識)"),
-    "askPayee": ("問收款帳戶是誰的名字", r"(誰的|戶名|是誰|名字)"),
-    "invite165": ("邀客戶打 165 確認", r"165"),
-    "callFamily": (
-        "請客戶直接打給家人確認",
-        r"(打給|打電話給|直接問|問一下)[^。]{0,4}(外孫|孫|兒子|女兒|家人|姪子|堂哥|他)",
-    ),
-}
-BANNED = r"詐騙|被騙了|騙子|騙人"
-
-# ---------------------------------------------------------------- 提示與追問
-
-CUES: dict[str, tuple[str, str, str]] = {
-    # code: (cls, 標籤, 提示)
-    "AUTHORITY_CLAIM": ("care", "關懷", "客戶可能正承受壓力，先別急著反駁"),
-    "SAFE_ACCOUNT": ("info", "資訊", "檢警不會要民眾匯款到「監管帳戶」"),
-    "SECRECY_REQUEST": ("act", "行動", "被要求保密是常見話術，溫和地問為什麼"),
-    "PRE_WARNED": ("act", "行動", "改用提問，讓客戶自己發現矛盾"),
-    "URGENCY": ("act", "行動", "不用急，先把節奏放慢"),
-    "CASH_HANDOVER": ("info", "資訊", "檢警不會派人收現金"),
-    "NEW_PHONE": ("act", "行動", "請客戶打對方原本的號碼確認"),
-    "ONLINE_ONLY": ("info", "資訊", "網路認識、沒見過面的人要錢，先停下來確認"),
-    "HIGH_RETURN": ("info", "資訊", "正規投資不保證獲利，也不匯個人帳戶"),
-    "FAMILY_EMERGENCY": ("act", "行動", "請客戶直接打給這位親友確認"),
-    "COVER_STORY": ("act", "行動", "用途說法變了，溫和地請客戶再說一次"),
-    "PAYEE_MISMATCH": ("act", "行動", "收款人不是客戶說的人，請客戶直接打給家人確認"),
-    "ON_CALL": ("act", "行動", "請客戶先掛掉電話，專心辦手續"),
-    "BANNED": ("ban", "提醒", "避免說「詐騙」"),
-}
-ASKS: dict[str, list[str]] = {
-    "AUTHORITY_CLAIM": ["對方是怎麼跟您聯絡的呢？", "對方有給您公文或案號嗎？"],
-    "SAFE_ACCOUNT": ["法院的帳戶，戶名會是個人嗎？"],
-    "PRE_WARNED": ["您覺得對方為什麼要先跟您說這個呢？"],
-    "SECRECY_REQUEST": ["為什麼不能讓家人知道呢？"],
-    "URGENCY": ["如果今天不匯，會怎麼樣呢？"],
-    "NEW_PHONE": ["要不要打他原本的號碼問問看？"],
-    "ONLINE_ONLY": ["你們有見過面嗎？"],
-    "HIGH_RETURN": ["這個投資是誰介紹的呢？"],
-    "FAMILY_EMERGENCY": ["要不要直接打給他問問看？"],
-    "PAYEE_MISMATCH": ["要不要直接打給家人問一下？"],
-    "COVER_STORY": ["這筆錢最後是要給誰用的呢？"],
-}
+SOP = _sop.load()
+CUES: dict[str, tuple[str, str, str]] = {c: (r.cue.cls, r.cue.tag, r.cue.text) for c, r in SOP.responses.items()}
+ASKS: dict[str, list[str]] = {c: r.asks for c, r in SOP.responses.items() if r.asks}
 
 # 依 165 公開宣導手法改寫的示範案例（非真實報導）
 NEWS_SRC = "示範新聞・依 165 公開宣導手法改寫，非真實報導"
@@ -275,43 +175,6 @@ NOTE_CHIPS = {
 DECLINE_REASONS = ["客戶已提供合理說明", "已知的固定往來對象", "客戶拒絕繼續對話", "其他（稍後補充）"]
 
 # ---------------------------------------------------------------- 偵測
-
-
-def find(pattern: str, text: str) -> bool:
-    return re.search(pattern, text) is not None
-
-
-def detect_customer(text: str) -> list[str]:
-    return [code for code, rx in CUSTOMER_DETECT.items() if find(rx, text)]
-
-
-def detect_purpose(text: str) -> tuple[str, str] | None:
-    for key, (label, rx) in PURPOSES.items():
-        if find(rx, text):
-            return key, label
-    return None
-
-
-def detect_relation(text: str) -> str | None:
-    m = re.search(RELATIONS, text)
-    return m.group(0) if m else None
-
-
-def detect_decision(text: str) -> str | None:
-    # 先看堅持，避免「還是要匯」被「不匯」誤判
-    for k in ("insist", "hold", "withdraw"):
-        if find(DECISION[k], text):
-            return k
-    return None
-
-
-def detect_teller(text: str) -> list[str]:
-    return [k for k, (_, rx) in TELLER_DID.items() if find(rx, text)]
-
-
-# 標記用（顯示在逐字稿）：先 escape 再包 <mark>，前端可以安全地當 HTML 顯示
-_RISK_RX = "|".join(f"(?:{rx})" for rx in CUSTOMER_DETECT.values())
-_GOOD_RX = rf"{DECISION['withdraw']}|{DECISION['hold']}|{DENIAL}|165"
 
 
 def mark(text: str, speaker: str) -> str:

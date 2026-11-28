@@ -47,8 +47,15 @@ docs/
 │   └── data-sources.md       資料來源登錄表
 ├── 50-architecture/          實作參考草案（非本階段決策範圍）
 ├── 60-quality/               NFR、評測計畫、DoD、依賴順序
+├── 70-research/              外部研究與官方資料（RS-xx，標示核對等級）
+│   ├── care-question-baseline.md  銀行公會關懷提問範本（SOP 基準）
+│   ├── bank-practices.md          臺灣臨櫃阻詐現況與缺口
+│   ├── supervisory-findings.md    金管會檢查重點／缺失、審計部報告
+│   ├── evasion-scripts.md         詐團教長者應付行員的說詞與破解案例
+│   └── elder-and-fraud-evidence.md 長者心理、付款習慣、詐騙交付管道
 ├── 90-decisions/
 │   ├── ADR-001-counter-first.md  第一版以臨櫃為目標
+│   ├── ADR-002-asr-taiwan-tongues.md 語音辨識採用 Taiwan-Tongues-ASR-CE
 │   └── open-questions.md     OQ-xx 待決策問題
 └── _archive/                 v0.1 原始單一規格書（唯讀保存）
 ```

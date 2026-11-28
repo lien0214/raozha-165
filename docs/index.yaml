@@ -44,14 +44,22 @@ documents:
   - { id: scenarios.fixtures,          path: 40-scenarios/fixtures.md,                  title: 測試資料 Fixture }
   - { id: scenarios.data-sources,      path: 40-scenarios/data-sources.md,              title: 資料來源登錄表 }
   - { id: arch.overview,               path: 50-architecture/system-overview.md,        title: 系統架構與技術選型, nature: reference-draft }
-  - { id: arch.domain-model,           path: 50-architecture/domain-model.md,           title: 核心 Domain Entities, nature: reference-draft }
+  - { id: arch.domain-model,           path: 50-architecture/domain-model.md,           title: 資料模型：users + events, nature: draft, impl: backend/db/schema.sql }
   - { id: arch.api,                    path: 50-architecture/api-contract.md,           title: API Contract 初稿, nature: reference-draft }
   - { id: arch.agent-event,            path: 50-architecture/agent-and-event-contract.md, title: Agent 內部契約與 Event Contract, nature: reference-draft }
   - { id: quality.nfr,                 path: 60-quality/nfr.md,                         title: 非功能性需求 }
   - { id: quality.evaluation,          path: 60-quality/evaluation-plan.md,             title: 評測計畫 }
   - { id: quality.dependencies,        path: 60-quality/delivery-dependencies.md,       title: 跨端功能依賴與驗收順序 }
   - { id: quality.dod,                 path: 60-quality/definition-of-done.md,          title: Definition of Done }
+  - { id: research.readme,             path: 70-research/README.md,                     title: 研究資料索引 }
+  - { id: research.care-question-baseline, path: 70-research/care-question-baseline.md, title: 臨櫃關懷提問基準（銀行公會參考範本） }
+  - { id: research.bank-practices,     path: 70-research/bank-practices.md,             title: 臺灣臨櫃阻詐現況 }
+  - { id: research.supervisory-findings, path: 70-research/supervisory-findings.md,   title: 監理與審計：臨櫃關懷提問的實際缺失 }
+  - { id: research.evasion-scripts,    path: 70-research/evasion-scripts.md,           title: 詐團教戰：長者被教來應付行員的說詞 }
+  - { id: research.elder-evidence,     path: 70-research/elder-and-fraud-evidence.md,   title: 長者與詐騙：研究與統計 }
   - { id: decisions.adr-001,           path: 90-decisions/ADR-001-counter-first.md,     title: ADR-001 第一版以臨櫃情境為目標, status: approved }
+  - { id: arch.asr,                    path: 50-architecture/asr.md,                    title: 語音辨識（ASR）：模型、部署與延遲, nature: reference-draft }
+  - { id: decisions.adr-002,           path: 90-decisions/ADR-002-asr-taiwan-tongues.md, title: ADR-002 語音辨識採用 Taiwan-Tongues-ASR-CE, status: approved }
   - { id: decisions.open-questions,    path: 90-decisions/open-questions.md,            title: 待決策問題 }
 
 # 政策類 ID 前綴 → 正本位置
@@ -66,6 +74,7 @@ policy_ids:
   OQ:  90-decisions/open-questions.md       # 待決策問題
   ADR: 90-decisions/                        # 架構／產品決策紀錄
   DS:  40-scenarios/data-sources.md         # 資料來源
+  RS:  70-research/README.md                # 研究來源
 
 # priority: P0 = MVP；P1 = Full Tech Prototype
 stories:

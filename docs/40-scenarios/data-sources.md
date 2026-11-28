@@ -39,3 +39,5 @@ related: [10-policy/data-and-ai-governance.md, 40-scenarios/fixtures.md, 60-qual
 | ID | 名稱 | 層 | 連結 | 授權條款 | 語言／地區 | 對話角色 | 去識別 | 用途 | 狀態 | 審查人／日期 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `DS-001` | （待填：你查到的中國詐騙對話資料集） | L3 | | 待查 | zh-CN | 詐騙者 ↔ 受害者？ | 待查 | 話術抽取 | candidate | |
+| `DS-002` | 臨櫃作業關懷客戶提問參考範本（`RS-01`） | L4 | [金管會銀行局法規系統](https://law.banking.gov.tw/Chi/GetLawFile.ashx?FileID=0000242623) | 官方公開表單，再利用條款待查（`REG-12`） | zh-TW | 行員 → 客戶 | 不含個資 | SOP 基準問題集 | candidate | 2026-11-28 |
+| `DS-003` | 113 年警政工作年報「臨櫃關懷提問攔阻」段落（`RS-02`） | L4 | [警政署](https://www.npa.gov.tw/ch/app/data/doc?detailNo=1452952369716269056&module=wg062&type=s) | 官方公開出版品，引用需標出處 | zh-TW | — | 不含個資 | 規避話術、攔阻統計 | candidate | 2026-11-28 |

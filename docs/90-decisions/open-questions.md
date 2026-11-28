@@ -31,7 +31,7 @@ related: [10-policy/regulatory-checklist.md, 00-overview/scope.md]
 
 | ID | 問題 | 原文建議 | 狀態 | 決策 |
 |---|---|---|---|---|
-| `OQ-07` | ASR 要採哪個 Provider？國臺語混合的驗證集與誤差門檻如何定義？ | — | open | |
+| `OQ-07` | ASR 要採哪個 Provider？國臺語混合的驗證集與誤差門檻如何定義？ | — | partial | 2026-11-28：Provider 採 Taiwan-Tongues-ASR-CE，備援 Amazon Transcribe（[ADR-002](ADR-002-asr-taiwan-tongues.md)）。驗證集與 CER 門檻待實測後訂定 |
 | `OQ-08` | Case Memory 以事件事實表為準，還是用摘要加速？ | 事實表是唯一可稽核依據，摘要是衍生快取 | proposed | |
 | `OQ-09` | RAG 哪些來源進入正式可信庫？來源失效如何撤稿與再索引？ | — | open | |
 | `OQ-10` | 風險程度作成等級還是數值？ | 初版使用等級（見 `GOV-12`） | proposed | |

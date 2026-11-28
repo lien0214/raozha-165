@@ -8,12 +8,16 @@ test("首頁有三個入口", async ({ page }) => {
   }
 });
 
-for (const [link, path] of [["行員端", "/teller"], ["客戶螢幕", "/customer"], ["主管", "/admin"]] as const) {
+for (const [link, path, marker] of [
+  ["行員端", "/teller", "臨櫃關懷工作台"],
+  ["客戶螢幕", "/customer", "歡迎光臨"],
+  ["主管", "/admin", "主管"],
+] as const) {
   test(`點「${link}」進到 ${path}`, async ({ page }) => {
     await page.goto("/");
     await page.getByRole("link", { name: link }).click();
     await expect(page).toHaveURL(path);
-    await expect(page.getByRole("heading", { name: link })).toBeVisible();
+    await expect(page.getByText(marker).first()).toBeVisible();
   });
 }
 

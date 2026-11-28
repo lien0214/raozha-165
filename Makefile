@@ -29,7 +29,7 @@ test-api:
 test-asr:
 	cd apps/asr && uv run pytest -q
 test-web:
-	cd apps/web && npm run -s typecheck && npm run -s build
+	cd apps/web && npm run -s typecheck && npm test && npm run -s build
 
 e2e:           ## 起整套、灌資料、跑 Playwright
 	$(MAKE) up seed

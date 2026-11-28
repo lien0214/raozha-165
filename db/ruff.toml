@@ -1,0 +1,11 @@
+line-length = 140
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+# S311：模擬資料用 random 是刻意的（固定種子、非密碼用途）
+# S608：測試裡組 SQL 字串只用常數
+ignore = ["S311", "S608"]
+
+[lint.per-file-ignores]
+"**/tests/*" = ["S101", "E501"]

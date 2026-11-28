@@ -1,15 +1,31 @@
 name: api
 on:
   push:
+    branches: [main]
     paths: ["apps/api/**", "packages/contracts/**", ".github/workflows/api.yml"]
   pull_request:
     paths: ["apps/api/**", "packages/contracts/**", ".github/workflows/api.yml"]
+permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults: { run: { working-directory: apps/api } }
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --frozen && uv run pytest -q
-      - run: docker build -t raozha-api .
+      - run: uv sync --frozen
+      - name: lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: OpenAPI 跟程式碼同步
+        working-directory: .
+        run: bash scripts/export-openapi.sh --check
+      - name: test
+        run: uv run pytest -q
+      - name: dependency audit
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project > /tmp/req.txt
+          uvx pip-audit -r /tmp/req.txt
+      - name: docker build
+        run: docker build -t raozha-api .

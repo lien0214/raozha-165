@@ -1,16 +1,25 @@
 name: web
 on:
   push:
+    branches: [main]
     paths: ["apps/web/**", "packages/contracts/**", ".github/workflows/web.yml"]
   pull_request:
     paths: ["apps/web/**", "packages/contracts/**", ".github/workflows/web.yml"]
+permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults: { run: { working-directory: apps/web } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: apps/web/package-lock.json }
-      - run: npm ci && npm run typecheck && npm run build
-      - run: docker build -t raozha-web .
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - name: dependency audit
+        run: npm audit --audit-level=high --omit=dev
+      - name: docker build
+        run: docker build -t raozha-web .

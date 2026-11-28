@@ -49,6 +49,7 @@ YOUNG = {
 
 ERAS = {"elder": ELDER, "adult": ADULT, "young": YOUNG}
 
+
 # 複姓不在名單內，姓一律取第一個字
 def split_name(full: str) -> tuple[str, str]:
     return full[0], full[1:]

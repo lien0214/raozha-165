@@ -1,0 +1,36 @@
+name: db
+on:
+  push:
+    branches: [main]
+    paths: ["db/**", ".github/workflows/db.yml"]
+  pull_request:
+    paths: ["db/**", ".github/workflows/db.yml"]
+permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: raozha, POSTGRES_PASSWORD: raozha-dev, POSTGRES_DB: raozha }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U raozha" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: lint
+        run: uvx ruff check db/ && uvx ruff format --check db/
+      - name: seed generator unit tests
+        run: uv run --no-project --with pytest pytest -q db/seed/tests
+      - name: schema integration tests
+        run: uv run --no-project --with pytest --with "psycopg[binary]" pytest -q db/tests
+      - name: dbmate applies migrations and seed loads
+        run: |
+          docker run --rm --network host -v "$PWD/db:/db" ghcr.io/amacneil/dbmate:2 \
+            --url "postgres://raozha:raozha-dev@localhost:5432/raozha?sslmode=disable" \
+            --migrations-dir /db/migrations --no-dump-schema up
+          python3 db/seed/generate.py
+          PGPASSWORD=raozha-dev psql -h localhost -U raozha -d raozha -v ON_ERROR_STOP=1 -q -f db/seed/out/seed.sql
+          PGPASSWORD=raozha-dev psql -h localhost -U raozha -d raozha -tc "select count(*) from users" | grep -q 420

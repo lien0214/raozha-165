@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "httpx>=0.27"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
 
 [build-system]
 requires = ["hatchling"]
@@ -22,3 +22,14 @@ packages = ["src/raozha_api"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]   # S = bandit 安全規則
+ignore = ["S104"]                               # 容器內需要綁 0.0.0.0
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]

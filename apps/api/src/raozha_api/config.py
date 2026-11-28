@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="RAOZHA_", env_file=".env", extra="ignore")
 
     database_url: str = "postgresql://raozha:raozha-dev@localhost:5432/raozha"
-    asr_url: str = "ws://localhost:8100"          # apps/asr 的位址
+    asr_url: str = "ws://localhost:8100"  # apps/asr 的位址
     cors_origins: list[str] = ["http://localhost:3000"]
 
 

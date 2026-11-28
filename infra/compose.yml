@@ -41,7 +41,8 @@ services:
     build: ../apps/asr
     environment:
       RAOZHA_ASR_MODEL_PATH: /models/breeze-26
-    volumes: [${RAOZHA_MODELS_DIR:-../models}:/models:ro]
+    volumes:
+      - "${RAOZHA_MODELS_DIR:-../models}:/models:ro"
     ports: ["127.0.0.1:8100:8100"]
     deploy:
       resources:

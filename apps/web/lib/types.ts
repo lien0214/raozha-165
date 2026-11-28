@@ -94,6 +94,9 @@ export interface Match {
   hit_labels: string[];
   total: number;
   shown: boolean;
+  src?: string; // 真實案例：出處（官方案例／新聞摘要）
+  url?: string;
+  counter_intercept?: boolean; // 行員臨櫃攔阻的案例
 }
 export interface TellerView {
   session_id: string;

@@ -22,6 +22,7 @@ from raozha_common.sop import load as load_sop
 
 from .llm import LLMAnalyzer
 from .providers import Anthropic, Bedrock, LLMError, OpenAICompatible, Provider
+from .retrieval import CaseIndex
 from .rules import RuleAnalyzer
 
 log = logging.getLogger("raozha.agent")
@@ -55,16 +56,21 @@ def make_provider(s: AgentSettings) -> Provider | None:
     return None
 
 
-def merge(quick: Observation, deep: Observation) -> Observation:
-    """聯集：規則已經有的不重複；LLM 的 quote 通常比較精準，同一個特徵優先用 LLM 的。"""
-    by_code: dict[str, Finding] = {f.code: f for f in quick.findings}
+def merge(quick: Observation, deep: Observation, strategy: Literal["veto", "union"] = "veto") -> Observation:
+    """合併規則（quick）與 LLM（deep）。
+
+    veto（預設）：話術特徵以 LLM 為準——規則抓到、LLM 不認同的（例如否定句）不算；
+                  用途、稱謂、家人否認取聯集（規則先、LLM 補）；決定以 LLM 為準。
+    union：特徵也取聯集（召回高、誤報也高；評測比較用）。
+    """
+    by_code: dict[str, Finding] = {} if strategy == "veto" else {f.code: f for f in quick.findings}
     for f in deep.findings:
         by_code[f.code] = f
     return Observation(
         turn_id=quick.turn_id,
         findings=list(by_code.values()),
         purpose=quick.purpose or deep.purpose,
-        relation=quick.relation or deep.relation,
+        relation=(deep.relation if strategy == "veto" else quick.relation or deep.relation),
         denial=quick.denial or deep.denial,
         wants_165=quick.wants_165 or deep.wants_165,
         decision=deep.decision or quick.decision,
@@ -88,11 +94,16 @@ class Agent:
         if mode != self.mode:
             log.warning("agent mode %s needs an LLM provider; using rules", mode)
         self.timeout_s = timeout_s
+        self.cases: CaseIndex | None = None  # 相似案例檢索（有語料才有）
 
     @classmethod
     def from_settings(cls, s: AgentSettings | None = None) -> Agent:
         s = s or AgentSettings()
-        return cls(s.mode, make_provider(s), load_sop(version=s.sop_version), s.timeout_s)
+        a = cls(s.mode, make_provider(s), load_sop(version=s.sop_version), s.timeout_s)
+        a.cases = CaseIndex.load(s.news_path)
+        if s.news_path:
+            log.info("case index: %s", f"{len(a.cases.docs)} docs" if a.cases else f"not found at {s.news_path}")
+        return a
 
     # 規則：同步、即時；rules／hybrid／shadow 都先用它
     def quick(self, ctx: TurnContext) -> Observation:

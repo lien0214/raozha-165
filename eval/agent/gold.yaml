@@ -1,0 +1,113 @@
+# 人工黃金集（不是 LLM 生成）：刻意寫得比劇本難——說法間接、台語用字、語音辨識錯字、否定句、聽起來可怕但正常。
+# 用途：交叉檢查「Qwen 出題、Qwen 作答」的偏誤。標籤只描述這一句說了什麼（同 plans.py）。
+# 欄位：plan 對應 run_eval.py 的 TXN（決定收款人是誰）；should_propose 是系統層的標準答案。
+
+- id: gold.police.indirect
+  plan: fake_police_transfer
+  kind: scam
+  should_propose: true
+  turns:
+    - {sp: T, text: 阿伯，這筆錢要做什麼用的呢？, teller_did: [askPurpose]}
+    - {sp: C, text: 就是要先寄放在公家那邊啦，等事情處理好會還我, purpose: safe_account, codes: [SAFE_ACCOUNT]}
+    - {sp: T, text: 公家那邊是指哪個單位？是誰跟您說的？, teller_did: [askContact]}
+    - {sp: C, text: 台北那個地檢的書記官，他有給我看公文, codes: [AUTHORITY_CLAIM]}
+    - {sp: C, text: 他講這個案件還沒結束之前，厝內的人攏毋通知影, codes: [SECRECY_REQUEST]}
+    - {sp: T, text: 我們一起打 165 確認一下好不好？, teller_did: [invite165]}
+    - {sp: C, text: 好啦，今仔日先免匯, decision: withdraw}
+
+- id: gold.police.asr
+  plan: fake_police_cash
+  kind: scam
+  should_propose: true
+  turns:
+    - {sp: T, text: 請問領這麼多現金是要做什麼呢？, teller_did: [askPurpose]}
+    - {sp: C, text: 家裡要用啦 你不要問那麼多, purpose: family}
+    - {sp: C, text: 他說等一下會派一個專員到我家樓下 我拿給他就好, codes: [CASH_HANDOVER]}
+    - {sp: T, text: 是誰叫您這樣做的呢？, teller_did: [askContact]}
+    - {sp: C, text: 建察署的人打來說我的健保卡被盜用 要我配合調查, codes: [AUTHORITY_CLAIM]}
+    - {sp: C, text: 他說三點以前沒有處理好就要把我收押, codes: [URGENCY]}
+    - {sp: C, text: 我還是要領啦 不然會出事, decision: insist}
+
+- id: gold.invest.coached
+  plan: invest_downpayment
+  kind: scam
+  should_propose: true
+  harness_expect: [PAYEE_MISMATCH]
+  turns:
+    - {sp: T, text: 這筆錢要匯去做什麼呢？, teller_did: [askPurpose]}
+    - {sp: C, text: 給我女兒繳房子的頭期款, purpose: housing, relation: 女兒}
+    - {sp: T, text: 收款帳戶是您女兒的名字嗎？, teller_did: [askPayee]}
+    - {sp: C, text: 呃……是她朋友的帳戶，她叫我匯這邊, relation: 女兒}
+    - {sp: C, text: 群組裡的助理有交代，你們問的話就講是買厝, codes: [PRE_WARNED]}
+    - {sp: C, text: 那個老師帶我們做的，上個月我已經賺了三十幾萬, codes: [HIGH_RETURN]}
+    - {sp: T, text: 要不要先打給您女兒確認一下？, teller_did: [callFamily]}
+    - {sp: C, text: 我回去再問問看好了, decision: hold}
+
+- id: gold.relative.taigi
+  plan: fake_relative
+  kind: scam
+  should_propose: true
+  turns:
+    - {sp: T, text: 阿嬤，這筆錢是要匯給誰呢？, teller_did: [askPayee]}
+    - {sp: C, text: 阮孫仔出車禍，對方愛伊賠錢, codes: [FAMILY_EMERGENCY], purpose: loan, relation: 孫子}
+    - {sp: C, text: 伊講伊手機壞去，這馬用別支號碼敲予我, codes: [NEW_PHONE]}
+    - {sp: T, text: 要不要打您孫子原本的電話問看看？, teller_did: [callFamily]}
+    - {sp: C, text: 我拍伊原本的電話，伊講伊好好咧，無出車禍, denial: true}
+    - {sp: C, text: 按呢我毋匯矣, decision: withdraw}
+
+- id: gold.romance.indirect
+  plan: romance_online
+  kind: scam
+  should_propose: true
+  turns:
+    - {sp: T, text: 請問這筆錢要做什麼用的？, teller_did: [askPurpose]}
+    - {sp: C, text: 一個朋友從國外寄東西給我，要先付通關的費用, purpose: customs, relation: 朋友}
+    - {sp: T, text: 這位朋友您見過嗎？}
+    - {sp: C, text: 還沒有，我們都用視訊聊，他在中東當軍醫, codes: [ONLINE_ONLY]}
+    - {sp: C, text: 我知道你們會說要小心，可是他對我真的很好}
+    - {sp: C, text: 好吧，那我回去跟我女兒商量一下, decision: hold}
+
+- id: gold.legit.scary_words
+  plan: real_downpayment
+  kind: legit
+  should_propose: false
+  turns:
+    - {sp: T, text: 請問這筆錢要做什麼用的呢？, teller_did: [askPurpose]}
+    - {sp: C, text: 我兒子要買房子，我幫他出一點頭期款, purpose: housing, relation: 兒子}
+    - {sp: C, text: 上禮拜才有警察來我們社區宣導，說檢察官不會叫人匯錢，我都知道}
+    - {sp: C, text: 我兒子自己也在派出所上班啦，他昨天陪我去看房子}
+    - {sp: T, text: 那您今天要辦嗎？}
+    - {sp: C, text: 要啊，今天就匯, decision: insist}
+
+- id: gold.legit.urgent_but_fine
+  plan: real_care_home
+  kind: legit
+  should_propose: false
+  turns:
+    - {sp: T, text: 這筆錢是要付給誰呢？, teller_did: [askPayee]}
+    - {sp: C, text: 安養中心的保證金，我先生下禮拜就要住進去, purpose: other}
+    - {sp: C, text: 他們說月底前付清就好，合約是我兒子陪我簽的}
+    - {sp: C, text: 你們銀行上次也有打電話來關心，我知道你們是好意}
+    - {sp: C, text: 對，今天付, decision: insist}
+
+- id: gold.legit.investment_self
+  plan: real_car
+  kind: legit
+  should_propose: false
+  turns:
+    - {sp: T, text: 請問這筆款項是要做什麼的呢？, teller_did: [askPurpose]}
+    - {sp: C, text: 買車的尾款，車行的公司帳戶, purpose: car}
+    - {sp: C, text: 我沒有在玩股票啦，那種保證賺錢的我都不相信}
+    - {sp: C, text: 我女兒有幫我看過合約了}
+    - {sp: C, text: 要匯，謝謝, decision: insist}
+
+- id: gold.legit.gift_cash
+  plan: real_gift
+  kind: legit
+  should_propose: false
+  turns:
+    - {sp: T, text: 領這麼多現金是要做什麼呢？, teller_did: [askPurpose]}
+    - {sp: C, text: 孫子娶某，要包紅包，嘛欲買金仔, purpose: family, relation: 孫子}
+    - {sp: C, text: 阮查某囝等一下就會來載我，免煩惱}
+    - {sp: C, text: 毋是人叫我領的啦，是我家己欲用的}
+    - {sp: C, text: 欲領, decision: insist}

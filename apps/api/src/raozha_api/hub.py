@@ -12,7 +12,7 @@ from fastapi import WebSocket
 from raozha_agent import Agent
 from raozha_common.observation import TurnContext
 
-from . import notify, repo
+from . import notify, repo, rules
 from .session import CommandError, Session, customer_view, replay, supervisor_view, teller_view
 
 log = logging.getLogger("raozha.hub")
@@ -42,6 +42,7 @@ class Hub:
         self.background: set[asyncio.Task] = set()
         self.agent = agent or Agent.from_settings()
         log.info("agent mode: %s", self.agent.mode)
+        rules.CASE_INDEX = self.agent.cases  # 相似案例：有語料就用真實案例檢索
 
     async def counter(self, code: str) -> Counter:
         c = self.counters.setdefault(code, Counter(code))
@@ -132,9 +133,9 @@ class Hub:
         obs = await self.agent.deep(ctx)
         fallback = obs is None
         if fallback:
-            if self.agent.mode != "llm":
-                return  # hybrid／shadow：規則結果已經套用過了
-            obs = self.agent.rules.analyze(ctx)  # llm 模式：LLM 失敗就退回規則
+            if self.agent.mode == "shadow":
+                return
+            obs = self.agent.rules.analyze(ctx)  # LLM 失敗就退回規則（hybrid 也要送回，解除「等 LLM」）
         c = await self.counter(code)
         if c.session is not s:  # 服務已經換人了
             return

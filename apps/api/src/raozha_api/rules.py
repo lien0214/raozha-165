@@ -144,6 +144,20 @@ CASES: tuple[NewsCase, ...] = (
 )
 CASE_BY_ID = {c.id: c for c in CASES}
 
+# 有爬到的真實案例語料時（RAOZHA_AGENT_NEWS_PATH），相似案例改用檢索；沒有就用上面 7 則示範案例
+CASE_INDEX = None  # raozha_agent.retrieval.CaseIndex；由 hub 啟動時設定
+
+
+def case_for_customer(case_id: str) -> dict | None:
+    if case_id in CASE_BY_ID:
+        c = CASE_BY_ID[case_id]
+        return {"id": c.id, "type": c.type, "title": c.title, "body": list(c.body), "src": NEWS_SRC}
+    d = CASE_INDEX.get(case_id) if CASE_INDEX else None
+    if d:
+        return {"id": d.id, "type": d.scam_types[0], "title": d.title, "body": d.body_for_customer(), "src": d.credit()}
+    return None
+
+
 COMPARE_ROWS = [
     ("打電話說您的帳戶涉及洗錢", "會寄紙本傳票，不會用電話辦案"),
     ("要您把錢匯到「監管帳戶」", "不會要民眾匯款或交錢"),

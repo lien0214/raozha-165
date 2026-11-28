@@ -113,3 +113,51 @@ def test_replay_reproduces_llm_results_without_llm():
     say_and_think(s, "customer", TAIGI)
     r = replay(s.S.events)
     assert r.patterns.keys() == s.S.patterns.keys()  # 重播不需要再打 LLM
+
+
+def test_hybrid_waits_for_llm_before_proposing_and_retracts_negation():
+    # 規則會把「警察不會叫人匯錢」當成自稱檢警；hybrid 先不提議，LLM 回來說不成立 → 撤回
+    s = session(Agent("hybrid", Scripted(replies=[reply()])))
+    s.command("customer", "say", {"text": "我知道警察不會叫人匯錢啦，這是我自己要的"})
+    assert "AUTHORITY_CLAIM" in s.S.patterns and not s.S.proposal["open"]  # 提示先出現，但不提議
+    ctx = s.deep.pop()
+    obs = asyncio.run(s.agent.deep(ctx))
+    s.command("system", "observe", {"observation": obs.model_dump(mode="json")})
+    assert "AUTHORITY_CLAIM" not in s.S.patterns and not s.S.proposal["open"]
+    assert any(e["type"] == "pattern.retracted" for e in s.S.events)
+    assert "AUTHORITY_CLAIM" not in replay(s.S.events).patterns  # 撤回也能重播
+
+
+def test_hybrid_llm_failure_falls_back_to_rules_and_proposes():
+    s = session(Agent("hybrid", Scripted(replies=[LLMError("down")])))
+    s.command("customer", "say", {"text": "他說錢要先放到監管帳戶，不能跟家人講"})
+    assert not s.S.proposal["open"]
+    ctx = s.deep.pop()
+    assert asyncio.run(s.agent.deep(ctx)) is None
+    s.command(
+        "system", "observe", {"observation": s.agent.rules.analyze(ctx).model_dump(mode="json"), "fallback": True}
+    )
+    assert s.S.proposal["open"]
+
+
+def test_real_case_retrieval_replaces_demo_cases(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2] / "agent" / "tests"))
+    from test_retrieval import corpus
+
+    from raozha_api import rules as R
+    from raozha_api.session import customer_view
+
+    R.CASE_INDEX = corpus(tmp_path)
+    try:
+        s = session(Agent("rules"))
+        s.command("customer", "say", {"text": "地檢署的檢察官說要把錢轉到監管帳戶，不能跟家人說"})
+        s.command("teller", "accept_case")
+        m = teller_view(s.S)["matches"]
+        assert m[0]["id"] == "a1" and m[0]["hit_labels"]
+        s.command("teller", "show_case", {"case_id": "a1"})
+        cv = customer_view(s.S)
+        assert cv["screen"] == "case" and "官方案例" in cv["case"]["src"]
+    finally:
+        R.CASE_INDEX = None

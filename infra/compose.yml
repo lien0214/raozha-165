@@ -35,6 +35,9 @@ services:
       RAOZHA_AGENT_BASE_URL: ${RAOZHA_AGENT_BASE_URL:-http://host.docker.internal:8200/v1}
       RAOZHA_AGENT_MODEL: ${RAOZHA_AGENT_MODEL:-qwen3-8b}
       RAOZHA_AGENT_API_KEY: ${RAOZHA_AGENT_API_KEY:-}
+      # 相似案例：爬到的 165 案例與新聞（data/ 不進 git；沒有這個檔就用 7 則示範案例）
+      RAOZHA_AGENT_NEWS_PATH: ${RAOZHA_AGENT_NEWS_PATH:-/data/news/articles.jsonl}
+    volumes: ["../data/news:/data/news:ro"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:8000:8000"]
     depends_on: { migrate: { condition: service_completed_successfully } }

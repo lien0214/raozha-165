@@ -128,6 +128,13 @@ def apply(S: State, e: dict) -> None:
         if p["code"] not in S.patterns:
             S.pattern_order.append(p["code"])
         S.patterns.setdefault(p["code"], []).append(p.get("turn_id"))
+    elif k == "pattern.retracted":  # LLM 判斷規則的結果不成立（例如否定句）
+        turns = [x for x in S.patterns.get(p["code"], []) if x != p.get("turn_id")]
+        if turns:
+            S.patterns[p["code"]] = turns
+        else:
+            S.patterns.pop(p["code"], None)
+            S.pattern_order = [c for c in S.pattern_order if c != p["code"]]
     elif k == "purpose.stated":
         S.purposes.append({"key": p["key"], "label": p["label"], "turn_id": p["turn_id"]})
     elif k == "relation.claimed":
@@ -226,10 +233,9 @@ def conv_patterns(S: State) -> list[str]:
     return [c for c in S.pattern_order if R.PATTERNS[c][1] in R.TRIGGER_SRC]
 
 
-def risk_count(S: State) -> int:
-    return len(
-        [c for c in conv_patterns(S) if c in R.PROPOSE_ON or c in ("URGENCY", "COVER_STORY", "FAMILY_EMERGENCY")]
-    )
+def risk_count(S: State, codes: list[str] | None = None) -> int:
+    codes = conv_patterns(S) if codes is None else codes
+    return len([c for c in codes if c in R.PROPOSE_ON or c in ("URGENCY", "COVER_STORY", "FAMILY_EMERGENCY")])
 
 
 # 同時有多個提議時，急的先給行員看
@@ -248,6 +254,12 @@ def pending_tools(S: State) -> list[dict]:
 def matches(S: State) -> list[dict]:
     cur = set(S.patterns)
     shown = {t.get("case_id") for t in S.tools if t["name"] == "show_customer_case" and t["status"] == "ok"}
+    if R.CASE_INDEX is not None:  # 真實案例檢索
+        if len(conv_patterns(S)) < 2:
+            return []
+        query = "。".join(t["text"] for t in S.turns if t["sp"] == "C")[-400:]
+        hits = R.CASE_INDEX.search(query, list(S.pattern_order), k=3)
+        return [{**h, "hit_labels": [R.PATTERNS[x][0] for x in h["hit"]], "shown": h["id"] in shown} for h in hits]
     out = []
     for c in R.CASES:
         hit = [x for x in c.p if x in cur]
@@ -343,6 +355,9 @@ class Session:
         self.new: list[dict] = []
         self.toasts: list[dict] = []
         self.deep: list[TurnContext] = []  # 要交給 LLM 的句子（hub 取走、非同步分析，結果用 system_observe 送回）
+        self.awaiting: set[str] = (
+            set()
+        )  # hybrid：還在等 LLM 的客戶句子；這些句子的規則結果先不觸發開案提議（不寫入 events）
 
     # ---- event 產生
     def emit(self, type_: str, actor: str, **payload: Any) -> dict:
@@ -478,6 +493,8 @@ class Session:
         self._apply(self.agent.quick(ctx))
         if self.agent.wants_deep:
             self.deep.append(ctx)
+            if self.agent.mode == "hybrid" and sp == "C":
+                self.awaiting.add(turn_id)
         self._react()
 
     # ---- Agent 的理解 → events（harness 負責要對照資料的推論）
@@ -536,7 +553,8 @@ class Session:
         if rel and rel not in S.relations:
             self.emit("relation.claimed", "ai", relation=rel, turn_id=turn_id, by=by)
             payee = S.txn.get("payee") or {}
-            if rel in FAMILY and payee and "PAYEE_MISMATCH" not in S.patterns:  # 對照資料庫（harness 判斷）
+            # 對照資料庫（harness 判斷）；收款人是公司（學校、車行、工程行）不算——幫家人付給公司是正常的
+            if rel in FAMILY and payee and payee.get("category") != "business" and "PAYEE_MISMATCH" not in S.patterns:
                 known = [x for x in S.customer.get("relatives", []) if x["relation"] == rel]
                 if payee.get("id") not in {x["id"] for x in known}:
                     names = "、".join(x["name"] for x in known) or "資料庫中沒有這位家人"
@@ -586,21 +604,33 @@ class Session:
         if S.phase not in ("listening", "sop"):
             return
         quick = self.agent.quick(self.turn_context(deep.turn_id))
-        self._apply(merge(quick, deep) if self.agent.mode == "hybrid" else deep)
+        if self.agent.mode == "hybrid":
+            final = quick if fallback else merge(quick, deep, "veto")
+            if not fallback:  # 規則抓到、LLM 不認同 → 撤回（只撤這一句的支持）
+                keep = set(final.codes())
+                for c in quick.codes():
+                    if c not in keep and deep.turn_id in S.patterns.get(c, []):
+                        self.emit("pattern.retracted", "ai", code=c, turn_id=deep.turn_id, by="llm")
+            self.awaiting.discard(deep.turn_id)
+        else:
+            final = deep
+        self._apply(final)
         self._react()
 
     def _react(self) -> None:
         """每次有新事實後：提議開案、更新目標、提議動作。"""
         S = self.S
         if S.phase == "listening" and not S.case_id and not S.proposal["open"]:
-            rc = risk_count(S)
-            if any(c in R.PROPOSE_ON for c in conv_patterns(S)) and rc > S.proposal["at_decline"]:
+            # hybrid：只有規則支持、LLM 還沒確認的特徵，先不提議（約晚 0.5–1 秒）
+            ready = [c for c in conv_patterns(S) if any(t not in self.awaiting for t in S.patterns.get(c, []))]
+            rc = risk_count(S, ready)
+            if any(c in R.PROPOSE_ON for c in ready) and rc > S.proposal["at_decline"]:
                 quotes = [
                     {"text": t["text"], "t": t["t"]}
                     for t in S.turns
-                    if t["sp"] == "C" and any(t["id"] in S.patterns.get(c, []) for c in conv_patterns(S))
+                    if t["sp"] == "C" and any(t["id"] in S.patterns.get(c, []) for c in ready)
                 ]
-                labels = [R.PATTERNS[c][0] for c in conv_patterns(S)]
+                labels = [R.PATTERNS[c][0] for c in ready]
                 self.emit("case_proposal.created", "ai", quotes=quotes[-3:], reason="、".join(labels), risk_count=rc)
         if S.phase != "sop":
             return
@@ -703,7 +733,7 @@ class Session:
         self._react()
 
     def teller_show_case(self, case_id: str, speak: bool = False) -> None:
-        self._need(case_id in R.CASE_BY_ID and self.S.phase in ("listening", "sop"), "bad case")
+        self._need(R.case_for_customer(case_id) is not None and self.S.phase in ("listening", "sop"), "bad case")
         self._need(not (self.S.push and self.S.push["state"] == "sent"), "customer is reading")
         pending = next((t for t in pending_tools(self.S) if t.get("case_id") == case_id), None)
         if pending:
@@ -1132,6 +1162,7 @@ EVENT_TEXT = {
         + ("（LLM 失敗，改用規則）" if p.get("fallback") else "")
         + (f"；丟掉 {len(p['dropped'])} 項沒有證據的判斷" if p.get("dropped") else "")
     ),
+    "pattern.retracted": lambda p: f"撤回特徵 {p['code']}（LLM 判斷 {p['turn_id']} 不成立，例如否定句）",
     "agent.shadow": lambda p: f"影子模式：LLM 認為 {p['turn_id']} 有 {'、'.join(p['codes']) or '（沒有）'}",
 }
 
@@ -1271,12 +1302,7 @@ def customer_view(S: State | None) -> dict:
         return {**base, "screen": "consent"}
     if S.push and S.push["state"] == "sent":
         if S.push["kind"] == "case":
-            c = R.CASE_BY_ID[S.push["case_id"]]
-            return {
-                **base,
-                "screen": "case",
-                "case": {"id": c.id, "type": c.type, "title": c.title, "body": list(c.body), "src": R.NEWS_SRC},
-            }
+            return {**base, "screen": "case", "case": R.case_for_customer(S.push["case_id"])}
         if S.push["kind"] == "compare":
             return {**base, "screen": "compare", "rows": R.COMPARE_ROWS}
         return {**base, "screen": "safety"}

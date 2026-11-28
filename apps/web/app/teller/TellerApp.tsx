@@ -321,6 +321,7 @@ function CasesPanel() {
             <span className="cmeta">
               <span className="ktype">{c.type}</span>
               {c.date}
+              {c.counter_intercept && <span className="cshown">行員攔阻</span>}
               {c.shown && <span className="cshown">已給客戶看</span>}
               <span className="score">
                 符合 {c.hit.length}/{c.total}
@@ -1091,7 +1092,17 @@ function Modal() {
             {c.body.map((x) => (
               <p key={x}>{x}</p>
             ))}
-            <div className="src-note">{meta?.news_src}</div>
+            <div className="src-note">
+              {c.src ?? meta?.news_src}
+              {c.url && (
+                <>
+                  {"・"}
+                  <a href={c.url} target="_blank" rel="noreferrer">
+                    原文
+                  </a>
+                </>
+              )}
+            </div>
           </article>
           <div className="foot">
             <Speak />

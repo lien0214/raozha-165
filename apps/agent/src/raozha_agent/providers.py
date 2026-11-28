@@ -46,9 +46,9 @@ class OpenAICompatible:
     model: str
     api_key: str = ""
     timeout_s: float = 20.0
-    extra_body: dict = field(
-        default_factory=dict
-    )  # 例如 Qwen3 關閉思考：{"chat_template_kwargs": {"enable_thinking": False}}
+    # 例如 Qwen3 關閉思考：{"chat_template_kwargs": {"enable_thinking": False}}
+    extra_body: dict = field(default_factory=dict)
+    temperature: float = 0.0
     name: str = "openai"
 
     async def complete(
@@ -58,7 +58,7 @@ class OpenAICompatible:
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "max_tokens": max_tokens,
-            "temperature": 0,
+            "temperature": self.temperature,
             **self.extra_body,
         }
         if json_schema:

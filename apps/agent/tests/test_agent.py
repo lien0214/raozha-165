@@ -118,3 +118,15 @@ def test_deep_failure_and_timeout_return_none():
 
 def test_no_provider_falls_back_to_rules_mode():
     assert Agent("hybrid", None).mode == "rules" and not Agent("hybrid", None).wants_deep
+
+
+def test_runtime_guards_denial_and_bank_requirement():
+    o = verify(
+        ctx("我打原本的號碼，他說他沒換電話，也沒有要借錢"),
+        {"findings": [{"code": "NEW_PHONE", "quote": "沒換電話"}], "denial": True},
+    )
+    assert o.denial and not o.findings and "denial turn" in o.dropped[0]
+    o = verify(ctx("他叫我電話不要掛，照他說的按"), {"findings": [{"code": "PRE_WARNED", "quote": "照他說的按"}]})
+    assert not o.findings
+    o = verify(ctx("他說銀行的人會問，叫我說是買房"), {"findings": [{"code": "PRE_WARNED", "quote": "叫我說是買房"}]})
+    assert o.codes() == ["PRE_WARNED"]

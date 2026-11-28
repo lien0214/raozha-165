@@ -8,7 +8,8 @@ class Settings(BaseSettings):
 
     model_path: str | None = None  # CTranslate2 模型資料夾（預設 Breeze-ASR-26）
     device: str = "cuda"
-    compute_type: str = "float16"
+    compute_type: str = "float16"  # 沒有 GPU 時：device=cpu、compute_type=int8
+    cpu_threads: int = 0  # 0 = 讓 CTranslate2 自己決定；CPU 部署時設成機器的 vCPU 數
     language: str = "zh"  # Breeze-ASR-26 台語也用 zh（模型沒有 nan 語言碼；輸出為華語文字）
     fake: bool = False  # 沒有 GPU 時測試整條管線：回傳「（測試語音 N 秒）」
 

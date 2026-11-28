@@ -43,7 +43,12 @@ async def lifespan(app: FastAPI):
     if settings.model_path:
         from faster_whisper import WhisperModel  # 延後 import：沒有模型時不需要 CUDA
 
-        model = WhisperModel(settings.model_path, device=settings.device, compute_type=settings.compute_type)
+        model = WhisperModel(
+            settings.model_path,
+            device=settings.device,
+            compute_type=settings.compute_type,
+            cpu_threads=settings.cpu_threads,
+        )
         run = make_transcribe(model)
         await asyncio.to_thread(run, np.zeros(SR, dtype=np.float32), True)  # 暖機
         state.update(model=model, transcribe=run)

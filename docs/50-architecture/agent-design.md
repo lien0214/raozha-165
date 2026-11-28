@@ -1,7 +1,7 @@
 ---
 id: arch.agent-design
 title: Agent 設計：SOP 圖＋決定性 harness＋LLM 負責理解
-version: 0.1
+version: 0.2
 status: draft
 last_updated: 2026-11-29
 source: 新增（2026-11-29 討論：「找一篇 harness／graph／loop engineering 的論文參考再設計」）
@@ -122,13 +122,37 @@ banned: [詐騙, 被騙了, 騙子]
 
 重播能做到，是因為 session 引擎是純 reducer、LLM 抽取結果也記成 events。評測時 LLM 的輸出要快取，同一句話不用重打 API。
 
-## 實作順序
+## 實作狀態（2026-11-29，branch `agent`）
 
-1. **SOP 搬成資料**：`rules.py` 的流程定義 → `sop/counter-care.v1.yaml`；引擎改讀 YAML。現有 41 條 session／API 測試全過＝行為沒變。
-2. **LLM 抽取器**：`agent.py`，閉源模型 API（先 Claude）。逐句抽取 → 驗證（schema、原句存在、白名單 code）→ 轉成 events。規則引擎保留為備援與比較對象。測試用假的 LLM。
-3. **影子模式**：同一句話規則與 LLM 都跑，稽核抽屜並排顯示；`eval/agent/` 用 seed 的 100 位客戶（隱藏的標準答案只給評測腳本）算召回／誤報。
-4. **節點動作過濾與改寫提問**。
-5. **SOP 版本與重播評測**：`/api/insights` 的回饋接上離線重播。
+| # | 項目 | 狀態 | 在哪裡 |
+|---|---|---|---|
+| 1 | SOP 搬成資料 | 🟡 標籤、標準問法、提示、可用動作已搬到 `counter-care.v1.yaml`；「走哪一步」的條件仍在 `session.instr()` | `apps/common/src/raozha_common/sops/` |
+| 2 | LLM 抽取器 | ✅ JSON schema 受限解碼、白名單、原句必須出現在這句、角色檢查、執行期規則（否認句不標、PRE_WARNED 要提到銀行） | `apps/agent/src/raozha_agent/llm.py` |
+| 3 | 影子模式／評測 | ✅ `shadow` 模式＋`eval/agent`（label-first 劇本、dev／test／人工 gold、四輪迭代紀錄） | `eval/agent/ITERATIONS.md` |
+| 4 | 改寫提問 | ✅ 開案後每句客戶的話理解完，改寫下一句問法（驗證禁用語、不要密碼、問句） | `apps/agent/src/raozha_agent/phrasing.py` |
+| 4 | 節點動作過濾 | ⏳ | |
+| 5 | SOP 版本與重播評測 | 🟡 `session.started` 記下 `sop` 與 `agent_mode`；重播不需要再打 LLM（結果都是 events） | |
+| — | 相似案例檢索（RAG） | ✅ 165 案例＋新聞 421 篇，BM25＋特徵重疊 | `apps/agent/src/raozha_agent/retrieval.py` |
+
+### 跟原設計不同的地方
+
+- **hybrid 是「規則先提示、LLM 拍板」**，不是單純聯集：規則的結果立刻顯示成提示（行員不用等），但**開案提議等 LLM 確認**（約晚 1 秒）；LLM 不認同的規則結果會撤回（`pattern.retracted`，例如「我知道警察不會叫人匯錢」）。聯集會把規則的誤報一起帶進來，評測時正常對話誤提議高達 67–72%。
+- **COVER_STORY（用途改變）跟 PAYEE_MISMATCH 一樣只由 harness 判斷**：LLM 在這兩項的誤報很多，而且它們本來就要對照資料。
+- **先想再判**：每個特徵先寫原句、再寫一句理由（誰對客戶做了什麼），最後才給代碼。正常對話誤提議 22% → 5.6%。
+- harness 的業務規則也會出錯：收款人是公司帳戶（學校、車行、工程行）時，不判收款人不符。
+
+### 目前的數字（Qwen3-8B AWQ，開發用；詳見 ITERATIONS.md）
+
+| | 規則 | hybrid |
+|---|---|---|
+| test 特徵 F1 | 69.3% | 92.1% |
+| test 詐騙開案召回／正常對話誤提議 | 96.3%／38.9% | 100%／5.6% |
+| gold（人寫）特徵 F1 | 33.3% | 84.6% |
+| gold 詐騙開案召回／正常對話誤提議 | 60%／50% | 100%／25% |
+| LLM 延遲 p50／p95 | — | 0.96／1.54 秒 |
+
+開發時：`ssh -N -L 8200:127.0.0.1:8200 ryan5080`，`RAOZHA_AGENT_MODE=hybrid RAOZHA_AGENT_PROVIDER=openai make up`。
+換成 Claude：`RAOZHA_AGENT_PROVIDER=anthropic RAOZHA_AGENT_MODEL=<model> RAOZHA_AGENT_API_KEY=…`（或 `bedrock`），程式不用改。
 
 ## 不做的事
 

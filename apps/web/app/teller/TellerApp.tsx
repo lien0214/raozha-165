@@ -87,10 +87,14 @@ function Topbar({ V, presence, connected }: { V: TellerView | null; presence: Pr
       </div>
       <span className="demo-tag">模擬資料</span>
       <div className="spacer" />
+      {V?.channel === "phone" ? (
+        <span className="screenchip">📞 電話服務（客戶沒有螢幕）</span>
+      ) : (
       <span className="screenchip">
         客戶螢幕：
         <b className={presence.customer ? "" : "muted"}>{presence.customer ? (V && V.phase !== "none" ? screenLabel(V) : "待機畫面") : "未連線"}</b>
       </span>
+      )}
       {pill}
       {ctx && V && V.phase !== "none" && (
         <div className="menuwrap">
@@ -133,7 +137,10 @@ function CaseStrip() {
         </b>
       </div>
       <div className="kv amount">
-        <span>{V.txn.type === "transfer" ? "臨櫃匯出" : "臨櫃提領現金"}</span>
+        <span>
+          {V.channel === "phone" ? "📞 電話・" : "臨櫃"}
+          {V.txn.type === "transfer" ? "匯出" : "提領現金"}
+        </span>
         <b>{money(V.txn.amount)}</b>
       </div>
       {V.review && <span className="review-chip">主管覆核{V.review === "pending" ? "中" : "完成"}</span>}
@@ -444,7 +451,10 @@ function DoNow() {
         body={
           <>
             <Waiting t="擴音通話中" />
-            <div className="opts" style={{ marginTop: 12 }}>
+            <small className="field-hint" style={{ marginTop: 10 }}>
+              聽完 165 專員的說明後，記錄結果：
+            </small>
+            <div className="opts" style={{ marginTop: 6 }}>
               <button type="button" className="opt" onClick={() => send("call_result", { result: "fraud" })}>
                 <b>165：這是常見詐騙手法</b>
               </button>
@@ -490,6 +500,7 @@ function Intake({ onError }: { onError: (m: string) => void }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<CustomerDetail | null>(null);
   const [type, setType] = useState<"transfer" | "withdrawal">("transfer");
+  const [channel, setChannel] = useState<"counter" | "phone">("counter");
   const [amount, setAmount] = useState("800000");
   const [source, setSource] = useState<"savings" | "time_deposit">("savings");
   const [payee, setPayee] = useState("");
@@ -529,6 +540,7 @@ function Intake({ onError }: { onError: (m: string) => void }) {
       await postJSON(`/api/counters/${counterCode()}/sessions`, {
         customer_id: sel.id,
         txn: { type, amount: amt, source, payee_id: type === "transfer" ? payee : null },
+        channel,
       });
     } catch (e) {
       onError(`無法開始服務：${(e as Error).message}`);
@@ -576,6 +588,13 @@ function Intake({ onError }: { onError: (m: string) => void }) {
                 {sel.designated ? `・指定聯絡人：${sel.designated.relation} ${sel.designated.name}` : "・未登記指定聯絡人"}
               </p>
               <div className="form">
+                <div className="field">
+                  <label htmlFor="tchannel">服務管道</label>
+                  <select id="tchannel" className="inp" value={channel} onChange={(e) => setChannel(e.target.value as "counter" | "phone")}>
+                    <option value="counter">臨櫃（客戶在櫃台）</option>
+                    <option value="phone">電話（網銀交易攔下後撥電勸阻）</option>
+                  </select>
+                </div>
                 <div className="field">
                   <label htmlFor="ttype">交易類型</label>
                   <select id="ttype" className="inp" value={type} onChange={(e) => setType(e.target.value as "transfer" | "withdrawal")}>
@@ -627,7 +646,11 @@ function Intake({ onError }: { onError: (m: string) => void }) {
                   開始臨櫃服務
                 </button>
               </div>
-              <p className="muted-note">開始後，客戶螢幕會先詢問是否同意錄音。同意後 AI 才會開始聆聽。</p>
+              <p className="muted-note">
+                {channel === "phone"
+                  ? "開始後，請先向客戶念錄音告知，再記錄客戶的口頭回答。同意後 AI 才會開始聆聽通話。"
+                  : "開始後，客戶螢幕會先詢問是否同意錄音。同意後 AI 才會開始聆聽。"}
+              </p>
             </>
           )}
         </section>
@@ -661,7 +684,8 @@ function Signals() {
 }
 
 function VConsent() {
-  const { V } = useT();
+  const { V, send } = useT();
+  const phone = V.channel === "phone";
   return (
     <main className="main center">
       <div className="consent-wrap">
@@ -672,12 +696,22 @@ function VConsent() {
               <i />
               <i />
             </span>
-            等待客戶在螢幕上確認
+            {phone ? "請念以下告知，再記錄客戶的口頭回答" : "等待客戶在螢幕上確認"}
           </div>
           <div className="script">
             「{V.customer.name.slice(0, 1)}
             {V.customer.gender === "M" ? "先生" : "小姐"}，大額交易我們都會多確認一下。錄音只用在這次服務，是為了保護您的錢。不想錄音也沒關係，一樣可以辦。」
           </div>
+          {phone && (
+            <div className="actions">
+              <button type="button" className="btn btn-outline" onClick={() => send("verbal_consent", { yes: false })}>
+                客戶不同意
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => send("verbal_consent", { yes: true })}>
+                客戶口頭同意錄音
+              </button>
+            </div>
+          )}
         </section>
         <Signals />
       </div>
@@ -1334,7 +1368,11 @@ export default function TellerApp() {
         <Bottombar
           right={
             <span className="muted-note">
-              {presence.customer ? "客戶螢幕已顯示錄音告知" : "客戶螢幕未連線：請在另一個瀏覽器開 /customer"}
+              {V.channel === "phone"
+                ? "電話服務：客戶沒有螢幕，請口頭告知"
+                : presence.customer
+                  ? "客戶螢幕已顯示錄音告知"
+                  : "客戶螢幕未連線：請在另一個瀏覽器開 /customer"}
             </span>
           }
         />

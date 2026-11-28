@@ -504,6 +504,54 @@
         }
       }
     },
+    "/api/notifications": {
+      "get": {
+        "summary": "Notifications",
+        "description": "通知紀錄（「模擬家人手機」頁讀這裡）。",
+        "operationId": "notifications_api_notifications_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Notifications Api Notifications Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/insights": {
       "get": {
         "summary": "Insights",
@@ -519,6 +567,23 @@
                   "type": "object",
                   "title": "Response Insights Api Insights Get"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telephony/twilio/voice": {
+      "post": {
+        "summary": "Twilio Voice",
+        "description": "Twilio 來電 webhook：回 TwiML（串流雙方聲音＋轉接行員）。必須通過 Twilio 簽章驗證。",
+        "operationId": "twilio_voice_api_telephony_twilio_voice_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           }
@@ -584,6 +649,12 @@
           },
           "txn": {
             "$ref": "#/components/schemas/TxnIn"
+          },
+          "channel": {
+            "type": "string",
+            "pattern": "^(counter|phone)$",
+            "title": "Channel",
+            "default": "counter"
           }
         },
         "type": "object",

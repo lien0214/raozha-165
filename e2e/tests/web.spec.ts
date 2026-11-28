@@ -25,3 +25,8 @@ test("頁面語言是繁體中文", async ({ page }) => {
   await page.goto("/teller");
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hant-TW");
 });
+
+test("模擬家人手機頁", async ({ page }) => {
+  await page.goto("/family");
+  await expect(page.getByText("模擬家人手機")).toBeVisible();
+});

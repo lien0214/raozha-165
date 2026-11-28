@@ -15,6 +15,9 @@ export default function Home() {
         <li>
           <a href="/admin">主管</a>（全部櫃台）
         </li>
+        <li>
+          <a href="/family">家人手機（模擬）</a>：收「通知指定聯絡人」的訊息
+        </li>
       </ul>
       <h2 style={{ fontSize: 16, marginTop: 24 }}>其他櫃台</h2>
       <table>

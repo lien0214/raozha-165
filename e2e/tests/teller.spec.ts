@@ -60,7 +60,7 @@ test("兩個瀏覽器：看案例 → 撥 165 → 客戶不匯 → 結案", asyn
   await expect(teller.locator(".donow h1")).not.toHaveText("等客戶看完畫面");
 
   await say(teller, "行員", "真的檢察官不會要您匯款，我們一起打 165 問問看好嗎？");
-  await teller.getByRole("button", { name: "核准並撥號" }).click();
+  await teller.getByRole("button", { name: "我撥了，開始記錄" }).click();
   await expect(customer.getByRole("heading", { name: /正在幫您打/ })).toBeVisible();
   await teller.getByRole("button", { name: "165：這是常見詐騙手法" }).click();
   await expect(teller.locator(".gl", { hasText: "官方查證" })).toHaveClass(/ok/);
@@ -132,4 +132,19 @@ test("重新整理頁面：狀態從伺服器回來", async ({ browser }) => {
   await teller.reload();
   await expect(teller.locator(".case")).toContainText("CASE-");
   await expect(teller.locator(".tx-body")).toContainText("要匯給我外孫");
+});
+
+test("電話服務：沒有客戶螢幕，行員記錄口頭同意後 AI 才聆聽", async ({ browser }) => {
+  const counter = `E${Date.now() % 100000}${n++}`;
+  const teller = await open(browser, "/teller", counter);
+  await teller.getByLabel("搜尋客戶").fill("C0075");
+  await teller.locator(".prow").first().click();
+  await teller.getByLabel("服務管道").selectOption("phone");
+  await teller.getByLabel("交易類型").selectOption("withdrawal");
+  await teller.getByRole("button", { name: "開始臨櫃服務" }).click();
+  await expect(teller.getByText("📞 電話服務（客戶沒有螢幕）")).toBeVisible();
+  await teller.getByRole("button", { name: "客戶口頭同意錄音" }).click();
+  await expect(teller.locator(".pill.rec")).toBeVisible();
+  await say(teller, "行員", "您好，這裡是銀行，想跟您確認剛剛網銀的轉帳。");
+  await expect(teller.locator(".turn").first()).toContainText("網銀");
 });

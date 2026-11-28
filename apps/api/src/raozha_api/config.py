@@ -10,5 +10,16 @@ class Settings(BaseSettings):
     asr_url: str = "ws://localhost:8100"  # apps/asr 的位址
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
+    # 電話端口（Twilio）：沒設定就不能用；見 docs/50-architecture/telephony.md
+    public_url: str = ""  # 對外的 https 網址（Twilio 要連得到），例如 cloudflared tunnel
+    twilio_auth_token: str = ""  # 驗 webhook 簽章
+    telephony_token: str = ""  # Media Stream 的通關 token（不設就每次啟動隨機產生）
+    teller_phone: str = ""  # 電話接到哪位行員（E.164，例如 +8869xxxxxxxx）
+    phone_counter: str = "08"  # 電話服務掛在哪個櫃台
+
+    # 通知指定聯絡人：預設只送到「模擬家人手機」頁（/family）；設定 LINE 後同時推播
+    line_channel_token: str = ""
+    line_to: str = ""  # 收訊者的 LINE userId（demo 用，對方要先加官方帳號為好友）
+
 
 settings = Settings()

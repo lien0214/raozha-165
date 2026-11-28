@@ -100,6 +100,7 @@ export interface TellerView {
   counter: string;
   phase: "none" | "consent" | "declined" | "listening" | "sop" | "closed";
   txn_status: "pending" | "posted" | "cancelled" | "held";
+  channel: "counter" | "phone";
   case_id: string | null;
   customer: CustomerDetail;
   txn: Txn;

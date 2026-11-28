@@ -1,0 +1,15 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "PingFang TC", "Noto Sans TC", system-ui, sans-serif; background: #e9edf2; color: #141a26; }
+.phone { max-width: 440px; min-height: 100vh; margin: 0 auto; background: #f7f8fa; display: flex; flex-direction: column; }
+.ph-top { position: sticky; top: 0; background: #fff; border-bottom: 1px solid #dee2e6; padding: 14px 18px; display: flex; flex-direction: column; gap: 2px; }
+.ph-top b { font-size: 20px; }
+.ph-top small { font-size: 12px; color: #787878; }
+.ph-list { padding: 16px; display: grid; gap: 14px; }
+.ph-msg { background: #fff; border-radius: 16px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(20, 26, 38, .08); display: grid; gap: 8px; }
+.ph-from { font-size: 13px; font-weight: 700; color: #b3000e; display: flex; justify-content: space-between; }
+.ph-from span { color: #787878; font-weight: 400; }
+.ph-msg p { font-size: 17px; line-height: 1.6; }
+.ph-meta { font-size: 12px; color: #787878; }
+.ph-call { display: block; text-align: center; background: #1d4f7a; color: #fff; text-decoration: none; font-weight: 700; padding: 12px; border-radius: 12px; }
+.ph-empty, .ph-err { font-size: 15px; color: #565656; text-align: center; padding: 40px 12px; }
+.ph-err { color: #b3000e; }

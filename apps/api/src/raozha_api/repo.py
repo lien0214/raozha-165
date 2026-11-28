@@ -268,6 +268,10 @@ def get_report(report_id: str) -> dict | None:
     return r[0] if r else None
 
 
+def list_notifications(limit: int = 50) -> list[dict]:
+    return _rows("select * from notifications order by queued_at desc limit %s", (limit,))
+
+
 def list_transactions(limit: int = 50) -> list[dict]:
     return _rows("select * from counter_transactions order by started_at desc limit %s", (limit,))
 
@@ -302,7 +306,9 @@ def insert_event(type_: str, user_id: str, actor_id: str | None, session_id: str
 # ---------------------------------------------------------------- events
 
 
-def insert_events(session_id: str, customer_id: str, teller_id: str, events: list[dict]) -> None:
+def insert_events(
+    session_id: str, customer_id: str, teller_id: str, events: list[dict], channel: str = "counter"
+) -> None:
     actor_id = {"teller": teller_id, "customer": customer_id, "supervisor": SUPERVISOR_ID}
     rows = [
         (
@@ -310,7 +316,7 @@ def insert_events(session_id: str, customer_id: str, teller_id: str, events: lis
             e["type"],
             customer_id,
             actor_id.get(e["actor"]),
-            "counter",
+            channel,
             session_id,
             e["t"],
             Jsonb({**e["payload"], "_actor": e["actor"]}),

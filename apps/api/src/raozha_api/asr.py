@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import sys
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 from fastapi import WebSocket
 from websockets.asyncio.client import connect as _connect
@@ -37,15 +38,27 @@ def can_record(hub, code: str) -> bool:
     return bool(S and S.phase in ("listening", "sop") and S.recording)
 
 
-async def bridge(hub, code: str, role: str, browser: WebSocket) -> None:
-    """一條瀏覽器音訊連線對一條 ASR 連線。"""
+class ASRUnavailable(Exception):
+    pass
+
+
+async def pump(
+    hub,
+    code: str,
+    role: str,
+    chunks: AsyncIterator[bytes],
+    on_final: Callable[[dict], Awaitable[None]] | None = None,
+    source: str = "mic",
+) -> None:
+    """16 kHz PCM16 音訊 → ASR → 暫定字幕／定稿發言。瀏覽器麥克風與電話共用。
+
+    只有在可以錄音時（客戶已同意、錄音中、服務進行中）才轉送；其他時候丟掉。
+    """
     try:
         asr = await _connect(f"{settings.asr_url}/ws/stream", open_timeout=5, max_size=None)
     except Exception as e:  # noqa: BLE001
         log.warning("ASR unreachable: %s", e)
-        await browser.send_json({"type": "error", "msg": "語音辨識服務沒有連線"})
-        return
-    await browser.send_json({"type": "ready"})
+        raise ASRUnavailable(str(e)) from e
 
     async def from_asr() -> None:
         async for raw in asr:
@@ -55,30 +68,55 @@ async def bridge(hub, code: str, role: str, browser: WebSocket) -> None:
             elif m.get("type") == "final":
                 await hub.live(code, role, "")
                 try:
-                    await hub.command(code, role, "say", {"text": m["text"], "source": "mic"})
+                    await hub.command(code, role, "say", {"text": m["text"], "source": source})
                 except CommandError as e:  # 例如剛好暫停錄音
                     log.info("drop final (%s): %s", e, m["text"])
-                await browser.send_json({"type": "final", "text": m["text"], "latency_s": m.get("latency_s")})
+                if on_final:
+                    await on_final(m)
             elif m.get("type") == "closed":
                 return
 
     reader = asyncio.create_task(from_asr())
     try:
-        while True:
-            m = await browser.receive()
-            if m["type"] == "websocket.disconnect":
-                break
-            if m.get("bytes") is not None:
-                if can_record(hub, code):
-                    await asr.send(m["bytes"])
-                    await hub.level(code, role, peak(m["bytes"]))
-            elif m.get("text") and '"end"' in m["text"]:
-                break
+        async for pcm in chunks:
+            if can_record(hub, code):
+                await asr.send(pcm)
+                await hub.level(code, role, peak(pcm))
         await asr.send(json.dumps({"type": "end"}))
         await asyncio.wait_for(reader, timeout=10)
     except Exception as e:  # noqa: BLE001
-        log.info("audio bridge ended: %s", e)
+        log.info("audio stream ended: %s", e)
     finally:
         reader.cancel()
         await asr.close()
         await hub.live(code, role, "")
+
+
+async def bridge(hub, code: str, role: str, browser: WebSocket) -> None:
+    """一條瀏覽器音訊連線（16 kHz PCM16 二進位；文字 {"type":"end"} 結束）。"""
+
+    async def chunks() -> AsyncIterator[bytes]:
+        while True:
+            m = await browser.receive()
+            if m["type"] == "websocket.disconnect":
+                return
+            if m.get("bytes") is not None:
+                yield m["bytes"]
+            elif m.get("text") and '"end"' in m["text"]:
+                return
+
+    async def on_final(m: dict) -> None:
+        await browser.send_json({"type": "final", "text": m["text"], "latency_s": m.get("latency_s")})
+
+    try:
+        it = chunks()
+        # 先確認 ASR 連得上，再告訴瀏覽器可以開始
+        await pump(hub, code, role, _announce(browser, it), on_final)
+    except ASRUnavailable:
+        await browser.send_json({"type": "error", "msg": "語音辨識服務沒有連線"})
+
+
+async def _announce(browser: WebSocket, it: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+    await browser.send_json({"type": "ready"})
+    async for x in it:
+        yield x

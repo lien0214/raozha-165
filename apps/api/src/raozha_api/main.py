@@ -1,10 +1,11 @@
 import logging
+from urllib.parse import parse_qsl
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import repo
+from . import repo, telephony
 from . import rules as R
 from .asr import SPEAKER, bridge
 from .config import settings
@@ -65,12 +66,13 @@ class TxnIn(BaseModel):
 class StartIn(BaseModel):
     customer_id: str
     txn: TxnIn
+    channel: str = Field("counter", pattern="^(counter|phone)$")  # 臨櫃，或電話（網銀攔下後撥電勸阻）
 
 
 @app.post("/api/counters/{code}/sessions", status_code=201)
 async def start_session(code: str, body: StartIn) -> dict:
     try:
-        return await hub.start(code, body.customer_id, body.txn.model_dump())
+        return await hub.start(code, body.customer_id, body.txn.model_dump(), body.channel)
     except Conflict as e:
         raise HTTPException(409, str(e)) from e
     except ValueError as e:
@@ -190,7 +192,35 @@ def submit_report(report_id: str, body: ReportSubmitIn) -> dict:
     return repo.get_report(report_id)
 
 
+@app.get("/api/notifications")
+def notifications(limit: int = Query(50, ge=1, le=500)) -> list[dict]:
+    """通知紀錄（「模擬家人手機」頁讀這裡）。"""
+    return repo.list_notifications(limit)
+
+
 @app.get("/api/insights")
 def insights() -> dict:
     """SOP 回饋：話術特徵與結果、AI 提議的採用率、開案率、交易結果。"""
     return repo.insights()
+
+
+# ---------------------------------------------------------------- 電話端口（Twilio）
+
+
+@app.post("/api/telephony/twilio/voice")
+async def twilio_voice(request: Request) -> Response:
+    """Twilio 來電 webhook：回 TwiML（串流雙方聲音＋轉接行員）。必須通過 Twilio 簽章驗證。"""
+    params = dict(parse_qsl((await request.body()).decode(), keep_blank_values=True))
+    q = f"?{request.url.query}" if request.url.query else ""
+    url = settings.public_url.rstrip("/") + request.url.path + q
+    if not telephony.valid_signature(url, params, request.headers.get("x-twilio-signature", "")):
+        raise HTTPException(403, "bad signature")
+    counter = request.query_params.get("counter") or settings.phone_counter
+    return Response(telephony.twiml(counter), media_type="application/xml")
+
+
+@app.websocket("/api/telephony/twilio/stream")
+async def twilio_stream(ws: WebSocket) -> None:
+    """Twilio Media Stream（8 kHz μ-law）。token 在 start 訊息的 customParameters 裡驗。"""
+    await ws.accept()
+    await telephony.media_stream(hub, ws)

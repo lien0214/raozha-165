@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from fastapi import WebSocket
 
-from . import repo
+from . import notify, repo
 from .session import CommandError, Session, customer_view, replay, supervisor_view, teller_view
 
 log = logging.getLogger("raozha.hub")
@@ -37,6 +37,7 @@ class Counter:
 class Hub:
     def __init__(self) -> None:
         self.counters: dict[str, Counter] = {}
+        self.background: set[asyncio.Task] = set()
 
     async def counter(self, code: str) -> Counter:
         c = self.counters.setdefault(code, Counter(code))
@@ -74,7 +75,7 @@ class Hub:
                 except Exception:  # noqa: BLE001 — 斷線的 socket 直接移除
                     socks.discard(ws)
 
-    async def start(self, code: str, customer_id: str, txn_in: dict) -> dict:
+    async def start(self, code: str, customer_id: str, txn_in: dict, channel: str = "counter") -> dict:
         c = await self.counter(code)
         async with c.lock:
             if c.session and c.session.S.phase != "closed":
@@ -84,9 +85,9 @@ class Hub:
                 raise ValueError("unknown customer")
             txn, lookups = await asyncio.to_thread(repo.assess, customer, txn_in)
             sid = f"SES-{code}-{uuid.uuid4().hex[:6]}"
-            s = Session.start(sid, code, TELLER_ID, customer, txn, lookups)
+            s = Session.start(sid, code, TELLER_ID, customer, txn, lookups, channel=channel)
             events, toasts = s.flush()
-            await asyncio.to_thread(repo.insert_events, sid, customer_id, TELLER_ID, events)
+            await asyncio.to_thread(repo.insert_events, sid, customer_id, TELLER_ID, events, channel)
             c.session = s
         await self.broadcast(c, toasts)
         return {"session_id": sid}
@@ -107,8 +108,21 @@ class Hub:
                 raise CommandError(str(e)) from e
             events, toasts = s.flush()
             if events:
-                await asyncio.to_thread(repo.insert_events, s.S.id, s.S.customer["id"], s.S.teller_id, events)
+                await asyncio.to_thread(
+                    repo.insert_events, s.S.id, s.S.customer["id"], s.S.teller_id, events, s.S.channel
+                )
         await self.broadcast(c, toasts)
+        for e in events:
+            if e["type"] == "notification.queued":  # 真的送出（不擋住櫃台流程）
+                t = asyncio.create_task(self._notify(c, s.S.id, s.S.customer["id"], e["payload"]))
+                self.background.add(t)
+                t.add_done_callback(self.background.discard)
+
+    async def _notify(self, c: Counter, session_id: str, customer_id: str, payload: dict) -> None:
+        res = await notify.dispatch(session_id, customer_id, payload)
+        ok = [r["channel"] for r in res if r["type"] == "notification.sent"]
+        msg = f"已通知指定聯絡人（{'、'.join(ok)}）" if ok else "通知指定聯絡人失敗"
+        await self.broadcast(c, [{"msg": msg, "code": "notification.sent"}])
 
     async def join(self, code: str, role: str, ws: WebSocket) -> Counter:
         c = await self.counter(code)

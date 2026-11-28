@@ -23,7 +23,7 @@ FAMILY = {"外孫", "外孫女", "孫子", "孫女", "兒子", "女兒", "姪子
 ASK_TOOL = {
     "show_customer_case": ("讓客戶看一則相似案例", "預覽並核准"),
     "show_customer_comparison": ("讓客戶看「您遇到的」對照「真正的檢察官」", "預覽並核准"),
-    "dial_165_speaker": ("用櫃台電話撥 165，開擴音", "核准並撥號"),
+    "dial_165_speaker": ("用櫃台電話撥 165，開擴音陪客戶一起聽", "我撥了，開始記錄"),
     "notify_trusted_contact": ("通知客戶登記的指定聯絡人", "核准，送主管"),
 }
 
@@ -40,6 +40,7 @@ class State:
     customer: dict = field(default_factory=dict)
     txn: dict = field(default_factory=dict)
     phase: str = "none"  # none | consent | declined | listening | sop | closed
+    channel: str = "counter"  # counter（臨櫃）| phone（電話）
     started_at: float = 0.0
     t: float = 0.0
     recording: bool = True
@@ -85,6 +86,7 @@ def apply(S: State, e: dict) -> None:
     if k == "session.started":
         S.id, S.counter, S.teller_id = p["session_id"], p["counter"], p["teller_id"]
         S.customer, S.txn = p["customer"], p["txn"]
+        S.channel = p.get("channel", "counter")
         S.phase, S.started_at = "consent", e["t"]
         for code in p["txn"].get("patterns", []):
             S.patterns.setdefault(code, []).append(None)
@@ -359,6 +361,7 @@ class Session:
         txn: dict,
         lookups: list[dict],
         clock=time.time,
+        channel: str = "counter",
     ):
         s = cls(clock=clock)
         s.emit(
@@ -369,6 +372,7 @@ class Session:
             teller_id=teller_id,
             customer=customer,
             txn=txn,
+            channel=channel,
         )
         for i, tool in enumerate(lookups, 1):
             s.emit("tool.executed", "ai", id=f"tc{i}", auto=True, **tool)
@@ -409,6 +413,16 @@ class Session:
         self.emit("tool.proposed", "ai", id=self._tool_id(), name=name, args=args, why=why, **extra)
         self.toast(f"AI 提議：{ASK_TOOL[name][0]}")
 
+    # ---- 電話：客戶沒有螢幕，由行員念告知、記錄客戶口頭回答
+    def teller_verbal_consent(self, yes: bool) -> None:
+        self._need(self.S.channel == "phone" and self.S.phase == "consent", "not a phone consent")
+        if yes:
+            self.emit("consent.granted", "teller", notice_version="phone-1.0", method="verbal")
+            self.toast("已記錄客戶口頭同意錄音", "consent.granted")
+        else:
+            self.emit("consent.declined", "teller", method="verbal")
+            self.toast("客戶未同意錄音", "consent.declined")
+
     # ---- 客戶
     def customer_consent(self, yes: bool) -> None:
         self._need(self.S.phase == "consent", "not asking consent")
@@ -438,7 +452,7 @@ class Session:
         self._need(self.S.phase in ("listening", "sop"), "not listening")
         self._need(self.S.recording, "recording paused")
         turn_id = f"u{len(self.S.turns) + 1}"
-        self._need(source in ("typed", "mic"), "bad source")
+        self._need(source in ("typed", "mic", "phone"), "bad source")
         self.emit(
             "transcript.finalized",
             "customer" if sp == "C" else "teller",
@@ -592,9 +606,9 @@ class Session:
             self.emit("tool.approved", "teller", tool_id=tool_id, res="行員核准，已顯示於客戶螢幕")
             self._push("compare", "對照表", speak)
         elif name == "dial_165_speaker":
-            self.emit("tool.approved", "teller", tool_id=tool_id, res="行員核准；櫃台電話已撥出 165，擴音中（模擬）")
-            self.emit("call.started", "teller", line="165")
-            self.toast("已撥打 165（擴音）", "call.started")
+            self.emit("tool.approved", "teller", tool_id=tool_id, res="行員以櫃台電話撥出 165（系統記錄撥打時間）")
+            self.emit("call.started", "teller", line="165", dialed_by="teller")
+            self.toast("已記錄：撥打 165", "call.started")
         elif name == "notify_trusted_contact":
             self.emit("tool.waiting_supervisor", "teller", tool_id=tool_id, res="行員已核准，等待主管覆核後發送")
             if S.review != "pending":  # 還沒送過、或主管已經覆核完：再送一次
@@ -676,7 +690,9 @@ class Session:
         self._need(S.review == "pending" and result in ("hold", "proceed"), "no review pending")
         self.emit("review.decided", "supervisor", result=result)
         for t in [t for t in S.tools if t["status"] == "waitsup"]:
-            self.emit("tool.approved", "supervisor", tool_id=t["id"], res="主管覆核通過，已發送簡訊通知（模擬）")
+            self.emit("tool.approved", "supervisor", tool_id=t["id"], res="主管覆核通過，已排入通知")
+            if t["name"] == "notify_trusted_contact":
+                self._queue_notification(result)
         if S.decision == "review":
             if result == "hold":
                 self._settle("held", "supervisor", "主管覆核暫緩")
@@ -684,6 +700,26 @@ class Session:
                 self._settle("posted", "supervisor", "主管覆核後依客戶意願辦理")
         self.toast("主管已回覆", "review.decided")
         self._react()
+
+    def _queue_notification(self, result: str) -> None:
+        """通知客戶的指定聯絡人。實際發送由 notify.py 處理（模擬家人手機頁，有設定時加 LINE）。"""
+        S = self.S
+        dc = S.customer.get("designated") or {}
+        name = S.customer.get("name", "")
+        what = "匯款" if S.txn.get("type") == "transfer" else "提領現金"
+        status = "已先暫緩" if result == "hold" else "客戶仍堅持辦理"
+        text = (
+            f"【饒炸165・模擬】{dc.get('name', '')}您好，您是{name}登記的指定聯絡人（{dc.get('relation', '')}）。"
+            f"{name}今天在銀行{'電話' if S.channel == 'phone' else '櫃台'}辦理{what} {money(S.txn.get('amount', 0))}，"
+            f"行員發現可能是詐騙，交易{status}。請儘快打電話關心，或撥 165 反詐騙專線確認。"
+        )
+        self.emit(
+            "notification.queued",
+            "supervisor",
+            notification_id=f"NT-{S.id}-{len([e for e in S.events if e['type'] == 'notification.queued']) + 1}",
+            to={k: dc.get(k) for k in ("name", "relation", "phone")},
+            text=text,
+        )
 
     def teller_close(self, outcome: str, reason: str, follows: list[str] | None = None) -> None:
         S = self.S
@@ -1002,6 +1038,7 @@ EVENT_TEXT = {
     "time_deposit.terminated": lambda p: f"定存解約 {money(p['amount'])}",
     "time_deposit.paid_out": lambda p: f"定存本金轉入活存 {money(p['amount'])}",
     "care_check.recorded": lambda p: "留存關懷提問紀錄",
+    "notification.queued": lambda p: f"排入通知：{p['to'].get('relation') or ''} {p['to'].get('name') or ''}",
     "followup.scheduled": lambda p: f"排定 3 天後電話關懷（{p['followup_id']}）",
     "report.drafted": lambda p: f"AI 草擬警示帳戶通報（{p['report_id']}）",
     "case_pattern.submitted": lambda p: "回饋 SOP：本案特徵與結果",
@@ -1074,6 +1111,7 @@ def teller_view(S: State) -> dict:
     return {
         "session_id": S.id,
         "counter": S.counter,
+        "channel": S.channel,
         "phase": S.phase,
         "case_id": S.case_id,
         "customer": S.customer,

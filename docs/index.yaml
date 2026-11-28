@@ -59,6 +59,9 @@ documents:
   - { id: research.elder-evidence,     path: 70-research/elder-and-fraud-evidence.md,   title: 長者與詐騙：研究與統計 }
   - { id: decisions.adr-001,           path: 90-decisions/ADR-001-counter-first.md,     title: ADR-001 第一版以臨櫃情境為目標, status: approved }
   - { id: arch.asr,                    path: 50-architecture/asr.md,                    title: 語音辨識（ASR）：模型、部署與延遲, nature: reference-draft }
+  - { id: arch.agent-design,           path: 50-architecture/agent-design.md,           title: Agent 設計：SOP 圖＋決定性 harness＋LLM 負責理解, nature: draft }
+  - { id: arch.telephony,              path: 50-architecture/telephony.md,              title: 電話與通知端口：Twilio 電話、LINE 通知、模擬家人手機, nature: draft, impl: apps/api/src/raozha_api/telephony.py }
+  - { id: arch.cross-channel,          path: 50-architecture/cross-channel.md,          title: 跨通路接力：臨櫃風險交給網銀／ATM／電話接手, nature: draft }
   - { id: decisions.adr-002,           path: 90-decisions/ADR-002-asr-taiwan-tongues.md, title: ADR-002 語音辨識採用 Taiwan-Tongues-ASR-CE, status: approved }
   - { id: decisions.open-questions,    path: 90-decisions/open-questions.md,            title: 待決策問題 }
 

@@ -161,3 +161,49 @@ def test_real_case_retrieval_replaces_demo_cases(tmp_path):
         assert cv["screen"] == "case" and "官方案例" in cv["case"]["src"]
     finally:
         R.CASE_INDEX = None
+
+
+def test_llm_evidence_is_highlighted_and_negation_not():
+    s = session(
+        Agent(
+            "hybrid", Scripted(replies=[reply(findings=[{"code": "SAFE_ACCOUNT", "quote": "先囥佇監控帳號"}]), reply()])
+        )
+    )
+    say_and_think(s, "customer", TAIGI)
+    say_and_think(s, "customer", "我知道警察不會叫人匯錢啦")
+    turns = {t["id"]: t for t in teller_view(s.S)["turns"]}
+    assert '<mark class="risk ai">先囥佇監控帳號</mark>' in turns["u1"]["html"] and turns["u1"]["ai"]
+    assert "risk" not in turns["u2"]["html"]  # LLM 看過、沒有特徵：不再用規則標「警察」
+
+
+def test_llm_confirming_a_rule_finding_records_evidence():
+    s = session(
+        Agent("hybrid", Scripted(replies=[reply(findings=[{"code": "SAFE_ACCOUNT", "quote": "錢要先放到監管帳戶"}])]))
+    )
+    say_and_think(s, "customer", "他說錢要先放到監管帳戶")
+    assert any(e["type"] == "pattern.confirmed" for e in s.S.events)
+    assert "錢要先放到監管帳戶" in s.S.evidence["u1"]
+
+
+def test_phrased_question_shows_first_and_goes_stale():
+    a = Agent(
+        "hybrid", Scripted(fn=lambda sy, u: '{"ask": "外孫買的房子是在哪裡呢？"}' if "行員教練" in sy else reply())
+    )
+    s = session(a)
+    s.command("customer", "say", {"text": "他說錢要先放到監管帳戶，不能跟家人講"})
+    s.deep.clear()
+    s.awaiting.clear()
+    s.command("teller", "accept_case")
+    say_and_think(s, "customer", "是要給外孫買房子的")
+    assert s.phrase_jobs
+    ctx, goal, std = s.phrase_jobs.pop()
+    text = asyncio.run(a.phrase(ctx, goal, std))
+    s.command("system", "suggest", {"turn_id": ctx.turn.turn_id, "goal": goal, "text": text})
+    i = teller_view(s.S)["instr"]
+    if i["goal"] == goal and i["mode"] != "decide":
+        assert i["asks"][0] == "外孫買的房子是在哪裡呢？" and i["suggested"] == i["asks"][0]
+    # 客戶又說話了：舊建議不再採用
+    s.command("customer", "say", {"text": "嗯"})
+    n = len([e for e in s.S.events if e["type"] == "guidance.suggested"])
+    s.command("system", "suggest", {"turn_id": ctx.turn.turn_id, "goal": goal, "text": "過時的問題呢？"})
+    assert len([e for e in s.S.events if e["type"] == "guidance.suggested"]) == n

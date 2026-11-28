@@ -220,7 +220,14 @@ function TranscriptPanel() {
         {V.turns.length ? (
           V.turns.map((x) => (
             <div key={x.id} className={`turn ${x.sp === "C" ? "c" : x.sp === "T" ? "old" : "x"} ${x.ban ? "ban" : ""}`}>
-              <span className="sp">{x.who}</span>
+              <span className="sp">
+                {x.who}
+                {x.ai && (
+                  <span className="aitag" title="AI 已理解這句話（LLM）">
+                    ✦
+                  </span>
+                )}
+              </span>
               <div>
                 <Html html={x.html} />
                 {x.ban && <div className="ban-note">建議避免說「詐騙」</div>}
@@ -479,7 +486,9 @@ function DoNow() {
             <div className="asknext">
               <small>可以接著問</small>
               {i.asks.map((x) => (
-                <span key={x}>「{x}」</span>
+                <span key={x} className={x === i.suggested ? "suggested" : ""} title={x === i.suggested ? "AI 依剛剛的對話改寫" : "SOP 標準問法"}>
+                  {x === i.suggested ? "✦ " : ""}「{x}」
+                </span>
               ))}
             </div>
           )}

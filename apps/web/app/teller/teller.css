@@ -551,3 +551,8 @@ select.inp, input.inp { font: inherit; width: 100%; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
 .tbl th { text-align: left; font-size: 12px; color: var(--ink-500); padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .tbl td { padding: 8px; border-bottom: 1px solid var(--line); }
+
+/* LLM 找到的證據原句：虛線框；滑過顯示說明 */
+mark.risk.ai { outline: 1px dashed var(--warn-500); outline-offset: 1px; }
+.aitag { font-size: 11px; color: var(--info-700); margin-left: 4px; }
+.asknext span.suggested { color: var(--info-700); font-weight: 600; }

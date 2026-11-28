@@ -120,6 +120,9 @@ class Hub:
         deep, s.deep = s.deep, []
         for ctx in deep:  # LLM 理解（不擋住櫃台流程；結果回來再套用）
             self._spawn(self._deep(code, s, ctx))
+        jobs, s.phrase_jobs = s.phrase_jobs, []
+        for ctx, goal, standard in jobs:  # LLM 改寫下一句提問
+            self._spawn(self._phrase(code, s, ctx, goal, standard))
         for e in events:
             if e["type"] == "notification.queued":  # 真的送出（不擋住櫃台流程）
                 self._spawn(self._notify(c, s.S.id, s.S.customer["id"], e["payload"]))
@@ -128,6 +131,16 @@ class Hub:
         t = asyncio.create_task(coro)
         self.background.add(t)
         t.add_done_callback(self.background.discard)
+
+    async def _phrase(self, code: str, s: Session, ctx: TurnContext, goal: str, standard: list[str]) -> None:
+        text = await self.agent.phrase(ctx, goal, standard)
+        c = await self.counter(code)
+        if not text or c.session is not s:
+            return
+        try:
+            await self.command(code, "system", "suggest", {"turn_id": ctx.turn.turn_id, "goal": goal, "text": text})
+        except CommandError as e:
+            log.info("drop suggestion: %s", e)
 
     async def _deep(self, code: str, s: Session, ctx: TurnContext) -> None:
         obs = await self.agent.deep(ctx)

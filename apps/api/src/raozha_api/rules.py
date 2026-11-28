@@ -191,12 +191,18 @@ DECLINE_REASONS = ["客戶已提供合理說明", "已知的固定往來對象",
 # ---------------------------------------------------------------- 偵測
 
 
-def mark(text: str, speaker: str) -> str:
+def mark(text: str, speaker: str, quotes: list[str] | None = None, analyzed: bool = False) -> str:
+    """逐字稿標色。quotes：LLM 找到的證據原句（優先標）；analyzed：LLM 已經看過這句，就不再用規則標風險字（避免標到否定句）。"""
     out = html.escape(text)
     if speaker == "T":
         return re.sub(f"({BANNED})", r'<mark class="ban">\1</mark>', out)
     spans: list[tuple[int, int, str]] = []
-    for cls, rx in (("risk", _RISK_RX), ("good", _GOOD_RX)):
+    for q in quotes or []:
+        q = html.escape(q)
+        i = out.find(q)
+        if q and i >= 0 and not any(s < i + len(q) and i < e for s, e, _ in spans):
+            spans.append((i, i + len(q), "risk ai"))
+    for cls, rx in (("good", _GOOD_RX),) if analyzed else (("risk", _RISK_RX), ("good", _GOOD_RX)):
         for m in re.finditer(rx, out):
             if m.end() > m.start() and not any(s < m.end() and m.start() < e for s, e, _ in spans):
                 spans.append((m.start(), m.end(), cls))

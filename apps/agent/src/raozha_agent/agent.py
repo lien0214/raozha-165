@@ -21,6 +21,7 @@ from raozha_common.sop import SOP
 from raozha_common.sop import load as load_sop
 
 from .llm import LLMAnalyzer
+from .phrasing import Phraser
 from .providers import Anthropic, Bedrock, LLMError, OpenAICompatible, Provider
 from .retrieval import CaseIndex
 from .rules import RuleAnalyzer
@@ -90,6 +91,7 @@ class Agent:
         self.sop = sop or load_sop()
         self.rules = RuleAnalyzer()
         self.llm = LLMAnalyzer(provider, self.sop) if provider else None
+        self.phraser = Phraser(provider, self.sop) if provider else None
         self.mode: Mode = mode if (self.llm or mode == "rules") else "rules"
         if mode != self.mode:
             log.warning("agent mode %s needs an LLM provider; using rules", mode)
@@ -125,4 +127,14 @@ class Agent:
             return await asyncio.wait_for(self.llm.analyze(ctx), self.timeout_s)
         except (LLMError, TimeoutError) as e:
             log.warning("LLM analyze failed for %s: %s", ctx.turn.turn_id, e)
+            return None
+
+    async def phrase(self, ctx: TurnContext, goal: str, standard: list[str]) -> str | None:
+        """改寫下一句提問；失敗或不合格回 None（行員仍看得到標準問法）。"""
+        if not self.phraser or self.mode == "shadow":
+            return None
+        try:
+            return await asyncio.wait_for(self.phraser.suggest(ctx, goal, standard), self.timeout_s)
+        except (LLMError, TimeoutError) as e:
+            log.warning("phrase failed for %s: %s", ctx.turn.turn_id, e)
             return None

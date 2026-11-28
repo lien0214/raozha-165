@@ -62,6 +62,7 @@ export interface Turn {
   t: number;
   did: string | null;
   ban: boolean;
+  ai?: boolean; // LLM 已經理解過這句
 }
 export type GoalStatus = "todo" | "doubt" | "ok";
 export interface Goal {
@@ -110,7 +111,14 @@ export interface TellerView {
   recording: boolean;
   turns: Turn[];
   goals: Goal[];
-  instr: { goal: string; title: string; mode: "do" | "listen" | "decide" | "call"; done: string | null; asks: string[] } | null;
+  instr: {
+    goal: string;
+    title: string;
+    mode: "do" | "listen" | "decide" | "call";
+    done: string | null;
+    asks: string[];
+    suggested?: string | null; // LLM 依對話改寫的問法（asks 的第一句）
+  } | null;
   pending_tool: (Tool & { title: string; btn: string }) | null;
   tools: Tool[];
   cues: { key: string; cls: string; tag: string; text: string }[];

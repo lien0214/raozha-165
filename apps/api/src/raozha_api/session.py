@@ -75,6 +75,9 @@ class State:
     close_reason: str = ""
     done_follows: list[str] = field(default_factory=list)
     txn_status: str = "pending"  # pending | posted | cancelled | held（真的寫進帳上）
+    evidence: dict[str, list[str]] = field(default_factory=dict)  # turn_id → LLM 找到的證據原句（逐字稿標色）
+    analyzed: set[str] = field(default_factory=set)  # LLM 已經理解過的句子
+    suggestion: dict | None = None  # LLM 改寫的下一句提問 {goal, text, turn_id}
     events: list[dict] = field(default_factory=list)
 
 
@@ -124,10 +127,18 @@ def apply(S: State, e: dict) -> None:
     elif k == "guidance.banned_word":
         S.banned += 1
         _turn(S, p["turn_id"])["ban"] = True
+    elif k == "agent.observed":
+        S.analyzed.add(p["turn_id"])
     elif k == "pattern.detected":
+        if p.get("by") in ("llm", "merged") and p.get("quote") and p.get("turn_id"):
+            S.evidence.setdefault(p["turn_id"], []).append(p["quote"])
         if p["code"] not in S.patterns:
             S.pattern_order.append(p["code"])
         S.patterns.setdefault(p["code"], []).append(p.get("turn_id"))
+    elif k == "guidance.suggested":
+        S.suggestion = {"goal": p["goal"], "text": p["text"], "turn_id": p["turn_id"]}
+    elif k == "pattern.confirmed":
+        S.evidence.setdefault(p["turn_id"], []).append(p["quote"])
     elif k == "pattern.retracted":  # LLM 判斷規則的結果不成立（例如否定句）
         turns = [x for x in S.patterns.get(p["code"], []) if x != p.get("turn_id")]
         if turns:
@@ -355,9 +366,9 @@ class Session:
         self.new: list[dict] = []
         self.toasts: list[dict] = []
         self.deep: list[TurnContext] = []  # 要交給 LLM 的句子（hub 取走、非同步分析，結果用 system_observe 送回）
-        self.awaiting: set[str] = (
-            set()
-        )  # hybrid：還在等 LLM 的客戶句子；這些句子的規則結果先不觸發開案提議（不寫入 events）
+        # hybrid：還在等 LLM 的客戶句子；這些句子的規則結果先不觸發開案提議（不寫入 events）
+        self.awaiting: set[str] = set()
+        self.phrase_jobs: list[tuple[TurnContext, str, list[str]]] = []  # 要請 LLM 改寫的提問（hub 取走）
 
     # ---- event 產生
     def emit(self, type_: str, actor: str, **payload: Any) -> dict:
@@ -542,8 +553,13 @@ class Session:
             return
         text = t["text"]
         for f in obs.findings:
-            if f.code not in S.patterns and f.code in R.PATTERNS:
+            if f.code not in R.PATTERNS:
+                continue
+            if f.code not in S.patterns:
                 self.emit("pattern.detected", "ai", code=f.code, turn_id=turn_id, quote=f.quote, by=by)
+            elif by in ("llm", "merged") and f.quote not in S.evidence.get(turn_id, []):
+                # 規則已經抓到、LLM 也同意：記下 LLM 的證據原句（逐字稿標色、稽核用）
+                self.emit("pattern.confirmed", "ai", code=f.code, turn_id=turn_id, quote=f.quote, by=by)
         if obs.purpose and obs.purpose.key in PURPOSES and obs.purpose.key not in {p["key"] for p in S.purposes}:
             had = bool(S.purposes)
             self.emit("purpose.stated", "ai", key=obs.purpose.key, label=obs.purpose.label, turn_id=turn_id, by=by)
@@ -616,6 +632,19 @@ class Session:
             final = deep
         self._apply(final)
         self._react()
+        if S.phase == "sop" and S.goals and self.agent.phraser is not None and _turn(S, deep.turn_id)["sp"] == "C":
+            i = instr(S)
+            if i["mode"] in ("do", "listen"):
+                self.phrase_jobs.append((self.turn_context(deep.turn_id), i["goal"], asks(S)))
+
+    def system_suggest(self, turn_id: str, goal: str, text: str) -> None:
+        """hub 把 LLM 改寫的提問送回來（已通過 phrasing.valid 檢查）。"""
+        if self.S.phase != "sop":
+            return
+        last_c = next((t["id"] for t in reversed(self.S.turns) if t["sp"] == "C"), None)
+        if turn_id != last_c:  # 客戶已經又說了新的話，這個建議過時了
+            return
+        self.emit("guidance.suggested", "ai", turn_id=turn_id, goal=goal, text=text)
 
     def _react(self) -> None:
         """每次有新事實後：提議開案、更新目標、提議動作。"""
@@ -1004,6 +1033,14 @@ def asks(S: State) -> list[str]:
     return []
 
 
+def _asks_view(S: State, i: dict) -> dict:
+    if i["mode"] == "decide":
+        return {"asks": [], "suggested": None}
+    base = asks(S)
+    sug = S.suggestion["text"] if S.suggestion and S.suggestion["goal"] == i["goal"] else None
+    return {"asks": ([sug] if sug else []) + [a for a in base if a != sug][:2], "suggested": sug}
+
+
 def cues(S: State) -> list[dict]:
     out = []
     for code in S.pattern_order:
@@ -1162,6 +1199,8 @@ EVENT_TEXT = {
         + ("（LLM 失敗，改用規則）" if p.get("fallback") else "")
         + (f"；丟掉 {len(p['dropped'])} 項沒有證據的判斷" if p.get("dropped") else "")
     ),
+    "guidance.suggested": lambda p: f"AI 建議下一句（{dict(GOALS).get(p['goal'], p['goal'])}）：{p['text']}",
+    "pattern.confirmed": lambda p: f"LLM 確認 {p['code']}：{R.PATTERNS[p['code']][0]}　證據「{p['quote']}」",
     "pattern.retracted": lambda p: f"撤回特徵 {p['code']}（LLM 判斷 {p['turn_id']} 不成立，例如否定句）",
     "agent.shadow": lambda p: f"影子模式：LLM 認為 {p['turn_id']} 有 {'、'.join(p['codes']) or '（沒有）'}",
 }
@@ -1245,7 +1284,8 @@ def teller_view(S: State) -> dict:
                 "id": t["id"],
                 "sp": t["sp"],
                 "who": SPK[t["sp"]],
-                "html": R.mark(t["text"], t["sp"]),
+                "html": R.mark(t["text"], t["sp"], S.evidence.get(t["id"]), t["id"] in S.analyzed),
+                "ai": t["id"] in S.analyzed,
                 "text": t["text"],
                 "t": t["t"],
                 "did": R.TELLER_DID[t["did"]][0] if t["did"] else None,
@@ -1255,7 +1295,7 @@ def teller_view(S: State) -> dict:
             for t in S.turns
         ],
         "goals": [{"key": g, "label": n, **S.goals[g]} for g, n in GOALS] if S.goals else [],
-        "instr": {**i, "done": did_recent, "asks": asks(S) if i["mode"] != "decide" else []} if i else None,
+        "instr": {**i, "done": did_recent, **_asks_view(S, i)} if i else None,
         "pending_tool": (
             {
                 **tc,

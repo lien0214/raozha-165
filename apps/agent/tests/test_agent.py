@@ -130,3 +130,18 @@ def test_runtime_guards_denial_and_bank_requirement():
     assert not o.findings
     o = verify(ctx("他說銀行的人會問，叫我說是買房"), {"findings": [{"code": "PRE_WARNED", "quote": "叫我說是買房"}]})
     assert o.codes() == ["PRE_WARNED"]
+
+
+def test_phrase_validation_and_fallback():
+    from raozha_agent.phrasing import valid
+
+    banned = ["詐騙"]
+    assert valid("外孫買的房子是在哪裡呢？", banned)
+    assert not valid("這是詐騙喔，您要小心？", banned)
+    assert not valid("可以給我您的網銀密碼嗎？", banned)
+    assert not valid("好的。", banned)
+    a = Agent("hybrid", Scripted(replies=['{"ask": "外孫買的房子是在哪裡呢？"}', '{"ask": "這是詐騙嗎？"}']))
+    c = ctx("要給外孫買房子")
+    assert run(a.phrase(c, "purpose", ["請問這筆錢要做什麼用的？"])) == "外孫買的房子是在哪裡呢？"
+    assert run(a.phrase(c, "purpose", [])) is None  # 有禁用語 → 不顯示
+    assert run(Agent("rules").phrase(c, "purpose", [])) is None

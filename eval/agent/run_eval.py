@@ -214,6 +214,7 @@ def score(mode, runs, dialogues):
     by_style = defaultdict(lambda: [0, 0, 0])
     fields = Counter()
     lat, fallbacks, errors = [], 0, []
+    by_group = defaultdict(lambda: [0, 0])  # 類別 → [有提議, 總數]
     for d, (results, (proposed_at, reason), harness) in zip(dialogues, runs, strict=True):
         for r in results:
             t, o = r.turn, r.obs
@@ -258,6 +259,9 @@ def score(mode, runs, dialogues):
             elif t.get("teller_did"):
                 fields["teller_n"] += 1
                 fields["teller_ok"] += set(t["teller_did"]) <= set(o.get("teller_did") or [])
+        g = d.get("group") or d.get("kind", "?")
+        by_group[g][0] += proposed_at is not None
+        by_group[g][1] += 1
         if d["should_propose"]:
             fields["scam_n"] += 1
             fields["scam_proposed"] += proposed_at is not None
@@ -291,6 +295,7 @@ def score(mode, runs, dialogues):
         "llm_latency_p95": sorted(lat)[int(len(lat) * 0.95) - 1] if len(lat) > 1 else None,
         "fallbacks": fallbacks,
         "by_style_f1": {k: round(prf(*v)[2], 3) for k, v in sorted(by_style.items())},
+        "proposal_by_group": {k: f"{v[0]}/{v[1]}" for k, v in sorted(by_group.items())},
         "per_code": {
             k: {"p": round(prf(*v)[0], 2), "r": round(prf(*v)[1], 2), "n": v[0] + v[2]}
             for k, v in sorted(per_code.items())
@@ -405,6 +410,11 @@ async def main():
     for k in keys:
         print(f"| {k} | " + " | ".join(fmt(r[k]) for r in table) + " |")
     print("| by_style_f1 | " + " | ".join(json.dumps(r["by_style_f1"]) for r in table) + " |")
+    print("\n開案提議（有提議／總數；「正常」那列越低越好）")
+    groups = sorted({g for r in table for g in r["proposal_by_group"]})
+    print("| 類別 | " + " | ".join(r["mode"] for r in table) + " |\n|---|" + "---|" * len(table))
+    for g in groups:
+        print(f"| {g} | " + " | ".join(r["proposal_by_group"].get(g, "—") for r in table) + " |")
 
 
 if __name__ == "__main__":

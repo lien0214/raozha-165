@@ -50,7 +50,7 @@ def test_observe_unknown_turn_and_after_close():
     with pytest.raises(CommandError):
         s.command("system", "observe", {"observation": {"turn_id": "u99"}})
     s.command("customer", "say", {"text": "要給孫子"})
-    s.command("teller", "close", {"outcome": "nc_done", "reason": "x"})
+    s.command("teller", "close", {"outcome": "safe", "reason": "x"})
     with pytest.raises(CommandError):  # hub 會吃掉這個錯誤（晚到的結果直接丟）
         s.command("system", "observe", {"observation": {"turn_id": "u1"}})
 
@@ -83,7 +83,6 @@ def test_replay_equals_live_with_all_agent_events():
     s = session(a)
     say_and_think(s, "customer", "他說錢要先放到監管帳戶")
     say_and_think(s, "customer", "我知道警察不會叫人匯錢")
-    s.command("teller", "accept_case")
     say_and_think(s, "customer", "是要給外孫買房")
     for c, g, std in s.phrase_jobs:
         t = asyncio.run(a.phrase(c, g, std))

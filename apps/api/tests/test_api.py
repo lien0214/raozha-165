@@ -115,17 +115,14 @@ def test_two_sockets_full_flow_and_restart(client, code):
         while recv_state(customer)["view"]["screen"] != "consent":
             pass
         customer.send_json({"cmd": "consent", "args": {"yes": True}})
-        while recv_state(teller)["view"]["phase"] != "listening":
+        while recv_state(teller)["view"]["phase"] != "sop":
             pass
-        # 客戶說要給家人買房 → 收款人不是那位家人 → AI 提議開案
+        # 客戶說要給家人買房 → 收款人不是那位家人 → 提問強度升到介入查證（不分段，沒有開案提議）
         customer.send_json({"cmd": "say", "args": {"text": f"要匯給我{rel['relation']}，他要買房子。"}})
-        while not (v := recv_state(teller)["view"])["proposal"]["open"]:
+        while (v := recv_state(teller)["view"])["level"] < 2:
             pass
         assert any(p["code"] == "PAYEE_MISMATCH" for p in v["patterns"])
-        teller.send_json({"cmd": "accept_case"})
-        while (v := recv_state(teller)["view"])["phase"] != "sop":
-            pass
-        assert v["case_id"]
+        assert v["case_id"].startswith("CARE-")
         # 行員說「詐騙」→ 提醒；不合法的指令 → error
         teller.send_json({"cmd": "say", "args": {"text": "這很像詐騙耶"}})
         while not (v := recv_state(teller)["view"])["turns"] or not v["turns"][-1]["ban"]:

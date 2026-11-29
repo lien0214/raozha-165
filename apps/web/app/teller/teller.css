@@ -556,3 +556,9 @@ select.inp, input.inp { font: inherit; width: 100%; }
 mark.risk.ai { outline: 1px dashed var(--warn-500); outline-offset: 1px; }
 .aitag { font-size: 11px; color: var(--info-700); margin-left: 4px; }
 .asknext span.suggested { color: var(--info-700); font-weight: 600; }
+
+/* 提問強度（不分段的引導式關懷） */
+.level-chip { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 700; border: 1px solid var(--line); background: var(--bg); color: var(--ink-700); }
+.level-chip.l1 { background: var(--info-100); color: var(--info-700); border-color: transparent; }
+.level-chip.l2 { background: var(--warn-100); color: var(--warn-700); border-color: transparent; }
+.level-chip.l3 { background: var(--brand-050); color: var(--brand-600); border-color: transparent; }

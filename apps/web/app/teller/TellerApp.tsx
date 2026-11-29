@@ -127,8 +127,8 @@ function CaseStrip() {
   return (
     <section className="case">
       <div className="kv">
-        <span>案件</span>
-        <b>{V.case_id || <span className="muted">尚未開案</span>}</b>
+        <span>關懷紀錄</span>
+        <b>{V.case_id || <span className="muted">—</span>}</b>
       </div>
       <div className="kv">
         <span>客戶</span>
@@ -143,6 +143,11 @@ function CaseStrip() {
         </span>
         <b>{money(V.txn.amount)}</b>
       </div>
+      {V.phase === "sop" && (
+        <span className={`level-chip l${V.level}`} title={V.level_reasons.length ? `原因：${V.level_reasons.join("、")}` : "依交易條件做一般關懷提問"}>
+          L{V.level} {V.level_label}
+        </span>
+      )}
       {V.review && <span className="review-chip">主管覆核{V.review === "pending" ? "中" : "完成"}</span>}
       {V.goals.length > 0 && (
         <div className="goals">
@@ -948,49 +953,6 @@ function Speak() {
   );
 }
 
-function ProposalModal() {
-  const { V, send, set } = useT();
-  return (
-    <div className="scrim">
-      <div className="modal" role="dialog" aria-modal="true">
-        <h2>AI {V.proposal.n > 1 ? "再次" : ""}建議開案</h2>
-        <p className="lead">AI 不會自行開案，由你決定。</p>
-        <div className="sec">
-          {(V.proposal.quotes ?? []).map((q, i) => (
-            <div key={i} className="quote">
-              「{q.text}」<span>客戶・{hhmmss(q.t)}</span>
-            </div>
-          ))}
-        </div>
-        <div className="sec">
-          <div className="sigs" style={{ flexWrap: "wrap" }}>
-            {V.patterns
-              .filter((p) => p.src === "對話")
-              .map((p) => (
-                <span key={p.code} className="sig">
-                  {p.label}
-                </span>
-              ))}
-            {V.proposal.signals.map((s) => (
-              <span key={s} className="sig">
-                {s}
-              </span>
-            ))}
-          </div>
-        </div>
-        <div className="foot">
-          <button type="button" className="btn btn-outline" onClick={() => set({ modal: "decline", declineReason: null })}>
-            不開案
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => send("accept_case")}>
-            同意開案
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function Modal() {
   const { V, send, ui, set, meta } = useT();
   const close = () => set({ modal: null, speak: false });
@@ -1425,7 +1387,6 @@ export default function TellerApp() {
           }
         />
       )}
-      {live && V.proposal.open && !ui.modal && <ProposalModal />}
       <Modal />
       <Drawer />
       <Toasts items={toasts} />

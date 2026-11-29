@@ -112,13 +112,10 @@ def test_case_followups_reports_and_insights(client, code):
         while recv_state(customer)["screen"] != "consent":
             pass
         customer.send_json({"cmd": "consent", "args": {"yes": True}})
-        while recv_state(teller)["phase"] != "listening":
+        while recv_state(teller)["phase"] != "sop":
             pass
         customer.send_json({"cmd": "say", "args": {"text": f"要匯給我{rel['relation']}，他要買房子。"}})
-        while not recv_state(teller)["proposal"]["open"]:
-            pass
-        teller.send_json({"cmd": "accept_case"})
-        while recv_state(teller)["phase"] != "sop":
+        while recv_state(teller)["level"] < 2:
             pass
         teller.send_json({"cmd": "decide", "args": {"decision": "withdraw"}})
         while (v := recv_state(teller))["txn_status"] != "cancelled":

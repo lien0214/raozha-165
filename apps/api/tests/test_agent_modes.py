@@ -68,7 +68,7 @@ def test_hybrid_rules_first_then_llm_adds():
     say_and_think(s2, "customer", TAIGI)
     ev = next(e for e in s2.S.events if e["type"] == "pattern.detected" and e["payload"]["code"] == "SAFE_ACCOUNT")
     assert ev["payload"]["by"] == "merged" and ev["payload"]["quote"] == "先囥佇監控帳號"
-    assert teller_view(s2.S)["proposal"]["open"]  # LLM 補上的特徵也會觸發開案提議
+    assert teller_view(s2.S)["level"] == 2  # LLM 補上的特徵也會把提問強度升到介入查證
     meta = next(e for e in s2.S.events if e["type"] == "agent.observed")["payload"]
     assert meta["codes"] == ["SAFE_ACCOUNT"] and meta["model"] == "scripted"
 
@@ -96,7 +96,6 @@ def test_late_llm_decision_does_not_override_newer_one():
     # LLM 對第 1 句的結果晚到，期間第 2 句（規則）已經表達「還是要匯」
     s = session(Agent("hybrid", Scripted(replies=[reply(decision="hold")])))
     s.command("customer", "say", {"text": "他說檢察官要我把錢放監管帳戶，不能跟家人講"})
-    s.command("teller", "accept_case")
     s.command("customer", "say", {"text": "考慮一下"})
     first = s.deep[1]
     s.command("customer", "say", {"text": "我還是要匯"})
@@ -119,11 +118,11 @@ def test_hybrid_waits_for_llm_before_proposing_and_retracts_negation():
     # 規則會把「警察不會叫人匯錢」當成自稱檢警；hybrid 先不提議，LLM 回來說不成立 → 撤回
     s = session(Agent("hybrid", Scripted(replies=[reply()])))
     s.command("customer", "say", {"text": "我知道警察不會叫人匯錢啦，這是我自己要的"})
-    assert "AUTHORITY_CLAIM" in s.S.patterns and not s.S.proposal["open"]  # 提示先出現，但不提議
+    assert "AUTHORITY_CLAIM" in s.S.patterns and s.S.level < 2  # 提示先出現，但強度等 LLM 確認
     ctx = s.deep.pop()
     obs = asyncio.run(s.agent.deep(ctx))
     s.command("system", "observe", {"observation": obs.model_dump(mode="json")})
-    assert "AUTHORITY_CLAIM" not in s.S.patterns and not s.S.proposal["open"]
+    assert "AUTHORITY_CLAIM" not in s.S.patterns and s.S.level < 2
     assert any(e["type"] == "pattern.retracted" for e in s.S.events)
     assert "AUTHORITY_CLAIM" not in replay(s.S.events).patterns  # 撤回也能重播
 
@@ -131,13 +130,13 @@ def test_hybrid_waits_for_llm_before_proposing_and_retracts_negation():
 def test_hybrid_llm_failure_falls_back_to_rules_and_proposes():
     s = session(Agent("hybrid", Scripted(replies=[LLMError("down")])))
     s.command("customer", "say", {"text": "他說錢要先放到監管帳戶，不能跟家人講"})
-    assert not s.S.proposal["open"]
+    assert s.S.level < 2
     ctx = s.deep.pop()
     assert asyncio.run(s.agent.deep(ctx)) is None
     s.command(
         "system", "observe", {"observation": s.agent.rules.analyze(ctx).model_dump(mode="json"), "fallback": True}
     )
-    assert s.S.proposal["open"]
+    assert s.S.level == 2
 
 
 def test_real_case_retrieval_replaces_demo_cases(tmp_path):
@@ -153,7 +152,6 @@ def test_real_case_retrieval_replaces_demo_cases(tmp_path):
     try:
         s = session(Agent("rules"))
         s.command("customer", "say", {"text": "地檢署的檢察官說要把錢轉到監管帳戶，不能跟家人說"})
-        s.command("teller", "accept_case")
         m = teller_view(s.S)["matches"]
         assert m[0]["id"] == "a1" and m[0]["hit_labels"]
         s.command("teller", "show_case", {"case_id": "a1"})
@@ -193,7 +191,6 @@ def test_phrased_question_shows_first_and_goes_stale():
     s.command("customer", "say", {"text": "他說錢要先放到監管帳戶，不能跟家人講"})
     s.deep.clear()
     s.awaiting.clear()
-    s.command("teller", "accept_case")
     say_and_think(s, "customer", "是要給外孫買房子的")
     assert s.phrase_jobs
     ctx, goal, std = s.phrase_jobs.pop()

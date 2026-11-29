@@ -1,0 +1,103 @@
+# 臨櫃關懷提問 SOP（Demo SOP，非任何銀行的正式流程）
+# 依據：銀行公會關懷提問參考範本（docs/70-research/care-question-baseline.md）、詐團教戰說詞（evasion-scripts.md）
+# v2（2026-11-29）：不分段的引導式關懷提問（docs/50-architecture/guided-care.md）。
+# 新增 probes：每一題寫明想問出什麼證據（seeks）、在哪個強度問（level）、行員怎麼說算問過（detect）。
+id: counter-care
+version: 2
+title: 臨櫃關懷提問（Demo）
+banned: [詐騙, 被騙了, 騙子, 騙人]
+style: 用長輩聽得懂的口語，一次只問一件事，不超過 30 字，不說「詐騙」「被騙」，不要求客戶提供密碼或驗證碼。
+
+goals:
+  - key: purpose
+    label: 用途
+    description: 確認這筆錢實際要做什麼、要給誰用
+    ask: 請問這筆錢要做什麼用的？
+  - key: payee
+    label: 收款人
+    description: 確認收款帳戶是誰、跟客戶是什麼關係、怎麼認識的
+    ask: 請問收款帳戶是誰的名字呢？
+  - key: verify
+    label: 官方查證
+    description: 邀客戶一起打 165 或直接打給家人確認
+    ask: 我們一起打 165 問問看，好不好？
+  - key: decision
+    label: 客戶決定
+    description: 由客戶自己決定今天要不要辦，尊重客戶
+    ask: 您想今天辦，還是先回家跟家人討論？
+
+# 偵測到某個特徵時，給行員的提示（cue）與建議追問（asks）
+responses:
+  AUTHORITY_CLAIM:
+    cue: {cls: care, tag: 關懷, text: 客戶可能正承受壓力，先別急著反駁}
+    asks: [對方是怎麼跟您聯絡的呢？, 對方有給您公文或案號嗎？]
+  SAFE_ACCOUNT:
+    cue: {cls: info, tag: 資訊, text: 檢警不會要民眾匯款到「監管帳戶」}
+    asks: [法院的帳戶，戶名會是個人嗎？]
+  SECRECY_REQUEST:
+    cue: {cls: act, tag: 行動, text: 被要求保密是常見話術，溫和地問為什麼}
+    asks: [為什麼不能讓家人知道呢？]
+  PRE_WARNED:
+    cue: {cls: act, tag: 行動, text: 改用提問，讓客戶自己發現矛盾}
+    asks: [您覺得對方為什麼要先跟您說這個呢？]
+  URGENCY:
+    cue: {cls: act, tag: 行動, text: 不用急，先把節奏放慢}
+    asks: [如果今天不匯，會怎麼樣呢？]
+  CASH_HANDOVER:
+    cue: {cls: info, tag: 資訊, text: 檢警不會派人收現金}
+    asks: [錢領出來之後，要交給誰呢？]
+  NEW_PHONE:
+    cue: {cls: act, tag: 行動, text: 請客戶打對方原本的號碼確認}
+    asks: [要不要打他原本的號碼問問看？]
+  ONLINE_ONLY:
+    cue: {cls: info, tag: 資訊, text: 網路認識、沒見過面的人要錢，先停下來確認}
+    asks: [你們有見過面嗎？]
+  HIGH_RETURN:
+    cue: {cls: info, tag: 資訊, text: 正規投資不保證獲利，也不匯個人帳戶}
+    asks: [這個投資是誰介紹的呢？]
+  FAMILY_EMERGENCY:
+    cue: {cls: act, tag: 行動, text: 請客戶直接打給這位親友確認}
+    asks: [要不要直接打給他問問看？]
+  COVER_STORY:
+    cue: {cls: act, tag: 行動, text: 用途說法變了，溫和地請客戶再說一次}
+    asks: [這筆錢最後是要給誰用的呢？]
+  PAYEE_MISMATCH:
+    cue: {cls: act, tag: 行動, text: 收款人不是客戶說的人，請客戶直接打給家人確認}
+    asks: [要不要直接打給家人問一下？]
+  ON_CALL:
+    cue: {cls: act, tag: 行動, text: 請客戶先掛掉電話，專心辦手續}
+    asks: []
+  BANNED:
+    cue: {cls: ban, tag: 提醒, text: 避免說「詐騙」}
+    asks: []
+
+# AI 可以提議的動作（一律由行員核准；有副作用的再加主管覆核）
+tools:
+  show_customer_case: {title: 讓客戶看一則相似案例, button: 預覽並核准}
+  show_customer_comparison: {title: 讓客戶看「您遇到的」對照「真正的檢察官」, button: 預覽並核准}
+  dial_165_speaker: {title: 用櫃台電話撥 165，開擴音陪客戶一起聽, button: 我撥了，開始記錄}
+  notify_trusted_contact: {title: 通知客戶登記的指定聯絡人, button: 核准，送主管, needs_supervisor: true}
+
+# 提問強度：L0 一般關懷、L1 深入確認、L2 介入查證、L3 主管覆核（強度只升不降；規則見 apps/api session.care_level）
+levels:
+  0: 一般關懷
+  1: 深入確認
+  2: 介入查證
+  3: 主管覆核
+
+# 引導出證據的題目。下一題 = 目前強度以下、還沒問過、要找的證據還沒出現的第一題（依這裡的順序）。
+# purposes：只在客戶說了這些用途時才問（例如問房子在哪）。
+probes:
+  - {id: purpose, level: 0, goal: purpose, ask: 請問這筆錢要做什麼用的呢？, seeks: [], detect: "做什麼|什麼用|用途|要做什麼"}
+  - {id: payee, level: 0, goal: payee, ask: 收款帳戶是誰的名字呢？跟您是什麼關係？, seeks: [PAYEE_MISMATCH], detect: "誰的|戶名|是誰|名字|什麼關係"}
+  - {id: who_told, level: 1, goal: purpose, ask: 這件事是誰跟您說的？對方怎麼聯絡您的？, seeks: [AUTHORITY_CLAIM, ONLINE_ONLY, NEW_PHONE], detect: "誰跟您說|誰叫|怎麼聯絡|怎麼認識|聯絡您"}
+  - {id: house_detail, level: 1, goal: purpose, ask: 房子是在哪裡呢？您有去看過嗎？, seeks: [COVER_STORY], purposes: [housing], detect: "在哪裡|看過|哪一間|地址"}
+  - {id: renovation_detail, level: 1, goal: purpose, ask: 是哪一家工程行呢？有報價單或合約嗎？, seeks: [COVER_STORY], purposes: [renovation], detect: "工程行|報價單|合約|哪一家"}
+  - {id: invest_detail, level: 1, goal: purpose, ask: 這個投資是誰介紹的？您有見過他本人嗎？, seeks: [ONLINE_ONLY, HIGH_RETURN], purposes: [invest], detect: "誰介紹|見過|本人"}
+  - {id: loan_detail, level: 1, goal: purpose, ask: 他是怎麼跟您開口的？有打他原本的電話問過嗎？, seeks: [NEW_PHONE, FAMILY_EMERGENCY], purposes: [loan, medical, family], detect: "怎麼跟您|開口|原本的電話|原本的號碼"}
+  - {id: secrecy, level: 1, goal: payee, ask: 有人交代您不要跟家人或我們說嗎？, seeks: [SECRECY_REQUEST, PRE_WARNED], detect: "交代|不要跟|不能跟|不要說|不能說"}
+  - {id: deadline, level: 1, goal: purpose, ask: 對方有說今天一定要辦好嗎？, seeks: [URGENCY], detect: "今天一定|一定要今天|什麼時候|期限|多急"}
+  - {id: on_call, level: 1, goal: payee, ask: 您現在手機有在跟對方通話嗎？可以先掛掉，我們慢慢來。, seeks: [ON_CALL], detect: "通話|電話.*掛|手機.*(講|在)"}
+  - {id: cash_to_whom, level: 1, goal: payee, ask: 錢領出來之後，是要交給誰呢？, seeks: [CASH_HANDOVER], detect: "交給誰|拿給誰|要給誰"}
+  - {id: call_family, level: 2, goal: verify, ask: 要不要先打給家人問一下？用您原本存的號碼就好。, seeks: [], detect: "打給|打電話給|問一下.*(家人|兒子|女兒|孫)"}
+  - {id: invite_165, level: 2, goal: verify, ask: 真正的檢警和銀行不會叫人匯錢，我們一起打 165 問問看好不好？, seeks: [], detect: "165"}

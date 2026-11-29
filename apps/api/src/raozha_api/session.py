@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -78,6 +79,9 @@ class State:
     evidence: dict[str, list[str]] = field(default_factory=dict)  # turn_id → LLM 找到的證據原句（逐字稿標色）
     analyzed: set[str] = field(default_factory=set)  # LLM 已經理解過的句子
     suggestion: dict | None = None  # LLM 改寫的下一句提問 {goal, text, turn_id}
+    level: int = 0  # 提問強度：0 一般關懷、1 深入確認、2 介入查證、3 主管覆核（只升不降）
+    level_reasons: list[str] = field(default_factory=list)
+    asked: dict[str, str] = field(default_factory=dict)  # 已經問過的題目 probe_id → turn_id
     events: list[dict] = field(default_factory=list)
 
 
@@ -135,6 +139,10 @@ def apply(S: State, e: dict) -> None:
         if p["code"] not in S.patterns:
             S.pattern_order.append(p["code"])
         S.patterns.setdefault(p["code"], []).append(p.get("turn_id"))
+    elif k == "care.level":
+        S.level, S.level_reasons = p["level"], p["reasons"]
+    elif k == "probe.asked":
+        S.asked[p["probe"]] = p["turn_id"]
     elif k == "guidance.suggested":
         S.suggestion = {"goal": p["goal"], "text": p["text"], "turn_id": p["turn_id"]}
     elif k == "pattern.confirmed":
@@ -458,6 +466,7 @@ class Session:
         if yes:
             self.emit("consent.granted", "teller", notice_version="phone-1.0", method="verbal")
             self.toast("已記錄客戶口頭同意錄音", "consent.granted")
+            self._start_care()
         else:
             self.emit("consent.declined", "teller", method="verbal")
             self.toast("客戶未同意錄音", "consent.declined")
@@ -467,10 +476,23 @@ class Session:
         self._need(self.S.phase == "consent", "not asking consent")
         if yes:
             self.emit("consent.granted", "customer", notice_version="demo-1.0")
-            self.toast("客戶已同意錄音，AI 開始聆聽", "consent.granted")
+            self.toast("客戶已同意錄音，開始關懷提問", "consent.granted")
+            self._start_care()
         else:
             self.emit("consent.declined", "customer")
             self.toast("客戶未同意錄音", "consent.declined")
+
+    def _start_care(self) -> None:
+        """不分段：同意錄音後直接開始關懷提問，同時建立關懷紀錄（不再等 AI 提議開案）。"""
+        S = self.S
+        n = sum(1 for e in S.events if e["type"] == "case.created")
+        self.emit(
+            "case.created",
+            "system",
+            case_id=f"CARE-{S.id[-4:].upper()}{n or ''}",
+            trigger=[x["label"] for x in S.txn.get("signals", [])],
+        )
+        self._react()
 
     def customer_say(self, text: str, source: str = "typed") -> None:
         self._say("C", text, source)
@@ -544,6 +566,9 @@ class Session:
         t = _turn(S, turn_id)
         by = obs.by
         if t["sp"] == "T":
+            for pb in R.SOP.probes:  # 行員問了題庫裡的哪一題（決定性比對）
+                if pb.detect and pb.id not in S.asked and re.search(pb.detect, t["text"]):
+                    self.emit("probe.asked", "ai", probe=pb.id, turn_id=turn_id)
             for did in obs.teller_did:
                 if did not in S.did:
                     self.emit("guidance.done", "ai", did=did, turn_id=turn_id, label=R.TELLER_DID[did][0], by=by)
@@ -647,30 +672,25 @@ class Session:
         self.emit("guidance.suggested", "ai", turn_id=turn_id, goal=goal, text=text)
 
     def _react(self) -> None:
-        """每次有新事實後：提議開案、更新目標、提議動作。"""
+        """每次有新事實後：更新確認事項、提問強度、提議動作（不分段，沒有「提議開案」這一關）。"""
         S = self.S
-        if S.phase == "listening" and not S.case_id and not S.proposal["open"]:
-            # hybrid：只有規則支持、LLM 還沒確認的特徵，先不提議（約晚 0.5–1 秒）
-            ready = [c for c in conv_patterns(S) if any(t not in self.awaiting for t in S.patterns.get(c, []))]
-            rc = risk_count(S, ready)
-            if any(c in R.PROPOSE_ON for c in ready) and rc > S.proposal["at_decline"]:
-                quotes = [
-                    {"text": t["text"], "t": t["t"]}
-                    for t in S.turns
-                    if t["sp"] == "C" and any(t["id"] in S.patterns.get(c, []) for c in ready)
-                ]
-                labels = [R.PATTERNS[c][0] for c in ready]
-                self.emit("case_proposal.created", "ai", quotes=quotes[-3:], reason="、".join(labels), risk_count=rc)
         if S.phase != "sop":
             return
         for g, (st, ev) in desired_goals(S).items():
             if [st, ev] != S.goals[g]["ai"] and st != "todo":
                 self.emit("goal.updated", "ai", goal=g, st=st, ev=ev, by="AI")
-        # 提議動作（一次只提一個；客戶在看畫面時不提）
+        # 提問強度（只升不降）。hybrid：只有規則支持、LLM 還沒確認的特徵先不算（約晚 0.5–1 秒）
+        ready = [c for c in S.pattern_order if any(t is None or t not in self.awaiting for t in S.patterns.get(c, []))]
+        lvl, reasons = care_level(S, ready)
+        if lvl > S.level:
+            self.emit("care.level", "ai", level=lvl, reasons=reasons, label=R.SOP.levels.get(lvl, ""))
+            if lvl >= 2:
+                self.toast(f"提問強度升到「{R.SOP.levels[lvl]}」：{'、'.join(reasons[:2])}", "care.level")
+        # 提議動作（一次只提一個；客戶在看畫面時不提；介入類只在 L2 以上）
         if S.push and S.push["state"] == "sent":
             return
         m = matches(S)
-        if m and not S.decision_signal and (has(S, "PRE_WARNED") or len(conv_patterns(S)) >= 2):
+        if S.level >= 2 and m and not S.decision_signal and (has(S, "PRE_WARNED") or len(conv_patterns(S)) >= 2):
             top = m[0]
             self._propose(
                 "show_customer_case",
@@ -686,8 +706,10 @@ class Session:
                 "由行員用櫃台電話撥打 165 並開擴音，客戶不用自己找號碼、按按鍵"
                 + ("；客戶說不太會用手機" if S.want165 else ""),
             )
-        if has(S, "AUTHORITY_CLAIM") and any(
-            t["name"] == "show_customer_case" and t["status"] != "pending" for t in S.tools
+        if (
+            S.level >= 2
+            and has(S, "AUTHORITY_CLAIM")
+            and any(t["name"] == "show_customer_case" and t["status"] != "pending" for t in S.tools)
         ):
             self._propose(
                 "show_customer_comparison", "template=police_vs_real", "讓客戶逐項比對自己遇到的狀況和真正的檢警做法"
@@ -711,20 +733,6 @@ class Session:
         self._react()
 
     # ---- 行員：開案
-    def teller_accept_case(self) -> None:
-        S = self.S
-        self._need(S.phase in ("listening",) and not S.case_id, "cannot open case")
-        n = sum(1 for e in S.events if e["type"] == "case.created")
-        self.emit("case.created", "teller", case_id=f"CASE-{S.id[-4:].upper()}{n or ''}")
-        self.toast(f"已開案 {S.case_id}", "case.created")
-        self._react()
-
-    def teller_decline_case(self, reason: str) -> None:
-        self._need(self.S.proposal["open"], "no proposal")
-        self._need(reason in R.DECLINE_REASONS, "bad reason")
-        self.emit("case_proposal.declined", "teller", reason=reason, risk_count=risk_count(self.S))
-        self.toast("已記錄不開案理由", "case_proposal.declined")
-
     def teller_set_goal(self, goal: str, st: str) -> None:
         self._need(self.S.phase == "sop" and goal in self.S.goals and st in ("ok", "doubt"), "bad goal")
         self.emit(
@@ -990,8 +998,64 @@ def money(n: float) -> str:
     return f"NT$ {int(n):,}"
 
 
+STRONG = {"MULE_SIGNALS"}  # 交易查詢就有的強訊號（收款帳戶已被列管）
+SOFT = {"URGENCY", "COVER_STORY", "FAMILY_EMERGENCY", "TD_TERMINATION"}
+
+
+def care_level(S: State, codes: list[str]) -> tuple[int, list[str]]:
+    """提問強度（決定性規則；見 docs/50-architecture/guided-care.md）。"""
+    lbl = lambda cs: [R.PATTERNS[c][0] for c in cs]  # noqa: E731
+    if S.review:
+        return 3, ["已請求主管覆核"]
+    strong = [c for c in codes if c in R.PROPOSE_ON or c in STRONG]
+    if strong or S.denial or S.call or (S.push and S.push["kind"] != "safety"):
+        return 2, lbl(strong) or ["已在查證"]
+    soft = [c for c in codes if c in SOFT]
+    if "FIRST_BENEFICIARY" in codes and "LARGE_AMOUNT" in codes:
+        soft += ["FIRST_BENEFICIARY", "LARGE_AMOUNT"]
+    doubt = [g for g, v in S.goals.items() if v["st"] == "doubt"]
+    if soft or doubt:
+        return 1, lbl(soft) + [f"{dict(GOALS)[g]}有疑點" for g in doubt]
+    return 0, []
+
+
+def next_probes(S: State, n: int = 3) -> list:
+    """下一題（引導出證據）：目前強度以下、還沒問過、要找的證據還沒出現的題目（依 SOP 順序）。"""
+    purposes = {p["key"] for p in S.purposes}
+    out = []
+    for pb in R.SOP.probes:
+        if pb.level > S.level or pb.id in S.asked:
+            continue
+        if pb.purposes and not (purposes & set(pb.purposes)):
+            continue
+        if pb.seeks and all(has(S, c) for c in pb.seeks):
+            continue
+        if pb.id == "cash_to_whom" and S.txn.get("type") != "withdrawal":
+            continue
+        if pb.id == "payee" and not S.txn.get("payee"):
+            continue
+        out.append(pb)
+    if S.level >= 2:  # 證據夠了：先介入查證（跟家人有關的先請客戶打給家人，否則先邀 165）
+        fam = any(has(S, c) for c in ("PAYEE_MISMATCH", "FAMILY_EMERGENCY", "NEW_PHONE"))
+        first = "call_family" if fam else "invite_165"
+        out.sort(key=lambda p: (p.level != 2, p.id != first))
+    return out[:n]
+
+
 def instr(S: State) -> dict:
-    """「現在做」：由還沒確認的事推出來。"""
+    """「現在做」：先處理通話與客戶的決定，其他時候由提問策略決定下一題。"""
+    if S.call == "calling":
+        return {"goal": "verify", "title": "陪客戶聽 165 說明，聽完記下結果", "mode": "call"}
+    if S.decision_signal or S.decision:
+        return {"goal": "decision", "title": "", "mode": "decide"}
+    nxt = next_probes(S, 1)
+    if nxt:
+        return {"goal": nxt[0].goal, "title": nxt[0].ask, "mode": "do", "probe": nxt[0].id}
+    return _instr_goals(S)
+
+
+def _instr_goals(S: State) -> dict:
+    """題庫問完之後：依還沒確認的事項（舊的「現在做」邏輯）。"""
     payee = S.txn.get("payee") or {}
     rel = next((r for r in S.relations if r in FAMILY), "家人")
     if S.call == "calling":
@@ -1036,9 +1100,12 @@ def asks(S: State) -> list[str]:
 def _asks_view(S: State, i: dict) -> dict:
     if i["mode"] == "decide":
         return {"asks": [], "suggested": None}
-    base = asks(S)
+    base = [p.ask for p in next_probes(S, 3)[1:]] + asks(S)
     sug = S.suggestion["text"] if S.suggestion and S.suggestion["goal"] == i["goal"] else None
-    return {"asks": ([sug] if sug else []) + [a for a in base if a != sug][:2], "suggested": sug}
+    return {
+        "asks": ([sug] if sug else []) + [a for a in base if a != sug and a != i.get("title")][:2],
+        "suggested": sug,
+    }
 
 
 def cues(S: State) -> list[dict]:
@@ -1169,7 +1236,13 @@ EVENT_TEXT = {
     "tool.waiting_supervisor": lambda p: f"{p['tool_id']} 等待主管覆核",
     "case_proposal.created": lambda p: f"AI 提議開案：{p['reason']}",
     "case_proposal.declined": lambda p: f"行員不開案，理由：{p['reason']}",
-    "case.created": lambda p: f"行員同意開案：{p['case_id']}",
+    "case.created": lambda p: (
+        f"開始關懷提問：{p['case_id']}" + (f"（觸發：{'、'.join(p['trigger'])}）" if p.get("trigger") else "")
+        if p.get("trigger") is not None
+        else f"行員同意開案：{p['case_id']}"
+    ),
+    "care.level": lambda p: f"提問強度 → L{p['level']}「{p.get('label', '')}」：{'、'.join(p['reasons'])}",
+    "probe.asked": lambda p: f"行員問了：{p['probe']}",
     "customer.prompt.created": lambda p: f"客戶螢幕顯示：{p['label']}",
     "customer.acknowledged": lambda p: f"客戶看完 {p['label']}",
     "call.started": lambda p: "櫃台電話撥打 165（擴音）",
@@ -1249,7 +1322,9 @@ def close_draft(S: State) -> dict:
         "review": "客戶仍堅持辦理，經主管覆核後" + ("暫緩交易。" if S.review_result == "hold" else "依客戶意願處理。"),
     }
     parts.append(tail.get(S.decision or "", "客戶尚未表達明確決定。"))
-    outcome = {"withdraw": "withdrew", "hold": "held", "review": "escalated"}.get(S.decision or "", "unresolved")
+    outcome = {"withdraw": "withdrew", "hold": "held", "review": "escalated"}.get(
+        S.decision or "", "safe" if S.level <= 1 else "unresolved"
+    )
     report = (
         has(S, "PAYEE_MISMATCH")
         or S.call_result == "fraud"
@@ -1258,7 +1333,7 @@ def close_draft(S: State) -> dict:
     return {
         "outcome": outcome,
         "reason": "".join(parts),
-        "follows": ["followup", "pattern"] + (["report"] if report else []),
+        "follows": (["followup"] if S.level >= 2 else []) + ["pattern"] + (["report"] if report else []),
     }
 
 
@@ -1274,6 +1349,9 @@ def teller_view(S: State) -> dict:
         "counter": S.counter,
         "channel": S.channel,
         "phase": S.phase,
+        "level": S.level,
+        "level_label": R.SOP.levels.get(S.level, ""),
+        "level_reasons": S.level_reasons,
         "case_id": S.case_id,
         "customer": S.customer,
         "txn": public_txn(S),

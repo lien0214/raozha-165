@@ -107,65 +107,66 @@ def test_reask_consent():
     s.command("customer", "consent", {"yes": False})
     s.command("teller", "reask_consent")
     s.command("customer", "consent", {"yes": True})
-    assert s.S.phase == "listening"
+    assert s.S.phase == "sop"
 
 
-# ---------------------------------------------------------------- 開案提議
+# ---------------------------------------------------------------- 不分段的引導式關懷（guided-care.md）
 
 
-def test_proposal_on_authority_claim_with_quotes():
+def test_care_starts_right_after_consent_without_proposal():
     s = listening()
-    say(s, "T：請問這筆錢要做什麼用的？", "C：要買房子。")
-    assert not s.S.proposal["open"]
-    say(s, "C：不能跟他講，檢察官說案子還在查。")
+    assert s.S.phase == "sop" and s.S.case_id.startswith("CARE-")  # 同意錄音就開始關懷，沒有開案關卡
     v = teller_view(s.S)
-    assert v["proposal"]["open"]
-    assert {"AUTHORITY_CLAIM", "SECRECY_REQUEST"} <= {p["code"] for p in v["patterns"]}
-    assert any("檢察官" in q["text"] for q in v["proposal"]["quotes"])
-    assert "首次往來收款人" in v["proposal"]["signals"]
+    assert v["instr"]["probe"] == "purpose" and v["instr"]["title"] == "請問這筆錢要做什麼用的呢？"
+    assert v["level"] == 1  # 定存解約＋首次往來＋大額：一開始就是深入確認
+    assert not any(e["type"] == "case_proposal.created" for e in s.S.events)
+
+
+def test_probes_follow_the_conversation_and_go_deeper():
+    s = listening(source="savings", amount=20_000)
+    assert s.S.level == 1  # 測試資料：首次往來＋金額偏高
+    say(s, "T：請問這筆錢要做什麼用的？")
+    assert "purpose" in s.S.asked
+    say(s, "C：要給外孫買房子。")  # 收款人不是外孫 → 收款人不符 → L2
+    v = teller_view(s.S)
+    assert v["level"] == 2 and "收款人不是客戶說的人" in v["level_reasons"]
+    assert v["instr"]["probe"] == "call_family"  # 跟家人有關的證據：先請客戶打給家人
+
+
+def test_level_only_goes_up_and_l1_asks_cover_story_details():
+    s = listening(payee=GRANDSON, source="savings", amount=20_000)
+    say(s, "T：請問這筆錢要做什麼用的？", "C：要給外孫買房子付頭期款。")
+    assert "PAYEE_MISMATCH" not in s.S.patterns and s.S.level == 1  # 收款人就是外孫：不會升到介入
+    say(s, "C：仲介說今天就要付，不然房子會被買走。")  # 催促（不是客戶的決定）
+    v = teller_view(s.S)
+    assert v["level"] == 1 and v["instr"]["mode"] == "do"
+    shown = [v["instr"]["title"], *v["instr"]["asks"]]
+    assert any("房子" in x for x in shown)  # 依用途追問細節（房子在哪裡）
+    say(s, "C：好啦沒事。")
+    assert s.S.level == 1  # 不會降
 
 
 def test_payee_mismatch_from_database_relatives():
     s = listening()
     say(s, "C：要匯給我外孫，他要買房子。")
     assert "PAYEE_MISMATCH" in s.S.patterns
-    assert s.S.proposal["open"]
     detail = next(e["payload"]["detail"] for e in s.S.events if e["payload"].get("code") == "PAYEE_MISMATCH")
     assert "王品澔" in detail and "陳宥辰" in detail
 
 
-def test_no_mismatch_when_payee_is_that_relative():
-    s = listening(payee=GRANDSON, source="savings")
-    say(s, "C：要匯給我外孫，他要買房子付頭期款。")
-    assert "PAYEE_MISMATCH" not in s.S.patterns
-    assert not s.S.proposal["open"]
+def test_intervention_tools_only_from_level_2():
+    s = listening(payee=GRANDSON, source="savings", amount=20_000)
+    say(s, "T：我們一起打 165 問問看好嗎？")
+    assert not any(t["name"] == "show_customer_case" for t in s.S.tools)
+    assert s.S.level == 1
 
 
-def test_decline_then_repropose_only_on_new_risk():
-    s = listening()
-    say(s, "C：檢察官說的。")
-    s.command("teller", "decline_case", {"reason": "客戶已提供合理說明"})
-    say(s, "C：檢察官又打來了。")
-    assert not s.S.proposal["open"]  # 沒有新的風險特徵
-    say(s, "C：他說今天一定要匯，不然會被凍結。")
-    assert s.S.proposal["open"]
-    assert s.S.proposal["n"] == 2
-
-
-def test_decline_requires_known_reason():
-    s = listening()
-    say(s, "C：檢察官說的。")
-    with pytest.raises(CommandError):
-        s.command("teller", "decline_case", {"reason": "隨便"})
-
-
-# ---------------------------------------------------------------- 開案後
+# ---------------------------------------------------------------- 有疑點之後
 
 
 def opened(**kw):
     s = listening(**kw)
     say(s, "T：請問這筆錢要做什麼用的？", "C：要給外孫買房子。", "C：不能跟他講，檢察官說案子還在查。")
-    s.command("teller", "accept_case")
     return s
 
 
@@ -174,7 +175,7 @@ def test_goals_and_instructions_follow_conversation():
     v = teller_view(s.S)
     goals = {g["key"]: g["st"] for g in v["goals"]}
     assert goals["purpose"] == "doubt" and goals["payee"] == "doubt"
-    assert v["instr"]["title"] == "問客戶「對方」是怎麼聯絡他的"
+    assert v["instr"]["probe"] == "call_family" and v["level"] == 2
     say(s, "T：林伯伯，檢察官是怎麼跟您聯絡的？")
     assert teller_view(s.S)["instr"]["done"] == "問對方怎麼聯絡客戶"
     say(s, "C：他打電話來，說錢要先放到監管帳戶。")
@@ -307,7 +308,7 @@ def money_events(s):
 
 def test_no_case_close_posts_transfer_from_time_deposit():
     s = listening()
-    s.command("teller", "close", {"outcome": "nc_done", "reason": "照常辦理"})
+    s.command("teller", "close", {"outcome": "safe", "reason": "照常辦理"})
     assert s.S.txn_status == "posted"
     assert money_events(s) == [
         ("time_deposit.terminated", "999-0002", 1_000_000, "out"),
@@ -321,7 +322,7 @@ def test_no_case_close_posts_transfer_from_time_deposit():
 
 def test_hold_and_supervisor_paths():
     s = listening(source="savings", amount=100_000)
-    s.command("teller", "close", {"outcome": "nc_hold", "reason": "客戶想再想想"})
+    s.command("teller", "close", {"outcome": "held", "reason": "客戶想再想想"})
     assert s.S.txn_status == "held" and money_events(s) == []
 
     s = opened(source="savings", amount=100_000)
@@ -341,7 +342,7 @@ def test_ledger_not_sent_to_screens():
 
 def test_replay_keeps_txn_status():
     s = listening()
-    s.command("teller", "close", {"outcome": "nc_done", "reason": "照常辦理"})
+    s.command("teller", "close", {"outcome": "safe", "reason": "照常辦理"})
     assert replay(s.S.events).txn_status == "posted"
 
 

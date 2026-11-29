@@ -20,7 +20,10 @@ def test_textmatch_tolerates_punctuation_and_variants():
 
 def test_sop_loads_and_covers_goals():
     s = sop.load()
-    assert s.ref == "counter-care.v1"
+    assert s.ref == "counter-care.v2"
+    assert s.probes[0].id == "purpose" and {p.level for p in s.probes} == {0, 1, 2}
+    assert all(c in __import__("raozha_common.catalog", fromlist=["PATTERNS"]).PATTERNS for p in s.probes for c in p.seeks)
+    assert sop.load(version=1).ref == "counter-care.v1"  # 舊版仍可載入（重播舊服務用）
     assert [g.key for g in s.goals] == ["purpose", "payee", "verify", "decision"]
     assert s.responses["SAFE_ACCOUNT"].asks
     assert s.tools["notify_trusted_contact"].needs_supervisor

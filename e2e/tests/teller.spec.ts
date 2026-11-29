@@ -38,10 +38,10 @@ async function consentAndOpenCase(teller: Page, customer: Page) {
   await expect(customer.getByRole("heading", { name: /這次服務會錄音/ })).toBeVisible();
   await customer.getByRole("button", { name: "同意錄音" }).click();
   await expect(teller.locator(".pill.rec")).toBeVisible();
+  // 不分段：同意錄音就開始關懷提問（沒有開案提議這一關）
+  await expect(teller.locator(".case")).toContainText("CARE-");
   await say(customer, "客戶", "要匯給我外孫，他要買房子。");
-  await expect(teller.getByRole("dialog")).toContainText("建議開案");
-  await teller.getByRole("button", { name: "同意開案" }).click();
-  await expect(teller.locator(".case")).toContainText("CASE-");
+  await expect(teller.locator(".level-chip")).toContainText("L2");
 }
 
 test("兩個瀏覽器：看案例 → 撥 165 → 客戶不匯 → 結案", async ({ browser }) => {
@@ -72,7 +72,7 @@ test("兩個瀏覽器：看案例 → 撥 165 → 客戶不匯 → 結案", asyn
   await teller.getByRole("button", { name: "前往結案 →" }).click();
   await expect(teller.getByLabel("結案理由")).toHaveValue(/撥打 165/);
   await teller.getByRole("button", { name: "確認結案" }).click();
-  await expect(teller.getByRole("heading", { name: /CASE-.*：交易已撤回/ })).toBeVisible();
+  await expect(teller.getByRole("heading", { name: /CARE-.*：交易已撤回/ })).toBeVisible();
   await expect(customer.getByRole("heading", { name: "歡迎光臨" })).toBeVisible();
   await teller.getByRole("button", { name: "開始下一位客戶" }).click();
   await expect(teller.getByRole("heading", { name: "下一位客戶" })).toBeVisible();
@@ -85,14 +85,14 @@ test("客戶仍要辦 → 主管在第三個瀏覽器覆核 → 暫緩", async (
   await consentAndOpenCase(teller, customer);
   await say(customer, "客戶", "他說今天不匯帳戶會被凍結，我還是要匯。");
   await teller.getByRole("button", { name: "客戶仍要辦理 → 主管覆核" }).click();
-  await expect(boss.getByText(/待覆核：CASE-/)).toBeVisible();
+  await expect(boss.getByText(/待覆核：CARE-/)).toBeVisible();
   await boss.getByRole("button", { name: "暫緩交易，等家人到場" }).click();
   await expect(customer.getByRole("heading", { name: "這筆交易先暫停" })).toBeVisible();
   await expect(boss.getByRole("heading", { name: /沒有待覆核/ })).toBeVisible();
   // 客戶有指定聯絡人：AI 提議通知 → 行員核准 → 再送主管 → 主管核准
   await expect(teller.locator(".donow h1")).toHaveText("通知客戶登記的指定聯絡人");
   await teller.getByRole("button", { name: "核准，送主管" }).click();
-  await expect(boss.getByText(/待覆核：CASE-/)).toBeVisible();
+  await expect(boss.getByText(/待覆核：CARE-/)).toBeVisible();
   await boss.getByRole("button", { name: "暫緩交易，等家人到場" }).click();
   await expect(teller.locator(".donow h1")).toHaveText("主管已暫緩交易");
 });
@@ -108,16 +108,14 @@ test("客戶不同意錄音：沒有 AI、不能說話，照常辦完", async ({
   await expect(teller.getByRole("heading", { name: "未開案：交易照常完成" })).toBeVisible();
 });
 
-test("行員不開案、說出「詐騙」被提醒、手動改確認事項", async ({ browser }) => {
+test("提問強度隨對話升級、說出「詐騙」被提醒、手動改確認事項", async ({ browser }) => {
   const { teller, customer } = await setup(browser);
-  await startTransfer(teller);
+  await startTransfer(teller, "首次往來");
   await customer.getByRole("button", { name: "同意錄音" }).click();
+  await expect(teller.locator(".level-chip")).toContainText("L1"); // 首次往來＋大額：深入確認
+  await expect(teller.locator(".donow h1")).toContainText("這筆錢要做什麼用");
   await say(customer, "客戶", "檢察官說不能跟家人講。");
-  await teller.getByRole("button", { name: "不開案", exact: true }).click();
-  await teller.getByRole("button", { name: "客戶已提供合理說明" }).click();
-  await teller.getByRole("button", { name: "確認不開案" }).click();
-  await expect(teller.locator(".status")).toContainText("已記錄不開案");
-  await teller.getByRole("button", { name: "改為開案" }).click();
+  await expect(teller.locator(".level-chip")).toContainText("L2");
   await say(teller, "行員", "這聽起來很像詐騙耶");
   await expect(teller.locator(".turn.ban")).toBeVisible();
   await expect(teller.locator(".g.ban")).toContainText("避免說「詐騙」");
@@ -131,7 +129,7 @@ test("重新整理頁面：狀態從伺服器回來", async ({ browser }) => {
   await startTransfer(teller);
   await consentAndOpenCase(teller, customer);
   await teller.reload();
-  await expect(teller.locator(".case")).toContainText("CASE-");
+  await expect(teller.locator(".case")).toContainText("CARE-");
   await expect(teller.locator(".tx-body")).toContainText("要匯給我外孫");
 });
 

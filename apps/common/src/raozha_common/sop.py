@@ -32,6 +32,16 @@ class Response(BaseModel):
     asks: list[str] = Field(default_factory=list)
 
 
+class Probe(BaseModel):
+    id: str
+    level: int
+    goal: str
+    ask: str
+    seeks: list[str] = Field(default_factory=list)
+    purposes: list[str] = Field(default_factory=list)
+    detect: str = ""
+
+
 class Tool(BaseModel):
     title: str
     button: str
@@ -47,6 +57,8 @@ class SOP(BaseModel):
     goals: list[Goal]
     responses: dict[str, Response]
     tools: dict[str, Tool]
+    levels: dict[int, str] = Field(default_factory=lambda: {0: "一般關懷"})
+    probes: list[Probe] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _known_codes(self) -> SOP:
@@ -64,6 +76,6 @@ class SOP(BaseModel):
 
 
 @cache
-def load(sop_id: str = "counter-care", version: int = 1) -> SOP:
+def load(sop_id: str = "counter-care", version: int = 2) -> SOP:
     text = resources.files("raozha_common.sops").joinpath(f"{sop_id}.v{version}.yaml").read_text(encoding="utf-8")
     return SOP.model_validate(yaml.safe_load(text))

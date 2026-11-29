@@ -105,6 +105,9 @@ export interface TellerView {
   phase: "none" | "consent" | "declined" | "listening" | "sop" | "closed";
   txn_status: "pending" | "posted" | "cancelled" | "held";
   channel: "counter" | "phone";
+  level: number; // 提問強度 0 一般關懷、1 深入確認、2 介入查證、3 主管覆核
+  level_label: string;
+  level_reasons: string[];
   case_id: string | null;
   customer: CustomerDetail;
   txn: Txn;
@@ -118,6 +121,7 @@ export interface TellerView {
     done: string | null;
     asks: string[];
     suggested?: string | null; // LLM 依對話改寫的問法（asks 的第一句）
+    probe?: string; // 提問策略選的題目 id
   } | null;
   pending_tool: (Tool & { title: string; btn: string }) | null;
   tools: Tool[];

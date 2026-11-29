@@ -41,7 +41,7 @@ class AgentSettings(BaseSettings):
     region: str = "us-east-1"
     timeout_s: float = 6.0  # hybrid 的開案提議要等 LLM；實測 p95 約 1.5 秒，卡住最多等 6 秒就退回規則
     extra_body: str = '{"chat_template_kwargs": {"enable_thinking": false}}'  # Qwen3 關閉思考；其他模型設成 {}
-    sop_version: int = 1
+    sop_version: int = 2
     news_path: str = ""  # 相似案例檢索的新聞語料（data/news/articles.jsonl）
 
 

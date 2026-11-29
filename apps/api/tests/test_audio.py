@@ -80,7 +80,7 @@ def test_mic_final_becomes_customer_turn(client):
         with client.websocket_connect(f"/api/counters/{code}/ws?role=customer") as cust:
             state(cust)
             cust.send_json({"cmd": "consent", "args": {"yes": True}})
-            while state(teller)["view"]["phase"] != "listening":
+            while state(teller)["view"]["phase"] != "sop":
                 pass
             with client.websocket_connect(f"/api/counters/{code}/audio?role=customer") as mic:
                 assert mic.receive_json()["type"] == "ready"

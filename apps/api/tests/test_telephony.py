@@ -118,7 +118,7 @@ def test_phone_call_streams_customer_track_into_transcript(client):
         v = state(teller)
         assert v["channel"] == "phone" and v["phase"] == "consent"
         teller.send_json({"cmd": "verbal_consent", "args": {"yes": True}})
-        while state(teller)["phase"] != "listening":
+        while state(teller)["phase"] != "sop":
             pass
         with client.websocket_connect("/api/telephony/twilio/stream") as call:
             call.send_json({"event": "connected"})
@@ -166,10 +166,7 @@ def test_supervisor_approval_sends_notification(client, monkeypatch):
         with client.websocket_connect(f"/api/counters/{code}/ws?role=customer") as c:
             state(c)
             c.send_json({"cmd": "say", "args": {"text": "檢察官打電話來，說要保密，錢先放到監管帳戶。"}})
-            while not (v := state(teller))["proposal"]["open"]:
-                pass
-            teller.send_json({"cmd": "accept_case"})
-            while state(teller)["phase"] != "sop":
+            while (v := state(teller))["level"] < 2:
                 pass
             c.send_json({"cmd": "say", "args": {"text": "我還是要領。"}})
         teller.send_json({"cmd": "decide", "args": {"decision": "review"}})

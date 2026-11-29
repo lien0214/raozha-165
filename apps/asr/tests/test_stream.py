@@ -89,3 +89,9 @@ def test_ws_without_model_is_refused(monkeypatch):
     monkeypatch.setattr(main.settings, "model_path", None)
     with TestClient(main.app) as c, c.websocket_connect("/ws/stream") as ws:
         assert ws.receive_json()["type"] == "error"
+
+
+def test_max_tokens_scales_with_audio():
+    from raozha_asr.main import max_tokens
+
+    assert max_tokens(1.0) == 28 and max_tokens(15.0) == 196

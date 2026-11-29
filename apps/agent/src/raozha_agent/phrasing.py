@@ -63,7 +63,8 @@ class Phraser:
             self._system, user_prompt(ctx, g.description, standard or [g.ask]), max_tokens=120, json_schema=SCHEMA
         )
         try:
-            ask = str(parse_json(c.text).get("ask", "")).strip()
+            data = parse_json(c.text)
+            ask = str(data.get("ask") or "").strip() if isinstance(data, dict) else ""
         except (ValueError, json.JSONDecodeError):
             return None
         return ask if valid(ask, self.sop.banned) else None

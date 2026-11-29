@@ -145,3 +145,8 @@ def test_phrase_validation_and_fallback():
     assert run(a.phrase(c, "purpose", ["請問這筆錢要做什麼用的？"])) == "外孫買的房子是在哪裡呢？"
     assert run(a.phrase(c, "purpose", [])) is None  # 有禁用語 → 不顯示
     assert run(Agent("rules").phrase(c, "purpose", [])) is None
+
+
+def test_deep_never_raises_on_garbage():
+    for bad in ['{"findings": "x", "relation": ["a"]}', "[1, 2]", '{"findings": [null]}']:
+        assert run(Agent("hybrid", Scripted(replies=[bad])).deep(ctx("錢放監管帳戶"))) is not False  # 不會丟例外

@@ -23,6 +23,11 @@ def fake_transcribe(audio: np.ndarray, final: bool) -> str:
     return f"（測試語音 {len(audio) / SR:.1f} 秒）" if final else "（說話中…）"
 
 
+def max_tokens(seconds: float) -> int:
+    """正常說話每秒約 4–6 個字；給到每秒 12 個 token＋緩衝，超過的多半是幻覺重複。"""
+    return int(seconds * 12) + 16
+
+
 def make_transcribe(model):
     def run(audio: np.ndarray, final: bool) -> str:
         segs, _ = model.transcribe(
@@ -32,6 +37,8 @@ def make_transcribe(model):
             vad_filter=final,  # 定稿時去掉靜音，避免幻覺字
             condition_on_previous_text=False,
             without_timestamps=True,
+            # 限制輸出長度：少數片段會產生重複的幻覺輸出（暫定字幕 p95 3 秒，見 deployment-options.md）
+            max_new_tokens=max_tokens(len(audio) / SR),
         )
         return "".join(s.text for s in segs)
 

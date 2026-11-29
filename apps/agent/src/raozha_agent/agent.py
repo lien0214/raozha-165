@@ -39,7 +39,7 @@ class AgentSettings(BaseSettings):
     model: str = "qwen3-8b"
     api_key: SecretStr = SecretStr("")
     region: str = "us-east-1"
-    timeout_s: float = 15.0
+    timeout_s: float = 6.0  # hybrid 的開案提議要等 LLM；實測 p95 約 1.5 秒，卡住最多等 6 秒就退回規則
     extra_body: str = '{"chat_template_kwargs": {"enable_thinking": false}}'  # Qwen3 關閉思考；其他模型設成 {}
     sop_version: int = 1
     news_path: str = ""  # 相似案例檢索的新聞語料（data/news/articles.jsonl）
@@ -128,6 +128,9 @@ class Agent:
         except (LLMError, TimeoutError) as e:
             log.warning("LLM analyze failed for %s: %s", ctx.turn.turn_id, e)
             return None
+        except Exception:  # noqa: BLE001 — LLM 的輸出不可信：任何意外都退回規則，不能讓 harness 卡在「等 LLM」
+            log.exception("LLM analyze crashed for %s", ctx.turn.turn_id)
+            return None
 
     async def phrase(self, ctx: TurnContext, goal: str, standard: list[str]) -> str | None:
         """改寫下一句提問；失敗或不合格回 None（行員仍看得到標準問法）。"""
@@ -137,4 +140,7 @@ class Agent:
             return await asyncio.wait_for(self.phraser.suggest(ctx, goal, standard), self.timeout_s)
         except (LLMError, TimeoutError) as e:
             log.warning("phrase failed for %s: %s", ctx.turn.turn_id, e)
+            return None
+        except Exception:  # noqa: BLE001
+            log.exception("phrase crashed for %s", ctx.turn.turn_id)
             return None

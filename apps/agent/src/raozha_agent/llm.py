@@ -123,8 +123,12 @@ def verify(ctx: TurnContext, data: dict) -> Observation:
     dropped: list[str] = []
     customer = t.sp == "C"
     seen: set[str] = set()
-    for f in data.get("findings") or []:
-        code, quote = str(f.get("code", "")), str(f.get("quote", ""))
+    findings = data.get("findings") if isinstance(data.get("findings"), list) else []
+    for f in findings:
+        if not isinstance(f, dict):
+            dropped.append(f"finding: not an object ({str(f)[:20]})")
+            continue
+        code, quote = str(f.get("code") or ""), str(f.get("quote") or "")
         if not customer:
             dropped.append(f"{code}: not a customer turn")
         elif code not in ok_codes:
@@ -141,7 +145,7 @@ def verify(ctx: TurnContext, data: dict) -> Observation:
         else:
             dropped.append(f"purpose: {p.get('key')}")
     rel = data.get("relation")
-    rel = None if rel in ("none", "") else rel
+    rel = rel if isinstance(rel, str) and rel not in ("none", "") else None
     if customer and rel:
         if rel in RELATIONS and textmatch.contains(t.text, rel, min_len=1):
             obs.relation = rel
@@ -151,13 +155,14 @@ def verify(ctx: TurnContext, data: dict) -> Observation:
         obs.denial = bool(data.get("denial"))
         obs.wants_165 = bool(data.get("wants_165"))
         d = data.get("decision")
-        d = None if d in ("none", "") else d
+        d = d if isinstance(d, str) and d not in ("none", "") else None
         if d in DECISIONS:
             obs.decision = d
         elif d:
             dropped.append(f"decision: {d}")
     else:
-        obs.teller_did = [a for a in data.get("teller_did") or [] if a in TELLER_ACTIONS]
+        did = data.get("teller_did") if isinstance(data.get("teller_did"), list) else []
+        obs.teller_did = [a for a in did if isinstance(a, str) and a in TELLER_ACTIONS]
     for f in list(obs.findings):
         rx = REQUIRES.get(f.code)
         if rx and not re.search(rx, t.text):
@@ -189,6 +194,8 @@ class LLMAnalyzer:
             data = parse_json(c.text)
         except (ValueError, json.JSONDecodeError) as e:
             raise LLMError(f"bad JSON from {c.model}: {c.text[:120]}") from e
+        if not isinstance(data, dict):
+            raise LLMError(f"JSON is not an object from {c.model}")
         obs = verify(ctx, data)
         obs.model, obs.latency_ms = c.model, c.latency_ms
         return obs

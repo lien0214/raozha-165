@@ -440,7 +440,7 @@ class Gen:
         if purpose:
             payload["purpose_stated"] = purpose
         self.emit("transfer", u.id, t, payload, actor_id=teller, channel=channel, session_id=session)
-        # 臨櫃 3 萬以上：記一筆關懷提問紀錄（RS-01 範本欄位）
+        # 臨櫃 3 萬以上：記一筆關懷提問記錄（RS-01 範本欄位）
         if channel == "counter" and amount >= 30_000:
             self.emit(
                 "care_check.recorded",

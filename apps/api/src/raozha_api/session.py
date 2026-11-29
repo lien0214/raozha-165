@@ -483,7 +483,7 @@ class Session:
             self.toast("客戶未同意錄音", "consent.declined")
 
     def _start_care(self) -> None:
-        """不分段：同意錄音後直接開始關懷提問，同時建立關懷紀錄（不再等 AI 提議開案）。"""
+        """不分段：同意錄音後直接開始關懷提問，同時建立關懷記錄（不再等 AI 提議開案）。"""
         S = self.S
         n = sum(1 for e in S.events if e["type"] == "case.created")
         self.emit(
@@ -880,7 +880,7 @@ class Session:
         if S.txn_status == "pending":  # 還沒有人決定交易：依結案結果
             status = {"nc_done": "posted", "safe": "posted", "withdrew": "cancelled"}.get(outcome, "held")
             self._settle(status, "teller", R.OUTCOMES[outcome])
-        if S.txn.get("amount", 0) >= 30_000:  # 與 seed 相同：臨櫃 3 萬以上留一筆關懷提問紀錄
+        if S.txn.get("amount", 0) >= 30_000:  # 與 seed 相同：臨櫃 3 萬以上留一筆關懷提問記錄
             self.emit(
                 "care_check.recorded",
                 "teller",
@@ -1175,7 +1175,7 @@ def facts(S: State) -> list[list[str]]:
             f.append(["帳戶狀態", "警示帳戶" if payee["status"] == "alert" else "疑似人頭帳戶", "flag"])
         f.append(
             [
-                "往來紀錄",
+                "往來記錄",
                 "首次往來" if tx.get("first") else f"往來過 {tx.get('times', 0)} 次",
                 "flag" if tx.get("first") else "",
             ]
@@ -1261,7 +1261,7 @@ EVENT_TEXT = {
     "withdrawal": lambda p: f"提領現金 {money(p['amount'])}",
     "time_deposit.terminated": lambda p: f"定存解約 {money(p['amount'])}",
     "time_deposit.paid_out": lambda p: f"定存本金轉入活存 {money(p['amount'])}",
-    "care_check.recorded": lambda p: "留存關懷提問紀錄",
+    "care_check.recorded": lambda p: "留存關懷提問記錄",
     "notification.queued": lambda p: f"排入通知：{p['to'].get('relation') or ''} {p['to'].get('name') or ''}",
     "followup.scheduled": lambda p: f"排定 3 天後電話關懷（{p['followup_id']}）",
     "report.drafted": lambda p: f"AI 草擬警示帳戶通報（{p['report_id']}）",

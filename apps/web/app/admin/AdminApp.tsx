@@ -163,10 +163,10 @@ function Followups({ onError }: { onError: (m: string) => void }) {
               <div className="q-act">
                 <input
                   className="inp"
-                  placeholder="通話紀錄（可留空）"
+                  placeholder="通話記錄（可留空）"
                   value={note[f.followup_id] ?? ""}
                   onChange={(e) => setNote({ ...note, [f.followup_id]: e.target.value })}
-                  aria-label={`${f.customer_name} 通話紀錄`}
+                  aria-label={`${f.customer_name} 通話記錄`}
                 />
                 {Object.entries(FU_RESULT).map(([k, t]) => (
                   <button type="button" key={k} className="btn btn-outline" onClick={() => done(f.followup_id, k)}>
@@ -175,7 +175,7 @@ function Followups({ onError }: { onError: (m: string) => void }) {
                 ))}
               </div>
             ) : (
-              f.note && <p className="q-body muted">紀錄：{f.note}</p>
+              f.note && <p className="q-body muted">記錄：{f.note}</p>
             )}
           </li>
         ))}

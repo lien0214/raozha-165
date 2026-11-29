@@ -99,7 +99,7 @@ function Topbar({ V, presence, connected }: { V: TellerView | null; presence: Pr
       {ctx && V && V.phase !== "none" && (
         <div className="menuwrap">
           <button type="button" className="btn btn-ghost topbtn" onClick={() => ctx.set({ menu: !ctx.ui.menu })}>
-            紀錄 ▾
+            記錄 ▾
           </button>
           {ctx.ui.menu && (
             <div className="menu">
@@ -107,7 +107,7 @@ function Topbar({ V, presence, connected }: { V: TellerView | null; presence: Pr
                 AI 查詢的資料<span>{V.tools.filter((x) => x.auto).length}</span>
               </button>
               <button type="button" onClick={() => ctx.set({ menu: false, drawer: true })}>
-                稽核紀錄<span>{V.events.length}</span>
+                稽核記錄<span>{V.events.length}</span>
               </button>
             </div>
           )}
@@ -127,7 +127,7 @@ function CaseStrip() {
   return (
     <section className="case">
       <div className="kv">
-        <span>關懷紀錄</span>
+        <span>關懷記錄</span>
         <b>{V.case_id || <span className="muted">—</span>}</b>
       </div>
       <div className="kv">
@@ -788,7 +788,7 @@ function VClose() {
       <div className="close-wrap">
         <section className="card">
           <h2>{V.case_id ? "確認結果與理由" : "結束服務（未開案）"}</h2>
-          <p className="lead">會寫入稽核紀錄。不需要標記「確定詐騙」。</p>
+          <p className="lead">會寫入稽核記錄。不需要標記「確定詐騙」。</p>
           <div style={{ display: "grid", gap: 8 }} role="radiogroup">
             {outs.map((o) => (
               <div
@@ -862,7 +862,7 @@ function VClose() {
             </>
           ) : V.declines.length ? (
             <>
-              <h2>不開案紀錄</h2>
+              <h2>不開案記錄</h2>
               <p className="lead">行員有權不開案；AI 的提議與行員理由都會保留。</p>
               <dl className="facts2 wide">
                 {V.declines.map((x, i) => (
@@ -914,7 +914,7 @@ function VClosed({ onNext }: { onNext: () => void }) {
             </div>
             <div className="stat">
               <b>{V.events.length}</b>
-              <span>稽核紀錄</span>
+              <span>稽核記錄</span>
             </div>
           </div>
           <div className="script" style={{ fontSize: 14 }}>
@@ -930,7 +930,7 @@ function VClosed({ onNext }: { onNext: () => void }) {
           )}
           <div className="actions">
             <button type="button" className="btn btn-outline" onClick={() => set({ drawer: true })}>
-              查看稽核紀錄
+              查看稽核記錄
             </button>
             <button type="button" className="btn btn-primary" onClick={onNext}>
               開始下一位客戶
@@ -1268,7 +1268,7 @@ function Drawer() {
   return (
     <aside className="drawer">
       <header>
-        <b>稽核紀錄（{V.events.length}）</b>
+        <b>稽核記錄（{V.events.length}）</b>
         <button type="button" className="btn btn-outline" onClick={() => set({ drawer: false })}>
           關閉
         </button>

@@ -215,7 +215,7 @@ def assess(customer: dict, txn_in: dict) -> tuple[dict, list[dict]]:
         {
             "name": "get_prior_care_cases",
             "args": f"customer={customer['id']}",
-            "res": f"過去關懷提問紀錄 {cares['n'] if cares else 0} 筆",
+            "res": f"過去關懷提問記錄 {cares['n'] if cares else 0} 筆",
         },
     ]
     if payee:

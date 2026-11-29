@@ -194,7 +194,7 @@ def submit_report(report_id: str, body: ReportSubmitIn) -> dict:
 
 @app.get("/api/notifications")
 def notifications(limit: int = Query(50, ge=1, le=500)) -> list[dict]:
-    """通知紀錄（「模擬家人手機」頁讀這裡）。"""
+    """通知記錄（「模擬家人手機」頁讀這裡）。"""
     return repo.list_notifications(limit)
 
 

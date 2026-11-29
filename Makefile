@@ -1,7 +1,7 @@
 # 饒炸165 常用指令（在 repo 根目錄執行）
 COMPOSE = docker compose -f infra/compose.yml
 
-.PHONY: up up-lan up-gpu down reset seed psql test test-seed test-db test-common test-agent test-api test-asr test-web e2e lint safety contracts ci dev-api dev-web
+.PHONY: up up-lan up-gpu down reset seed psql test test-seed test-db test-common test-agent test-api test-asr test-web test-bank-app e2e lint safety contracts ci dev-api dev-web
 
 up:            ## 起 db + migrate + api + web
 	$(COMPOSE) up -d --build
@@ -22,7 +22,7 @@ seed:          ## 產生模擬資料並灌進本機資料庫
 psql:          ## 進資料庫（用 db 容器裡的 psql）
 	$(COMPOSE) exec db psql -U raozha -d raozha
 
-test: test-seed test-db test-common test-agent test-api test-asr test-web   ## 單元＋整合測試（test-db 需要 make up）
+test: test-seed test-db test-common test-agent test-api test-asr test-web test-bank-app   ## 單元＋整合測試（test-db 需要 make up）
 test-seed:     ## 模擬資料產生器（不需要資料庫）
 	uv run -q --no-project --with pytest pytest -q db/seed/tests
 test-db:       ## schema 整合測試（開臨時資料庫，跑完刪掉）
@@ -37,6 +37,9 @@ test-asr:
 	cd apps/asr && uv run pytest -q
 test-web:
 	cd apps/web && npm run -s typecheck && npm test && npm run -s build
+
+test-bank-app: ## 手機銀行 app（模擬）：型別檢查
+	cd apps/bank-app && npx tsc --noEmit
 
 e2e:           ## 起整套、灌資料、跑 Playwright
 	$(MAKE) up seed

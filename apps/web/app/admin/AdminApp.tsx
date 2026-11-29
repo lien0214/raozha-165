@@ -6,9 +6,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Toasts } from "@/components/common";
 import { getJSON, money, postJSON, useCounter } from "@/lib/api";
-import type { CounterRow, Followup, Insights, Report, SupervisorView } from "@/lib/types";
+import type { CounterRow, Followup, Insights, PhoneTask, Report, SupervisorView } from "@/lib/types";
 
-type Tab = "counters" | "followups" | "reports" | "insights";
+type Tab = "counters" | "calls" | "followups" | "reports" | "insights";
 const PHASE: Record<string, string> = {
   idle: "空閒",
   consent: "等待錄音同意",
@@ -120,6 +120,79 @@ function Counters({ rows }: { rows: CounterRow[] }) {
       </div>
       <Review key={code} code={code} />
     </>
+  );
+}
+
+function PhoneTasks({ rows, onError }: { rows: CounterRow[]; onError: (m: string) => void }) {
+  /* 手機銀行轉帳被暫停 → 待撥電話。按「撥打」會在選的櫃台開一個電話服務（行員畫面照常）。 */
+  const { data, reload } = usePoll<PhoneTask[]>("/api/phone-tasks", 3000, onError);
+  const free = rows.filter((r) => !r.active).map((r) => r.code);
+  const [ctr, setCtr] = useState<Record<string, string>>({});
+  const start = async (t: PhoneTask) => {
+    const code = ctr[t.task_id] ?? free[0];
+    if (!code) return onError("沒有空的櫃台");
+    try {
+      await postJSON(`/api/phone-tasks/${t.task_id}/start`, { counter: code });
+      reload();
+    } catch (e) {
+      onError(`無法開始：${(e as Error).message}`);
+    }
+  };
+  if (!data) return null;
+  if (!data.length)
+    return (
+      <section className="card">
+        <h2>沒有待撥電話</h2>
+        <p className="lead">手機銀行的轉帳被暫停時，會排進這裡。</p>
+      </section>
+    );
+  return (
+    <section className="card">
+      <h2>待撥電話（手機銀行轉帳暫停）</h2>
+      <ul className="queue">
+        {data.map((t) => (
+          <li key={t.task_id} className={t.status === "open" ? "open" : "done"}>
+            <div className="q-head">
+              <b>
+                {t.customer_name}
+                {t.phone ? `・${t.phone}` : ""}
+              </b>
+              <span className="muted">
+                {t.task_id}・{day(t.created_at)}
+              </span>
+              {t.status !== "open" && <span className="pill off">已撥打（{t.phone_session_id}）</span>}
+            </div>
+            <ul className="q-body">
+              {t.rules.map((r) => (
+                <li key={r.code}>
+                  <b>{r.label}</b>：{r.detail}
+                </li>
+              ))}
+            </ul>
+            <p className="q-body muted">{t.context}</p>
+            {t.status === "open" && (
+              <div className="q-act">
+                <select
+                  className="inp"
+                  aria-label="要在哪個櫃台撥打"
+                  value={ctr[t.task_id] ?? free[0] ?? ""}
+                  onChange={(e) => setCtr({ ...ctr, [t.task_id]: e.target.value })}
+                >
+                  {free.map((c) => (
+                    <option key={c} value={c}>
+                      櫃台 {c}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn-primary" disabled={!free.length} onClick={() => start(t)}>
+                  撥打
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -342,6 +415,7 @@ export default function AdminApp() {
   const waiting = rows?.filter((r) => r.review === "pending").length ?? 0;
   const tabs: [Tab, string][] = [
     ["counters", waiting ? `櫃台（${waiting} 待覆核）` : "櫃台"],
+    ["calls", "待撥電話"],
     ["followups", "電話關懷"],
     ["reports", "通報"],
     ["insights", "SOP 回饋"],
@@ -365,6 +439,7 @@ export default function AdminApp() {
       <main className="main center admin">
         <div className="admin-wrap">
           {tab === "counters" && rows && <Counters rows={rows} />}
+          {tab === "calls" && rows && <PhoneTasks rows={rows} onError={onError} />}
           {tab === "followups" && <Followups onError={onError} />}
           {tab === "reports" && <Reports onError={onError} />}
           {tab === "insights" && <InsightsTab onError={onError} />}

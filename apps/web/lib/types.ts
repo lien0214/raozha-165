@@ -220,3 +220,17 @@ export interface Insights {
   cases: { proposed: number; opened: number; declined: number };
   transactions: { status: string; n: number; amount: number }[];
 }
+
+/** 手機銀行轉帳被暫停後的待撥電話（GET /api/phone-tasks） */
+export interface PhoneTask {
+  task_id: string;
+  user_id: string;
+  customer_name: string;
+  phone: string | null;
+  transfer_id: string;
+  rules: { code: string; label: string; detail: string; basis: string; source: string }[];
+  context: string;
+  created_at: string;
+  phone_session_id: string | null;
+  status: "open" | "started";
+}

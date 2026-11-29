@@ -223,4 +223,4 @@ def test_migration_down_then_up(dburl):
         assert one(c, "select count(*) from information_schema.tables where table_schema='public'")[0] == 0
         for m in MIGRATIONS:
             c.execute(up_sql(m))
-        assert one(c, "select count(*) from information_schema.views where table_schema='public'")[0] == 10
+        assert one(c, "select count(*) from information_schema.views where table_schema='public'")[0] == 14  # 0001: 4、0002: 5、0003: 1、0004: 4

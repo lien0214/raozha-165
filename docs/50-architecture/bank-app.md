@@ -1,0 +1,78 @@
+---
+id: arch.bank-app
+title: 手機銀行 app（模擬）與電話通路：轉帳暫停 → 行員打電話關懷
+version: 0.1
+status: draft
+last_updated: 2026-11-30
+source: 2026-11-29 討論：「mock 一個網路銀行的手機 app，把走通話的路線做在那裡；行員介面不變」「暫停條件用有據可查的規則，不用樹模型」
+audience: [product, engineering]
+tags: [mobile, cross-channel, telephony, hold-rules]
+related: [50-architecture/cross-channel.md, 50-architecture/telephony.md, 50-architecture/guided-care.md]
+---
+
+# 手機銀行 app（模擬）與電話通路
+
+## Demo 主線
+
+```
+第 0 天  臨櫃：客戶要領現交給「專員」→ 引導提問 → 客戶撤回 → 結案
+          └─ risk.flagged（watch，72 小時）
+第 1 天  手機銀行 app：同一位客戶轉 30 萬給新收款人
+          └─ 暫停規則命中 → channel.transfer.held、phone_task.created
+          └─ app 顯示「需要跟您確認一下，行員會打電話給您；確認之前錢不會轉出去」
+主管     管理頁「待撥電話」→ 選櫃台 → 撥打 → 開電話服務（channel = phone）
+行員     原本的畫面：交易訊號帶出「手機銀行暫停：…」與第 0 天的摘要；口頭同意 → 關懷提問
+結果     撤回／暫緩／照辦 → transaction.*（ref = 轉帳編號）→ app 自動更新成「已取消（錢還在帳戶裡）」等
+```
+
+## 元件
+
+| 部分 | 位置 | 說明 |
+|---|---|---|
+| 手機銀行 app | `apps/bank-app`（Expo React Native） | 虛構的「示範銀行」。登入（選模擬客戶）、首頁、轉帳、確認、結果（每 3 秒更新） |
+| 暫停規則 | `apps/api/src/raozha_api/hold_rules.py` | 5 條決定性規則，每條附依據與出處；`GET /api/hold-rules` |
+| 手機銀行 API | `apps/api/src/raozha_api/mobile.py` | `/api/mobile/...`、`/api/phone-tasks`、`/api/customers/{id}/risk` |
+| 狀態 | `db/migrations/0004_cross_channel.sql` | `customer_risk`、`payee_watch`、`mobile_transfers`、`phone_tasks` views |
+| 主管端 | `apps/web/app/admin` 「待撥電話」分頁 | 選空的櫃台撥打 |
+| 行員端 | 不變 | 電話服務本來就有（口頭同意、phone 通路） |
+
+## 暫停規則（v1）
+
+不用模型：沒有公開的交易層級資料（165 儀錶板沒有開放下載；data.gov.tw 只有 PDF 概況），用模擬資料訓練只會學回我們自己寫的規則。每一條都要能在報告時說出依據。
+
+| 代碼 | 條件 | 依據 |
+|---|---|---|
+| `COUNTER_HOLD` | 72 小時內臨櫃主管覆核後暫緩 → 任何轉帳 | 跨通路接力設計；72 小時對齊結案後 3 天電話關懷 |
+| `COUNTER_WATCH` | 72 小時內臨櫃撤回／暫緩 → 轉給同一收款人，或新收款人 3 萬元以上 | 同上 |
+| `PAYEE_LISTED` | 收款帳戶已列警示或疑似人頭 | 金管會「約定轉入帳號灰名單通報平台」（113 年 4 月上線首月關懷 6,170 筆，1,196 筆未續辦） |
+| `PAYEE_MANY` | 個人帳戶 7 天內有其他客戶轉入或要求轉入（公司行號不算） | 灰名單平台以「被約定次數」為風險資訊 |
+| `ELDER_NEW_LARGE` | 60 歲以上、首次往來、金額 ≥ 3 萬且高於過去一年最高與 P95 的 3 倍 | 內政統計通報（115 年 1–6 月）：60 歲以上被害人以投資詐欺最多；刑事局 114 上半年假檢警每案平均財損近 200 萬 |
+
+公開資料能支持的只有年齡、性別、手法比例；網銀／ATM／臨櫃各自占比、金額分布、時段都沒有公布，所以門檻沿用臨櫃觸發條件，不另外編造。
+
+給客戶看的只有「需要跟您確認一下」，不顯示規則內容（避免被詐團教客戶怎麼繞過，也避免指控語氣）。
+
+## App 內語音通話（M3，未做）
+
+行員開電話服務 → app 跳出來電畫面 → 雙向語音走 WebSocket：
+
+- 客戶聲音：app 麥克風 → 降到 8 kHz（模擬電話音質，見 `telephony.md` 的實測）→ `asr.pump`
+- 行員聲音：行員瀏覽器麥克風本來就送到 api → api 轉送給 app 播放（行員介面不用改）
+
+限制：即時串流麥克風 PCM 需要原生音訊模組，Expo Go 不支援，要 development build：
+
+- 本機編譯：iOS 需要 Xcode（目前開發機沒有）；Android 需要 Android Studio
+- 或 EAS 雲端編譯：需要 Expo 帳號（要由使用者自己申請）
+
+## 在手機上跑
+
+```bash
+make up-lan                         # api 開放給區網（只放模擬資料；不要在公共 Wi-Fi 上開）
+cd apps/bank-app && npm install
+EXPO_PUBLIC_API_URL=http://<電腦的區網 IP>:8000 npx expo start   # iPhone 用 Expo Go 掃 QR code
+npx expo start --web                # 沒有手機時，用瀏覽器預覽（localhost:8081）
+```
+
+## 待確認（法遵）
+
+- 暫停網銀轉帳、跨通路共用風險標記的依據與告知義務：見 `cross-channel.md`，未確認前不宣稱符合任何法規。

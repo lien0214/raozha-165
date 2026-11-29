@@ -81,7 +81,7 @@ def lookup_payee(customer_id: str, account: str) -> dict | None:
         return None
     r = _one(
         """select u.id from users u, jsonb_array_elements(u.profile->'accounts') a
-           where u.kind in ('counterparty', 'relative') and a->>'no' = %s limit 1""",
+           where u.kind in ('counterparty', 'relative') and regexp_replace(a->>'no', '\\D', '', 'g') = %s limit 1""",
         (acct,),
     )
     if not r:
@@ -254,7 +254,7 @@ def hold_rule_list() -> list[dict]:
 
 
 class StartCallIn(BaseModel):
-    counter: str = Field(pattern="^[0-9A-Z]{2,3}$")
+    counter: str = Field(pattern="^[0-9A-Za-z]{2,12}$")
 
 
 @router.post("/api/phone-tasks/{task_id}/start", status_code=201)

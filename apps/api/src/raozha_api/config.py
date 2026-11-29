@@ -8,7 +8,8 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql://raozha:raozha-dev@localhost:5432/raozha"
     asr_url: str = "ws://localhost:8100"  # apps/asr 的位址
-    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    # 3000：web；8081：手機銀行 app 的網頁預覽（expo start --web）。手機 app 本身不送 Origin，不受 CORS 限制。
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8081"]
 
     # 電話端口（Twilio）：沒設定就不能用；見 docs/50-architecture/telephony.md
     public_url: str = ""  # 對外的 https 網址（Twilio 要連得到），例如 cloudflared tunnel

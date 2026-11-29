@@ -172,6 +172,13 @@ def test_counter_withdrawal_flags_next_day_mobile_transfer(client, code):
 def test_mobile_lookup_and_validation(client):
     cust = next(calm_customers(client))
     assert client.get(f"/api/mobile/{cust['id']}/payees/lookup?account=123").status_code == 404
+    from raozha_api import repo
+
+    p = next(x for x in cust["payees"] if x["kind"] == "counterparty")
+    raw = repo.payee_account(p["id"])  # 例如 902-6090787587（有連字號）
+    for typed in (raw, raw.replace("-", "")):
+        r = client.get(f"/api/mobile/{cust['id']}/payees/lookup", params={"account": typed})
+        assert r.status_code == 200 and r.json()["id"] == p["id"]
     assert (
         client.post(f"/api/mobile/{cust['id']}/transfers", json={"payee_id": "NOPE", "amount": 10}).status_code == 422
     )

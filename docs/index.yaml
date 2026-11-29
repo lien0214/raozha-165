@@ -63,6 +63,7 @@ documents:
   - { id: arch.agent-design,           path: 50-architecture/agent-design.md,           title: Agent 設計：SOP 圖＋決定性 harness＋LLM 負責理解, nature: draft }
   - { id: arch.telephony,              path: 50-architecture/telephony.md,              title: 電話與通知端口：Twilio 電話、LINE 通知、模擬家人手機, nature: draft, impl: apps/api/src/raozha_api/telephony.py }
   - { id: arch.cross-channel,          path: 50-architecture/cross-channel.md,          title: 跨通路接力：臨櫃風險交給網銀／ATM／電話接手, nature: draft }
+  - { id: arch.bank-app,              path: 50-architecture/bank-app.md,              title: 手機銀行 app（模擬）與電話通路：轉帳暫停 → 行員打電話關懷, nature: draft, impl: apps/bank-app }
   - { id: arch.deployment-options,     path: 50-architecture/deployment-options.md,     title: 部署方案與 infra 資源需求, nature: draft }
   - { id: decisions.adr-002,           path: 90-decisions/ADR-002-asr-taiwan-tongues.md, title: ADR-002 語音辨識採用 Taiwan-Tongues-ASR-CE, status: deprecated }
   - { id: decisions.adr-003,           path: 90-decisions/ADR-003-asr-breeze-26.md,     title: ADR-003 語音辨識改用 Breeze-ASR-26（取代 ADR-002）, status: approved }

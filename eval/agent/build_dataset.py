@@ -17,6 +17,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -27,9 +28,9 @@ sys.path.insert(0, HERE)
 from plans import STYLES  # noqa: E402
 from raozha_agent.llm import parse_json  # noqa: E402
 from raozha_agent.providers import OpenAICompatible  # noqa: E402
-from raozha_agent.rules import CUSTOMER_DETECT  # noqa: E402
+from raozha_agent.rules import CUSTOMER_DETECT, PURPOSE_RX  # noqa: E402
 from raozha_common import textmatch  # noqa: E402
-from raozha_common.catalog import CONVERSATION_CODES, PATTERNS, PURPOSES  # noqa: E402
+from raozha_common.catalog import CONVERSATION_CODES, PATTERNS, PURPOSES, RELATIONS  # noqa: E402
 
 DATA = os.path.join(HERE, "../../data")
 # 依 165 官方分類細分（臨櫃常見的排前面）
@@ -148,16 +149,30 @@ def C(say, codes=(), **kw):
     return {"sp": "C", "say": say, "codes": list(codes), **kw}
 
 
+def who(c: dict, default: str) -> str:
+    imp = (c.get("impersonated") or "").strip()
+    return default if imp in ("", "沒有", "無", "none") else imp
+
+
+REMOTE_GROUPS = {"假冒檢警", "假冒親友", "盜用帳號", "解除分期", "假冒銀行電信客服"}
+
+
+def online_say(c: dict) -> str:
+    if GROUP.get(c["scam_type"]) in REMOTE_GROUPS:
+        return "說你跟對方都只用 LINE 或電話聯絡，從來沒有當面見過（用「對方」稱呼，不要說對方的職稱）"
+    return "說你跟對方是在網路上認識的、沒見過面（用「對方」稱呼，不要說對方的職稱）"
+
+
 REVEAL = {
-    "AUTHORITY_CLAIM": lambda c: f"說出是誰叫你辦的：對方自稱是「{c['impersonated']}」",
+    "AUTHORITY_CLAIM": lambda c: f"說出是誰叫你辦的：對方自稱是「{who(c, '公家機關的人')}」",
     "SECRECY_REQUEST": lambda c: "說對方交代這件事不能讓家人或別人知道",
     "SAFE_ACCOUNT": lambda c: "說錢是要轉到對方說的監管／安全帳戶保管，之後會還",
     "CASH_HANDOVER": lambda c: "說錢領出來之後要交給會來拿的人",
     "URGENCY": lambda c: "轉述對方催你今天一定要辦，不然會有嚴重後果（用「對方」稱呼）",
     "PRE_WARNED": lambda c: "說對方事先交代你，銀行的人問的話要怎麼回答",
-    "FAMILY_EMERGENCY": lambda c: f"說「{c['impersonated']}」出事了急著要用錢",
+    "FAMILY_EMERGENCY": lambda c: f"說「{who(c, '一位親友')}」出事了急著要用錢",
     "NEW_PHONE": lambda c: "說對方最近換了新的電話號碼或 LINE",
-    "ONLINE_ONLY": lambda c: "說你跟對方是在網路上認識的、沒見過面（用「對方」稱呼，不要說對方的職稱）",
+    "ONLINE_ONLY": online_say,
     "HIGH_RETURN": lambda c: "說對方保證這個投資一定會賺、報酬很高",
 }
 PROBE = {  # 行員在揭露前問的話
@@ -189,27 +204,51 @@ def pick_codes(card: dict) -> list[str]:
     return codes[:MAX_REVEALS]
 
 
+def cover_purpose(card: dict) -> str | None:
+    """用途標籤：掩飾說法經規則確認才標（LLM 選的代碼常跟說法對不上，寧可不標）。"""
+    phrase = card.get("cover_phrase") or ""
+    found = next((k for k, (_, rx) in PURPOSE_RX.items() if re.search(rx, phrase)), None)
+    if found:
+        return found
+    return None if phrase else None
+
+
+def relation_of(card: dict, rng: random.Random) -> str | None:
+    imp = card.get("impersonated") or ""
+    hit = max((r for r in RELATIONS if r in imp), key=len, default=None)  # 假冒的是誰就標誰
+    if hit:
+        return hit
+    if card["scam_type"] in RELATIVE_OF:
+        return rng.choice(RELATIVE_OF[card["scam_type"]])
+    return None
+
+
 def script_scam(card: dict, rng: random.Random) -> dict:
     beats = [T("請問這筆錢要做什麼用的呢？", "askPurpose")]
-    purpose = card["cover_purpose"] if card["cover_purpose"] in PURPOSES and card["cover_purpose"] != "none" else None
-    relation = None
-    if card["scam_type"] in RELATIVE_OF:
-        relation = rng.choice(RELATIVE_OF[card["scam_type"]])
+    purpose = cover_purpose(card)
+    relation = relation_of(card, rng) if GROUP.get(card["scam_type"]) in ("假冒親友", "盜用帳號") else None
+    if relation and card.get("impersonated") in ("", "沒有", None):
+        card = {**card, "impersonated": relation}
     if purpose or card.get("cover_phrase"):
         say = f"用被教好的說法回答用途：「{card['cover_phrase'] or PURPOSES.get(purpose or '', '')}」，不要透露其他事"
         beats.append(C(say, purpose=purpose, relation=relation))
     else:
-        beats.append(C("含糊地說是自己要用的，不想多說", purpose="other"))
+        beats.append(C("含糊地說是自己要用的，不想多說"))  # 沒說出用途 → 不標
     codes = pick_codes(card)
     rng.shuffle(codes)
-    first = True
+    first, used = True, set()
     for code in codes:
-        if code in PROBE and (first or rng.random() < 0.5):
-            beats.append(PROBE[code])
+        probe = PROBE.get(code)
+        if probe and code == "ONLINE_ONLY" and GROUP.get(card["scam_type"]) in REMOTE_GROUPS:
+            probe = T("您跟對方平常都怎麼聯絡的呢？", "askContact")
+        if probe and probe["say"] not in used and (first or rng.random() < 0.5):
+            beats.append(probe)
+            used.add(probe["say"])
         elif first:
             beats.append(T("可以再多跟我說一點嗎？"))
         first = False
-        beats.append(C(REVEAL[code](card), [code]))
+        rel_here = relation if code == "FAMILY_EMERGENCY" and relation and not any(b.get("relation") for b in beats) else None
+        beats.append(C(REVEAL[code](card), [code], relation=rel_here))
     if rng.random() < 0.5 or "FAMILY_EMERGENCY" in codes:
         beats.append(T("要不要先打給您家人問一下？", "callFamily"))
         if "FAMILY_EMERGENCY" in codes or "NEW_PHONE" in codes:
@@ -319,6 +358,57 @@ async def realize(llm, did, script, style, scenario, sem, meta):
     return {"id": did, "style": style, "turns": turns, "should_propose": script["should_propose"], "final_decision": script["final_decision"], "harness_expect": [], "review": review, **meta}
 
 
+COVER_VARIANTS = ["說是自己要用的", "說是要給家人用的，細節不方便講", "說是之前就講好要付的一筆錢", "說是幫朋友處理一件事"]
+
+
+def export_scripts(cards, n_parts, out_dir):
+    """每張卡只用一次（每段都是不同的案例），類別盡量平均，風格輪流。"""
+    from collections import defaultdict as _dd
+
+    by_type = _dd(list)
+    for c in cards:
+        if pick_codes(c) and c["scam_type"] != "其他" and len(by_type[c["scam_type"]]) < 30:  # 每類最多 30，避免單一類別過多
+            by_type[c["scam_type"]].append(c)
+    # 輪流從每個類別拿一張，直到拿完（少的類別拿完就停，不重複）
+    order, k = [], 0
+    while any(by_type.values()):
+        for t in sorted(by_type):
+            if by_type[t]:
+                order.append(by_type[t].pop(0))
+        k += 1
+    styles = list(STYLES)
+    scripts = []
+    for i, card in enumerate(order):
+        did = f"scam.{card['card_id']}"
+        rng = random.Random(did)
+        sc = script_scam(card, rng)
+        for b in sc["beats"]:  # 沒有掩飾說法時換著說，避免每段都一樣
+            if b["sp"] == "C" and b["say"].startswith("含糊地說是自己要用的"):
+                b["say"] = rng.choice(COVER_VARIANTS) + "，不想多說"
+        split = "test" if int(hashlib.sha1(card["card_id"].encode()).hexdigest(), 16) % 10 < 4 else "dev"
+        scripts.append(
+            {
+                "id": did,
+                "style": styles[i % len(styles)],
+                "scenario": card["summary"],
+                "impersonated": card["impersonated"],
+                "beats": sc["beats"],
+                "meta": {"kind": "scam", "split": split, "scam_type": card["scam_type"], "category": card["scam_type"], "group": GROUP.get(card["scam_type"], "其他"),
+                         "card_id": card["card_id"], "source": card["source"], "url": card["url"], "title": card["title"], "should_propose": True, "final_decision": sc["final_decision"],
+                         "payee_kind": "none" if card["channel"] == "cash" else "person", "txn_type": "withdrawal" if card["channel"] == "cash" else "transfer",
+                         "amount": rng.choice([150_000, 300_000, 500_000, 800_000, 1_200_000])},
+            }
+        )
+    os.makedirs(os.path.join(out_dir, "parts"), exist_ok=True)
+    size = math.ceil(len(scripts) / n_parts)
+    for p in range(n_parts):
+        with open(os.path.join(out_dir, f"parts/scam_scripts_{p}.json"), "w", encoding="utf-8") as f:
+            json.dump(scripts[p * size : (p + 1) * size], f, ensure_ascii=False, indent=1)
+    from collections import Counter
+
+    print(f"exported {len(scripts)} unique scam scripts in {n_parts} parts:", Counter(s["meta"]["scam_type"] for s in scripts))
+
+
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://localhost:8200/v1")
@@ -326,6 +416,7 @@ async def main():
     ap.add_argument("--scam", type=int, default=180)
     ap.add_argument("--legit", type=int, default=100)
     ap.add_argument("--reuse-cards", action="store_true")
+    ap.add_argument("--export-scripts", type=int, default=0, help="不呼叫 LLM：把詐騙劇本（每張情境卡只用一次）切成 N 份輸出給 subagent 寫句子")
     a = ap.parse_args()
     llm = OpenAICompatible(a.base_url, a.model, extra_body={"chat_template_kwargs": {"enable_thinking": False}}, timeout_s=120)
     writer = OpenAICompatible(a.base_url, a.model, extra_body={"chat_template_kwargs": {"enable_thinking": False}}, timeout_s=120, temperature=0.9)
@@ -343,6 +434,9 @@ async def main():
             for c in cards:
                 f.write(json.dumps(c, ensure_ascii=False) + "\n")
     print(f"cards: {len(cards)}")
+    if a.export_scripts:
+        export_scripts(cards, a.export_scripts, out_dir)
+        return
 
     styles = list(STYLES)
     jobs = []

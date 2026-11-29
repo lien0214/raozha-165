@@ -267,6 +267,9 @@ def score(mode, runs, dialogues):
             fields["scam_proposed"] += proposed_at is not None
             if proposed_at is not None:
                 fields["proposal_turn_sum"] += proposed_at + 1
+        elif d.get("ambiguous"):  # 正常但真的有警訊的情境：提議不算錯，單獨統計
+            fields["ambiguous_n"] += 1
+            fields["ambiguous_proposed"] += proposed_at is not None
         else:
             fields["legit_n"] += 1
             fields["legit_false_proposal"] += proposed_at is not None
@@ -290,6 +293,7 @@ def score(mode, runs, dialogues):
         "scam_proposal_recall": fields["scam_proposed"] / max(1, fields["scam_n"]),
         "proposal_turn_mean": fields["proposal_turn_sum"] / max(1, fields["scam_proposed"]),
         "legit_false_proposal_rate": fields["legit_false_proposal"] / max(1, fields["legit_n"]),
+        "ambiguous_proposed": f"{fields['ambiguous_proposed']}/{fields['ambiguous_n']}",
         "harness_recall": fields["harness_ok"] / max(1, fields["harness_n"]),
         "llm_latency_p50": statistics.median(lat) if lat else None,
         "llm_latency_p95": sorted(lat)[int(len(lat) * 0.95) - 1] if len(lat) > 1 else None,
@@ -399,6 +403,7 @@ async def main():
         "scam_proposal_recall",
         "proposal_turn_mean",
         "legit_false_proposal_rate",
+        "ambiguous_proposed",
         "harness_recall",
         "llm_latency_p50",
         "llm_latency_p95",

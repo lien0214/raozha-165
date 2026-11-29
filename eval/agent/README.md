@@ -8,6 +8,7 @@
 | `gen_dialogues.py` | 依劇本讓 LLM 寫出客戶的話（3 種風格：口語、台語腔、語音辨識錯字；2 個版本：dev／test）→ `data/agent-eval/dialogues.jsonl` |
 | `gold.yaml` | **人工撰寫**的黃金集（9 段，刻意寫得比較難）；不拿來調參，只用來檢查「同一個模型出題又作答」的偏誤 |
 | `run_eval.py` | 在程式內跑 harness（不需要資料庫），算 Agent 層與系統層指標；LLM 回覆有快取 |
+| `reflect.py` | 讀評測錯誤，請 LLM 提出定義／例句修改建議 → 給人審核的報告（不改檔） |
 | `ITERATIONS.md` | 每一輪改了什麼、數字怎麼變 |
 
 ```bash

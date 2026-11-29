@@ -53,8 +53,11 @@ TXN = {
 RELATIVES = ["兒子", "女兒", "孫子", "孫女", "外孫", "姪子"]
 
 
-def customer_and_txn(plan: str):
+def customer_and_txn(plan: str, override: dict | None = None):
     kind, amount, source, payee_kind, payee_rel = TXN.get(plan, ("transfer", 300_000, "savings", "person", None))
+    if override:  # 真實案例改寫的對話自己帶交易資訊
+        kind, amount = override.get("txn_type", kind), override.get("amount", amount)
+        payee_kind = {"none": None, "relative": "person"}.get(override.get("payee_kind"), override.get("payee_kind", payee_kind))
     relatives = [
         {"id": f"R{i:03d}", "name": f"家人{i}", "relation": r, "designated": r == "兒子", "account": "9-1"}
         for i, r in enumerate(RELATIVES)
@@ -162,7 +165,7 @@ class TurnResult:
 
 
 async def run_dialogue(d: dict, agent: Agent):
-    customer, txn = customer_and_txn(d["plan"])
+    customer, txn = customer_and_txn(d.get("plan", ""), d if "payee_kind" in d else None)
     clock = itertools.count(1000, 5)
     s = Session.start("SES-EV-" + d["id"], "EV", "S0001", customer, txn, [], clock=lambda: next(clock), agent=agent)
     s.command("customer", "consent", {"yes": True})
@@ -338,7 +341,7 @@ def fmt(v):
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data")
-    ap.add_argument("--gold")
+    ap.add_argument("--gold", action="append", default=[], help="人工黃金集或 realcases.yaml（可給多個）")
     ap.add_argument("--split", default="dev")
     ap.add_argument("--modes", default="rules,llm,hybrid")
     ap.add_argument("--base-url", default="http://localhost:8200/v1")
@@ -351,8 +354,8 @@ async def main():
     dialogues = []
     if a.data:
         dialogues += [d for d in map(json.loads, open(a.data, encoding="utf-8")) if a.split in ("all", d["split"])]
-    if a.gold:
-        dialogues += load_gold(a.gold)
+    for g in a.gold:
+        dialogues += load_gold(g)
     provider = CachedProvider(
         OpenAICompatible(
             a.base_url, a.model, extra_body={"chat_template_kwargs": {"enable_thinking": False}}, timeout_s=60

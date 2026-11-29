@@ -80,7 +80,10 @@ class Hub:
                 except Exception:  # noqa: BLE001 — 斷線的 socket 直接移除
                     socks.discard(ws)
 
-    async def start(self, code: str, customer_id: str, txn_in: dict, channel: str = "counter") -> dict:
+    async def start(
+        self, code: str, customer_id: str, txn_in: dict, channel: str = "counter", handoff: dict | None = None
+    ) -> dict:
+        """handoff：其他通路交過來的服務（手機銀行轉帳被暫停 → 電話），帶入 ref、訊號與查詢結果。"""
         c = await self.counter(code)
         async with c.lock:
             if c.session and c.session.S.phase != "closed":
@@ -89,6 +92,10 @@ class Hub:
             if not customer:
                 raise ValueError("unknown customer")
             txn, lookups = await asyncio.to_thread(repo.assess, customer, txn_in)
+            if handoff:
+                txn["ref"] = handoff["ref"]
+                txn["signals"] = handoff.get("signals", []) + txn["signals"]
+                lookups = handoff.get("lookups", []) + lookups
             sid = f"SES-{code}-{uuid.uuid4().hex[:6]}"
             s = Session.start(sid, code, TELLER_ID, customer, txn, lookups, channel=channel, agent=self.agent)
             events, toasts = s.flush()

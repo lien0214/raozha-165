@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket,
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import repo, telephony
+from . import mobile, repo, telephony
 from . import rules as R
 from .asr import SPEAKER, bridge
 from .config import settings
@@ -15,6 +15,7 @@ from .session import CommandError
 logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="raozha-api", version="0.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
+app.include_router(mobile.router)
 
 
 @app.get("/api/health")

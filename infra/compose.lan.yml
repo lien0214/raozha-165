@@ -1,0 +1,6 @@
+# 只在 demo 時用：讓同一個區網的手機（手機銀行 app）連到 api。
+# 用法：make up-lan（平常的 make up 仍只開在 127.0.0.1）
+# 注意：只放模擬資料；不要在公共 Wi-Fi 上開。
+services:
+  api:
+    ports: !override ["0.0.0.0:8000:8000"]

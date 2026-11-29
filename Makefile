@@ -1,10 +1,13 @@
 # 饒炸165 常用指令（在 repo 根目錄執行）
 COMPOSE = docker compose -f infra/compose.yml
 
-.PHONY: up up-gpu down reset seed psql test test-seed test-db test-common test-agent test-api test-asr test-web e2e lint safety contracts ci dev-api dev-web
+.PHONY: up up-lan up-gpu down reset seed psql test test-seed test-db test-common test-agent test-api test-asr test-web e2e lint safety contracts ci dev-api dev-web
 
 up:            ## 起 db + migrate + api + web
 	$(COMPOSE) up -d --build
+up-lan:        ## demo 用：api 開放給同一個區網的手機（手機銀行 app）；只放模擬資料
+	$(COMPOSE) -f infra/compose.lan.yml up -d --build
+	@echo "手機 app 的 API 位址：http://$$(ipconfig getifaddr en0):8000"
 up-gpu:        ## 連 asr 一起起（需要 NVIDIA GPU）
 	$(COMPOSE) --profile gpu up -d --build
 down:

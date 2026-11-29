@@ -248,6 +248,9 @@ def has(S: State, code: str) -> bool:
     return code in S.patterns
 
 
+RISK_FLAG_HOURS = 72  # 對齊結案後 3 天電話關懷
+
+
 def conv_patterns(S: State) -> list[str]:
     return [c for c in S.pattern_order if R.PATTERNS[c][1] in R.TRIGGER_SRC]
 
@@ -891,7 +894,26 @@ class Session:
             )
         for f in follows:
             getattr(self, f"_follow_{f}")(reason, outcome)
+        self._flag_risk(outcome)
         self.emit("session.closed", "teller", outcome=outcome, reason=reason, follows=follows)
+
+    def _flag_risk(self, outcome: str) -> None:
+        """跨通路接力：臨櫃有疑點的結案，留一筆 72 小時的風險標記，給手機銀行等其他通路查（cross-channel.md）。"""
+        S = self.S
+        if not S.case_id or not (
+            outcome in ("withdrew", "held", "escalated") or (outcome == "unresolved" and S.level >= 2)
+        ):
+            return
+        self.emit(
+            "risk.flagged",
+            "system",
+            level="hold" if outcome == "escalated" else "watch",
+            reasons=conv_patterns(S),
+            payee_id=(S.txn.get("payee") or {}).get("id"),
+            case_id=S.case_id,
+            outcome=outcome,
+            expires_at=_iso(S.t + RISK_FLAG_HOURS * 3600),
+        )
 
     # ---- 交易真的入帳／撤回／暫緩
     def _settle(self, status: str, by: str, why: str) -> None:
@@ -900,7 +922,8 @@ class Session:
             return
         if status == "posted":
             self._post()
-        self.emit(f"transaction.{status}", by, by=by, reason=why, amount=S.txn.get("amount"))
+        ref = {"ref": S.txn["ref"]} if S.txn.get("ref") else {}  # 手機銀行轉帳被暫停後的電話服務
+        self.emit(f"transaction.{status}", by, by=by, reason=why, amount=S.txn.get("amount"), **ref)
 
     def _post(self) -> None:
         """金流事件的 payload 慣例見 db/migrations/0001：account／amount／direction。"""
@@ -925,6 +948,7 @@ class Session:
                 to_account=L.get("to_account"),
                 to_name=payee.get("name"),
                 purpose_stated=purpose,
+                **({"ref": tx["ref"]} if tx.get("ref") else {}),
             )
         else:
             self.emit("withdrawal", "teller", account=L["savings"], amount=amt, direction="out", method="cash")
@@ -1254,6 +1278,7 @@ EVENT_TEXT = {
     "review.decided": lambda p: "主管覆核：" + ("暫緩交易" if p["result"] == "hold" else "依客戶意願辦理"),
     "teller.note": lambda p: f"行員註記：{p['text']}",
     "session.closed": lambda p: f"結束：{R.OUTCOMES[p['outcome']]}",
+    "risk.flagged": lambda p: f"留下 72 小時跨通路提醒（{'暫緩' if p['level'] == 'hold' else '注意'}）",
     "transaction.posted": lambda p: f"交易已入帳（{p['reason']}）",
     "transaction.cancelled": lambda p: f"交易已撤回（{p['reason']}）",
     "transaction.held": lambda p: f"交易暫緩（{p['reason']}）",

@@ -65,7 +65,7 @@ let i=0,who="teller";
 const f=document.getElementById("f"),frame=document.getElementById("frame");
 const steps=document.getElementById("steps");
 steps.innerHTML=D.steps.map((s,k)=>`<button data-k="${{k}}">${{k+1}}. ${{s.title}}<small>${{s.note}}</small></button>`).join("");
-function doc(){{const s=D.steps[i];return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">${{D.fonts}}<style>${{D.css[who]}}</style><style>${{D.theme}}</style></head><body class="${{who}}">${{s[who]}}<script>${{D.patch}}<\/script></body></html>`}}
+function doc(){{const s=D.steps[i];return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">${{D.fonts}}<style>${{D.css[who]}}</style><style>${{D.theme}}</style></head><body class="${{who}}">${{s[who]}}<script>${{D.patch}}<\\/script></body></html>`}}
 function fit(){{const [w,h]=SIZE[who];const k=frame.clientWidth/w;f.style.width=w+"px";f.style.height=h+"px";f.style.transform=`scale(${{k}})`;frame.style.height=(h*k)+"px"}}
 function show(){{f.srcdoc=doc();fit();document.getElementById("note").textContent=D.steps[i].note;
  for(const b of steps.children)b.classList.toggle("on",+b.dataset.k===i);

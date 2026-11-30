@@ -2,6 +2,8 @@
 
 風格資料夾：
   theme.css   疊在產品 CSS 之上（class 名稱跟 apps/web 一樣 → 選中的風格可以直接搬回產品）
+              body 有 class="teller" 或 "customer"，兩邊同名的 class（.card、.lead、.wrap）用它區分
+  patch.js    （選用）在畫面裡改 DOM，示範版面／文字的改動；選中後要在 apps/web 實作
   meta.json   {"name", "category", "summary", "fonts": [Google Fonts URL], "palette": {...}, "type": "...", "refs": [...]}
 沒有 theme.css 的資料夾（design/current）＝目前產品的樣子。
 
@@ -63,7 +65,7 @@ let i=0,who="teller";
 const f=document.getElementById("f"),frame=document.getElementById("frame");
 const steps=document.getElementById("steps");
 steps.innerHTML=D.steps.map((s,k)=>`<button data-k="${{k}}">${{k+1}}. ${{s.title}}<small>${{s.note}}</small></button>`).join("");
-function doc(){{const s=D.steps[i];return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">${{D.fonts}}<style>${{D.css[who]}}</style><style>${{D.theme}}</style></head><body>${{s[who]}}</body></html>`}}
+function doc(){{const s=D.steps[i];return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">${{D.fonts}}<style>${{D.css[who]}}</style><style>${{D.theme}}</style></head><body class="${{who}}">${{s[who]}}<script>${{D.patch}}<\/script></body></html>`}}
 function fit(){{const [w,h]=SIZE[who];const k=frame.clientWidth/w;f.style.width=w+"px";f.style.height=h+"px";f.style.transform=`scale(${{k}})`;frame.style.height=(h*k)+"px"}}
 function show(){{f.srcdoc=doc();fit();document.getElementById("note").textContent=D.steps[i].note;
  for(const b of steps.children)b.classList.toggle("on",+b.dataset.k===i);
@@ -115,7 +117,9 @@ def build(folder: Path, snap: dict) -> Path:
     theme = theme_p.read_text(encoding="utf-8") if theme_p.exists() else ""
     fonts = "".join(f'<link rel="stylesheet" href="{html.escape(u)}">' for u in meta.get("fonts", []))
     steps = [{**s, "teller": strip_toasts(s["teller"]), "customer": strip_toasts(s["customer"])} for s in snap["steps"]]
-    data = {"css": snap["css"], "steps": steps, "theme": theme, "fonts": fonts}
+    patch_p = folder / "patch.js"  # 版面／文字的改動（選中後要在 apps/web 改）
+    patch = patch_p.read_text(encoding="utf-8") if patch_p.exists() else ""
+    data = {"css": snap["css"], "steps": steps, "theme": theme, "fonts": fonts, "patch": patch}
     # </script> 不能出現在內嵌 JSON 裡
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     name = meta.get("name", folder.name)

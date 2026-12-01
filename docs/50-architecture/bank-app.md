@@ -1,9 +1,9 @@
 ---
 id: arch.bank-app
 title: 手機銀行 app（模擬）與電話通路：轉帳暫停 → 行員打電話關懷
-version: 0.1
+version: 0.2
 status: draft
-last_updated: 2026-11-30
+last_updated: 2026-12-01
 source: 2026-11-29 討論：「mock 一個網路銀行的手機 app，把走通話的路線做在那裡；行員介面不變」「暫停條件用有據可查的規則，不用樹模型」
 audience: [product, engineering]
 tags: [mobile, cross-channel, telephony, hold-rules]
@@ -20,8 +20,10 @@ related: [50-architecture/cross-channel.md, 50-architecture/telephony.md, 50-arc
 第 1 天  手機銀行 app：同一位客戶轉 30 萬給新收款人
           └─ 暫停規則命中 → channel.transfer.held、phone_task.created
           └─ app 顯示「需要跟您確認一下，行員會打電話給您；確認之前錢不會轉出去」
-主管     管理頁「待撥電話」→ 選櫃台 → 撥打 → 開電話服務（channel = phone）
-行員     原本的畫面：交易訊號帶出「手機銀行暫停：…」與第 0 天的摘要；口頭同意 → 關懷提問
+派單     閒置櫃台跳出「待撥電話」通知（像叫車接單：同時通知所有閒置櫃台，先接先得；略過只對自己隱藏）
+行員     接單 → 開電話服務（channel = phone）→ 客戶的 App 響鈴 → 接聽後系統內通話
+         原本的畫面：交易訊號帶出「手機銀行暫停：…」與第 0 天的摘要；口頭同意 → 先問清楚 → 有疑點才處置
+         （念案例 → 問家人 → 邀 165 專員加入三方通話；見 guided-care.md）
 結果     撤回／暫緩／照辦 → transaction.*（ref = 轉帳編號）→ app 自動更新成「已取消（錢還在帳戶裡）」等
 ```
 
@@ -33,8 +35,11 @@ related: [50-architecture/cross-channel.md, 50-architecture/telephony.md, 50-arc
 | 暫停規則 | `apps/api/src/raozha_api/hold_rules.py` | 5 條決定性規則，每條附依據與出處；`GET /api/hold-rules` |
 | 手機銀行 API | `apps/api/src/raozha_api/mobile.py` | `/api/mobile/...`、`/api/phone-tasks`、`/api/customers/{id}/risk` |
 | 狀態 | `db/migrations/0004_cross_channel.sql` | `customer_risk`、`payee_watch`、`mobile_transfers`、`phone_tasks` views |
-| 主管端 | `apps/web/app/admin` 「待撥電話」分頁 | 選空的櫃台撥打 |
-| 行員端 | 不變 | 電話服務本來就有（口頭同意、phone 通路） |
+| 派單 | `apps/api/src/raozha_api/dispatch.py` | 記憶體裡的派單（每 2 秒整理一次）；之後換成正式的排隊服務只要換這個 module。客戶正在跟某個櫃台通話時，他的其他待撥電話先不派（同一位客戶同時只能有一通） |
+| 系統內通話 | `apps/api/src/raozha_api/calls.py`；`/api/counters/{code}/call`（行員）、`/api/mobile/{cid}/ws`（App） | 雙向轉送 16 kHz PCM16；客戶同意錄音後才連 ASR，連不上或斷線每 3 秒重試；通話列顯示逐字稿狀態 |
+| 165 模擬席位 | `apps/web/app/desk165`；`/api/desk165/ws` | 三方通話：行員核准「邀 165 加入」→ 席位收到邀請（含案件摘要、疑點）→ 接聽 → 三方各自聽到另外兩方的混音（每 20 ms 一包）；專員的話進逐字稿；專員記下說明結果，行員畫面同步。**示範用，不是真的 165** |
+| 主管端 | `apps/web/app/admin` 「待撥電話」分頁 | 唯讀：看通知中／已接單（主管不指派） |
+| 行員端 | 派單通知卡、通話列（`lib/call.ts`） | 其他畫面不變（口頭同意、phone 通路） |
 
 ## 暫停規則（v1）
 
@@ -52,17 +57,18 @@ related: [50-architecture/cross-channel.md, 50-architecture/telephony.md, 50-arc
 
 給客戶看的只有「需要跟您確認一下」，不顯示規則內容（避免被詐團教客戶怎麼繞過，也避免指控語氣）。
 
-## App 內語音通話（M3，未做）
+## App 內語音通話（M3）
 
-行員開電話服務 → app 跳出來電畫面 → 雙向語音走 WebSocket：
+行員接單 → App 跳出來電畫面（示範銀行 App 內來電，不是一般電話）→ 接聽 → 雙向語音走 WebSocket：
 
-- 客戶聲音：app 麥克風 → 降到 8 kHz（模擬電話音質，見 `telephony.md` 的實測）→ `asr.pump`
-- 行員聲音：行員瀏覽器麥克風本來就送到 api → api 轉送給 app 播放（行員介面不用改）
+- 客戶聲音：App 麥克風（`@speechmatics/expo-two-way-audio`：16 kHz PCM16、iOS 回音消除）→ api → 行員瀏覽器播放＋`asr.pump`
+- 行員聲音：瀏覽器麥克風 → api → App 播放＋`asr.pump`
+- 同意錄音之前只轉送、不送 ASR；結案或任一方掛斷就結束通話
+- 165 三方通話：兩方時直接轉送；165 席位加入後改成伺服器混音（`calls.Mixer`），App 不用改（收到的還是一路 PCM）
+- 行員建議戴耳機（瀏覽器播放的聲音不一定會被回音消除）
+- 還沒做：降到 8 kHz 模擬電話音質（`telephony.md` 的實測）
 
-限制：即時串流麥克風 PCM 需要原生音訊模組，Expo Go 不支援，要 development build：
-
-- 本機編譯：iOS 需要 Xcode（目前開發機沒有）；Android 需要 Android Studio
-- 或 EAS 雲端編譯：需要 Expo 帳號（要由使用者自己申請）
+原生音訊模組 Expo Go 不支援，要用本機編譯（`npx expo run:ios --device --configuration Release`）。
 
 ## 在手機上跑
 

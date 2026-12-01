@@ -1,11 +1,14 @@
 """手機銀行（模擬）→ 暫停規則 → 待撥電話 → 電話服務（需要資料庫）。"""
 
+import asyncio
 import itertools
+import json
 
 import pytest
 from fastapi.testclient import TestClient
 from test_workflows import recv_state, savings
 
+from raozha_api import asr as asrmod
 from raozha_api import hold_rules, main
 from raozha_api import hub as hubmod
 
@@ -18,6 +21,7 @@ def client():
     from raozha_api import mobile
 
     mobile.hub = main.hub
+    main.wire(main.hub)
     with TestClient(main.app) as c:
         yield c
 
@@ -25,6 +29,24 @@ def client():
 @pytest.fixture
 def code():
     return f"M{next(codes):02d}"
+
+
+def recv_offer(ws) -> dict:
+    """等行員端收到派單通知。"""
+    while True:
+        m = ws.receive_json()
+        if m["type"] == "state" and m.get("offer"):
+            return m["offer"]
+
+
+def recv_audio(ws, seen: list | None = None) -> bytes:
+    """收下一段音訊；中間的通話狀態訊息（例如逐字稿狀態）記到 seen。"""
+    while True:
+        m = ws.receive()
+        if m.get("bytes") is not None:
+            return m["bytes"]
+        if seen is not None and m.get("text"):
+            seen.append(json.loads(m["text"]))
 
 
 def calm_customers(client, min_age=0, max_age=200):
@@ -105,11 +127,40 @@ def test_alert_payee_is_held_then_phone_call_withdraws(client, code):
     assert savings(client, cust["id"]) == pytest.approx(before)  # 暫停：錢沒動
     task = next(x for x in client.get("/api/phone-tasks?status=open").json() if x["transfer_id"] == t["transfer_id"])
     assert "PAYEE_LISTED" in [h["code"] for h in task["rules"]]
-    with client.websocket_connect(f"/api/counters/{code}/ws?role=teller") as teller:
+    with (
+        client.websocket_connect(f"/api/counters/{code}/ws?role=teller") as teller,
+        client.websocket_connect(f"/api/mobile/{cust['id']}/ws") as phone,
+    ):
         recv_state(teller)
-        s = client.post(f"/api/phone-tasks/{task['task_id']}/start", json={"counter": code})
+        assert phone.receive_json()["state"] == "none"
+        # 派單：閒置櫃台收到通知（舊的待撥電話排前面，略過到這一筆為止）
+        while (o := recv_offer(teller))["task_id"] != task["task_id"]:
+            client.post(f"/api/phone-tasks/{o['task_id']}/skip", json={"counter": code})
+        assert o["amount"] == 40_000 and o["customer_name"] == cust["name"]
+        assert (
+            code
+            in next(x for x in client.get("/api/phone-tasks?status=open").json() if x["task_id"] == task["task_id"])[
+                "offered_to"
+            ]
+        )
+        s = client.post(f"/api/phone-tasks/{task['task_id']}/accept", json={"counter": code})
         assert s.status_code == 201
-        assert client.post(f"/api/phone-tasks/{task['task_id']}/start", json={"counter": code}).status_code == 409
+        assert client.post(f"/api/phone-tasks/{task['task_id']}/accept", json={"counter": "Z9"}).status_code == 409
+        # 客戶手機響鈴 → 接聽 → 雙向音訊
+        ring = phone.receive_json()
+        assert ring["state"] == "ringing" and ring["counter"] == code
+        with client.websocket_connect(f"/api/counters/{code}/call") as line:
+            assert line.receive_json()["state"] == "ringing"
+            phone.send_json({"type": "answer"})
+            assert phone.receive_json()["state"] == "connected"
+            assert line.receive_json()["state"] == "connected"
+            phone.send_bytes(b"\x01\x00" * 160)
+            seen: list = []
+            assert recv_audio(line, seen) == b"\x01\x00" * 160
+            line.send_bytes(b"\x02\x00" * 160)
+            assert recv_audio(phone) == b"\x02\x00" * 160
+            # 還沒同意錄音 → 逐字稿等同意（不會把音訊送 ASR）
+            assert all(x.get("asr") in ("off", "consent") for x in seen)
         while (v := recv_state(teller))["phase"] != "consent":
             pass
         assert v["channel"] == "phone"
@@ -118,8 +169,12 @@ def test_alert_payee_is_held_then_phone_call_withdraws(client, code):
         while recv_state(teller)["phase"] != "sop":
             pass
         teller.send_json({"cmd": "decide", "args": {"decision": "withdraw"}})
-        while recv_state(teller)["txn_status"] != "cancelled":
+        while (v := recv_state(teller))["txn_status"] != "cancelled":
             pass
+        teller.send_json({"cmd": "close", "args": v["close_draft"]})
+        while (m := phone.receive_json())["state"] != "ended":  # 結案 → 掛斷
+            pass
+        assert m["ended_by"] == "system"
     st = client.get(f"/api/mobile/{cust['id']}/transfers/{t['transfer_id']}").json()
     assert st["status"] == "cancelled" and "還在" in st["message"]
     assert savings(client, cust["id"]) == pytest.approx(before)
@@ -146,7 +201,7 @@ def test_counter_withdrawal_flags_next_day_mobile_transfer(client, code):
         while recv_state(teller)["phase"] != "sop":
             pass
         customer.send_json({"cmd": "say", "args": {"text": "檢察官說錢要先放到監管帳戶，不能跟家人講"}})
-        while recv_state(teller)["level"] < 2:
+        while not recv_state(teller)["doubts"]:
             pass
         teller.send_json({"cmd": "decide", "args": {"decision": "withdraw"}})
         while (v := recv_state(teller))["txn_status"] != "cancelled":
@@ -184,3 +239,78 @@ def test_mobile_lookup_and_validation(client):
     )
     assert client.post(f"/api/mobile/{cust['id']}/transfers", json={"payee_id": "x", "amount": -1}).status_code == 422
     assert len(client.get("/api/hold-rules").json()) == len(hold_rules.RULES)
+
+
+def test_demo_accounts_lookup(client):
+    groups = client.get("/api/mobile/demo-accounts").json()
+    keys = [g["key"] for g in groups]
+    assert "alert" in keys and "suspicious" in keys
+    cid = client.get("/api/mobile/customers").json()[0]["id"]
+    for g in groups:
+        for a in g["accounts"]:
+            p = client.get(f"/api/mobile/{cid}/payees/lookup", params={"account": a["account"]}).json()
+            assert p["name"] == a["name"]
+            if g["key"] in ("alert", "suspicious"):
+                assert p["status"] == g["key"]
+
+
+class PhoneASR:
+    """假的 ASR：每收到一段音訊就回一句定稿。"""
+
+    def __init__(self):
+        self.q: asyncio.Queue = asyncio.Queue()
+
+    async def send(self, data):
+        if isinstance(data, bytes):
+            await self.q.put(json.dumps({"type": "final", "text": "我兒子叫我匯去監管帳戶"}))
+        else:
+            await self.q.put(json.dumps({"type": "closed"}))
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        return await self.q.get()
+
+    async def close(self):
+        pass
+
+
+@pytest.mark.usefixtures("need_db")
+def test_phone_call_audio_becomes_transcript_after_consent(client, code, monkeypatch):
+    """通話 ↔ 逐字稿：同意錄音前音訊不進 ASR；同意後客戶的聲音變成逐字稿（source=phone）。"""
+
+    async def fake_connect(url, **kw):
+        return PhoneASR()
+
+    monkeypatch.setattr(asrmod, "_connect", fake_connect)
+    cust = next(calm_customers(client, min_age=65))
+    mule = next(p for p in cust["payees"] if p["kind"] == "counterparty" and p["status"] == "alert")
+    t = client.post(f"/api/mobile/{cust['id']}/transfers", json={"payee_id": mule["id"], "amount": 30_000}).json()
+    task = next(x for x in client.get("/api/phone-tasks?status=open").json() if x["transfer_id"] == t["transfer_id"])
+    with (
+        client.websocket_connect(f"/api/counters/{code}/ws?role=teller") as teller,
+        client.websocket_connect(f"/api/mobile/{cust['id']}/ws") as phone,
+    ):
+        recv_state(teller)
+        phone.receive_json()
+        assert client.post(f"/api/phone-tasks/{task['task_id']}/accept", json={"counter": code}).status_code == 201
+        with client.websocket_connect(f"/api/counters/{code}/call") as line:
+            assert phone.receive_json()["state"] == "ringing"
+            phone.send_json({"type": "answer"})
+            while (m := line.receive_json()).get("asr") != "consent":
+                assert m["state"] in ("ringing", "connected")
+            phone.send_bytes(b"\x01\x00" * 1600)  # 還沒同意：不會變成逐字稿
+            recv_audio(line)
+            while recv_state(teller)["phase"] != "consent":
+                pass
+            teller.send_json({"cmd": "verbal_consent", "args": {"yes": True}})
+            seen: list = []
+            while not any(x.get("asr") == "on" for x in seen):
+                phone.send_bytes(b"\x01\x00" * 1600)
+                recv_audio(line, seen)
+            while not (v := recv_state(teller))["turns"]:
+                pass
+            turn = v["turns"][-1]
+            assert turn["sp"] == "C" and turn["source"] == "phone" and "監管帳戶" in turn["text"]
+            line.send_json({"type": "hangup"})

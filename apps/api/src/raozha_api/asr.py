@@ -49,6 +49,7 @@ async def pump(
     chunks: AsyncIterator[bytes],
     on_final: Callable[[dict], Awaitable[None]] | None = None,
     source: str = "mic",
+    on_open: Callable[[], Awaitable[None]] | None = None,
 ) -> None:
     """16 kHz PCM16 音訊 → ASR → 暫定字幕／定稿發言。瀏覽器麥克風與電話共用。
 
@@ -59,6 +60,8 @@ async def pump(
     except Exception as e:  # noqa: BLE001
         log.warning("ASR unreachable: %s", e)
         raise ASRUnavailable(str(e)) from e
+    if on_open:
+        await on_open()
 
     async def from_asr() -> None:
         async for raw in asr:

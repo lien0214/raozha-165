@@ -10,11 +10,13 @@ import asyncio
 import time
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, WebSocket
 from pydantic import BaseModel, Field
 
 from . import hold_rules, repo
 from . import rules as R
+from .calls import calls
+from .dispatch import dispatcher
 from .hub import TELLER_ID, Conflict, hub
 
 router = APIRouter()
@@ -87,6 +89,34 @@ def lookup_payee(customer_id: str, account: str) -> dict | None:
     if not r:
         return None
     return next((p for p in repo.payee_options(customer_id) if p["id"] == r["id"]), None)
+
+
+# 示範用：列出幾個帳號讓 demo 時可以直接點選（只有模擬資料，完整帳號沒有遮罩）
+DEMO_GROUPS = (
+    ("alert", "警示帳戶", "收款帳戶已列警示"),
+    ("suspicious", "疑似人頭", "短時間有多位客戶轉入"),
+    ("normal", "一般個人", "沒有列管的個人帳戶"),
+    ("business", "公司行號", "公司帳戶"),
+)
+
+
+def demo_accounts(per_group: int = 3) -> list[dict]:
+    rows = _all(
+        """select u.id, u.name, coalesce(u.profile->>'category', 'personal') as category,
+                  coalesce(cs.status, 'normal') as status, u.profile->'accounts'->0->>'no' as account
+           from users u left join counterparty_status cs on cs.user_id = u.id
+           where u.kind = 'counterparty' and u.profile ? 'accounts' order by u.id"""
+    )
+    out = []
+    for key, label, hint in DEMO_GROUPS:
+        if key == "business":
+            pick = [r for r in rows if r["category"] == "business"]
+        else:
+            pick = [r for r in rows if r["category"] != "business" and r["status"] == key]
+        items = [{"name": r["name"], "account": r["account"]} for r in pick[:per_group] if r["account"]]
+        if items:
+            out.append({"key": key, "label": label, "hint": hint, "accounts": items})
+    return out
 
 
 def _transfer_out(t: dict) -> dict:
@@ -181,6 +211,15 @@ def list_phone_tasks(status: str | None) -> list[dict]:
     )
 
 
+def list_open_tasks() -> list[dict]:
+    """還沒有人接的待撥電話（舊的在前），附上交易內容（派單通知要顯示金額）。"""
+    return _all(
+        """select t.*, e.payload->'txn' as txn from phone_tasks t
+           join events e on e.type = 'phone_task.created' and e.payload->>'task_id' = t.task_id
+           where t.status = 'open' order by t.created_at"""
+    )
+
+
 def get_phone_task(task_id: str) -> dict | None:
     return _one(
         """select t.*, e.payload->'txn' as txn from phone_tasks t
@@ -197,6 +236,19 @@ def get_phone_task(task_id: str) -> dict | None:
 def mobile_customers() -> list[dict]:
     """模擬登入：選一位客戶（只有模擬資料）。"""
     return [{"id": c["id"], "name": c["name"], "age": c["age"]} for c in repo.list_customers("")]
+
+
+@router.get("/api/mobile/demo-accounts")
+def mobile_demo_accounts() -> list[dict]:
+    """示範用帳號（只有模擬資料）：手機 demo 時不用自己記帳號。"""
+    return demo_accounts()
+
+
+@router.websocket("/api/mobile/{customer_id}/ws")
+async def mobile_ws(ws: WebSocket, customer_id: str) -> None:
+    """App 登入後一直開著：來電通知、接聽／掛斷、通話音訊（16 kHz PCM16 二進位）。"""
+    await ws.accept()
+    await calls.app_ws(customer_id, ws)
 
 
 @router.get("/api/mobile/{customer_id}/home")
@@ -244,7 +296,8 @@ async def mobile_transfer_status(customer_id: str, transfer_id: str) -> dict:
 
 @router.get("/api/phone-tasks")
 async def phone_tasks(status: str | None = None) -> list[dict]:
-    return await asyncio.to_thread(list_phone_tasks, status)
+    rows = await asyncio.to_thread(list_phone_tasks, status)
+    return [{**r, "offered_to": dispatcher.offered_to(r["task_id"]) if r["status"] == "open" else []} for r in rows]
 
 
 @router.get("/api/hold-rules")
@@ -253,45 +306,58 @@ def hold_rule_list() -> list[dict]:
     return [r.__dict__ for r in hold_rules.RULES.values()]
 
 
-class StartCallIn(BaseModel):
-    counter: str = Field(pattern="^[0-9A-Za-z]{2,12}$")
-
-
-@router.post("/api/phone-tasks/{task_id}/start", status_code=201)
-async def start_phone_task(task_id: str, body: StartCallIn) -> dict:
+async def start_task(task_id: str, code: str) -> dict:
+    """在櫃台 code 開電話服務（派單接受後呼叫），並讓客戶的手機響鈴。"""
     t = await asyncio.to_thread(get_phone_task, task_id)
     if not t:
-        raise HTTPException(404, "task not found")
+        raise LookupError("task not found")
     if t["status"] != "open":
-        raise HTTPException(409, "task already started")
+        raise Conflict("task already started")
+    if calls.of_customer(t["user_id"]):  # 同一位客戶同時只能有一通電話
+        raise Conflict("customer is already on a call")
     handoff = {
         "ref": t["transfer_id"],
         "signals": [{"code": f"MOBILE_HOLD_{h['code']}", "label": f"手機銀行暫停：{h['label']}"} for h in t["rules"]],
         "lookups": [{"name": "get_cross_channel_context", "args": f"transfer={t['transfer_id']}", "res": t["context"]}],
     }
-    try:
-        res = await hub.start(body.counter, t["user_id"], t["txn"], "phone", handoff=handoff)
-    except Conflict as e:
-        raise HTTPException(409, str(e)) from e
-    except ValueError as e:
-        raise HTTPException(422, str(e)) from e
+    res = await hub.start(code, t["user_id"], t["txn"], "phone", handoff=handoff)
     await asyncio.to_thread(
         repo.insert_events,
         t["transfer_id"],
         t["user_id"],
         TELLER_ID,
-        [
-            _ev(
-                "phone_task.started",
-                "teller",
-                task_id=task_id,
-                phone_session_id=res["session_id"],
-                counter=body.counter,
-            )
-        ],
+        [_ev("phone_task.started", "teller", task_id=task_id, phone_session_id=res["session_id"], counter=code)],
         "phone",
     )
+    await calls.ring(code, t["user_id"], res["session_id"], t["customer_name"])
     return res
+
+
+class OfferIn(BaseModel):
+    counter: str = Field(pattern="^[0-9A-Za-z]{2,12}$")
+
+
+@router.post("/api/phone-tasks/{task_id}/accept", status_code=201)
+async def accept_phone_task(task_id: str, body: OfferIn) -> dict:
+    """櫃台接單（像叫車：通知同時送到所有閒置櫃台，先接先得）。"""
+    try:
+        async with dispatcher.lock:  # 兩個櫃台同時按接單：只有一個拿到
+            res = await start_task(task_id, body.counter)
+        await dispatcher.refresh()
+        return res
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except Conflict as e:
+        raise HTTPException(409, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+
+
+@router.post("/api/phone-tasks/{task_id}/skip")
+async def skip_phone_task(task_id: str, body: OfferIn) -> dict:
+    """這個櫃台先不接（只對自己隱藏，其他櫃台照樣看得到）。"""
+    await dispatcher.skip(task_id, body.counter)
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- 跨通路風險標記

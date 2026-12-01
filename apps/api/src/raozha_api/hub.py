@@ -41,6 +41,9 @@ class Hub:
         self.counters: dict[str, Counter] = {}
         self.background: set[asyncio.Task] = set()
         self.agent = agent or Agent.from_settings()
+        self.offer_for = lambda code: None  # 派單（dispatch.py）掛上來
+        self.on_closed = None  # 服務結案時呼叫（calls.py：掛斷電話）
+        self.on_conference = None  # 行員邀 165 加入電話時呼叫（calls.py：通知 165 席位）
         log.info("agent mode: %s", self.agent.mode)
         rules.CASE_INDEX = self.agent.cases  # 相似案例：有語料就用真實案例檢索
 
@@ -66,6 +69,7 @@ class Hub:
 
     async def broadcast(self, c: Counter, toasts: list[dict] | None = None) -> None:
         views = self.views(c)
+        offer = self.offer_for(c.code) if c.sockets["teller"] else None
         for role, socks in c.sockets.items():
             msg = {
                 "type": "state",
@@ -74,6 +78,8 @@ class Hub:
                 "presence": self.presence(c),
                 "live": c.live,
             }
+            if role == "teller":
+                msg["offer"] = offer  # 派單通知（待撥電話）
             for ws in list(socks):
                 try:
                     await ws.send_json(msg)
@@ -124,6 +130,12 @@ class Hub:
                     repo.insert_events, s.S.id, s.S.customer["id"], s.S.teller_id, events, s.S.channel
                 )
         await self.broadcast(c, toasts)
+        if self.on_closed and any(e["type"] == "session.closed" for e in events):
+            await self.on_closed(code)
+        if self.on_conference and any(
+            e["type"] == "call.started" and e["payload"].get("mode") == "conference" for e in events
+        ):
+            await self.on_conference(code)
         deep, s.deep = s.deep, []
         for ctx in deep:  # LLM 理解（不擋住櫃台流程；結果回來再套用）
             self._spawn(self._deep(code, s, ctx))

@@ -1,19 +1,43 @@
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 from urllib.parse import parse_qsl
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import mobile, repo, telephony
+from . import calls, mobile, repo, telephony
 from . import rules as R
 from .asr import SPEAKER, bridge
 from .config import settings
+from .dispatch import dispatcher
 from .hub import ROLES, TELLER_ID, Conflict, hub
 from .session import CommandError
 
 logging.basicConfig(level=logging.INFO)
-app = FastAPI(title="raozha-api", version="0.2.0")
+
+
+def wire(h) -> None:
+    """派單與通話都掛在同一個 hub 上（測試換 hub 時也呼叫這個）。"""
+    dispatcher.hub = h
+    calls.calls.hub = h
+    h.offer_for = dispatcher.offer_for
+    h.on_closed = calls.calls.session_closed
+    h.on_conference = calls.calls.invite_desk
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    wire(hub)
+    task = asyncio.create_task(dispatcher.run())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(title="raozha-api", version="0.2.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
 app.include_router(mobile.router)
 
@@ -128,6 +152,28 @@ async def counter_audio(ws: WebSocket, code: str, role: str = Query(...)) -> Non
     await hub.counter(code)
     await bridge(hub, code, role, ws)
     await ws.close()
+
+
+@app.websocket("/api/counters/{code}/call")
+async def counter_call(ws: WebSocket, code: str) -> None:
+    """行員端的系統內通話：送麥克風音訊、收客戶的聲音（16 kHz PCM16 二進位）；文字 {"type":"hangup"} 掛斷。"""
+    origin = ws.headers.get("origin")
+    if origin and origin not in settings.cors_origins:
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    await calls.calls.teller_ws(code, ws)
+
+
+@app.websocket("/api/desk165/ws")
+async def desk165(ws: WebSocket) -> None:
+    """165 反詐騙專線的模擬席位（三方通話）：收邀請、接聽、說話、記下說明結果。只用於示範。"""
+    origin = ws.headers.get("origin")
+    if origin and origin not in settings.cors_origins:
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    await calls.calls.desk_ws(ws)
 
 
 # ---------------------------------------------------------------- 服務之後的工作

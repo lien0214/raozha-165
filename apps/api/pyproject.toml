@@ -10,7 +10,7 @@ dependencies = [
     "psycopg[binary,pool]>=3.2",
     "websockets>=13",
     "raozha-common",
-    "raozha-agent",
+    "raozha-agent[bedrock]",  # Bedrock（boto3）：RAOZHA_AGENT_PROVIDER=bedrock
 ]
 
 [dependency-groups]

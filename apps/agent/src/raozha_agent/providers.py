@@ -125,8 +125,9 @@ class Anthropic:
 @dataclass
 class Bedrock:
     model_id: str
-    region: str = "us-east-1"
+    region: str = "us-west-2"
     name: str = "bedrock"
+    _client: object = field(default=None, repr=False)
 
     async def complete(
         self, system: str, user: str, *, max_tokens: int = 600, json_schema: dict | None = None
@@ -135,7 +136,9 @@ class Bedrock:
             import boto3  # noqa: PLC0415 — 選用依賴
         except ImportError as e:
             raise LLMError("bedrock needs boto3 (uv sync --extra bedrock)") from e
-        client = boto3.client("bedrock-runtime", region_name=self.region)
+        if self._client is None:  # 重複使用（每次建 client 要多花幾十到幾百毫秒）
+            self._client = boto3.client("bedrock-runtime", region_name=self.region)
+        client = self._client
         t0 = time.perf_counter()
 
         def call():
@@ -155,6 +158,37 @@ class Bedrock:
         return Completion(
             text, self.model_id, int((time.perf_counter() - t0) * 1000), u.get("inputTokens"), u.get("outputTokens")
         )
+
+
+class RateLimited:
+    """全系統共用的限速：送出到供應者的請求，間隔至少 min_interval_s（黑客松規範：Bedrock 每秒少於 1 個）。
+
+    排隊超過 max_wait_s 就直接放棄（raise LLMError）：理解退回規則、改寫提問不顯示，服務不會卡住。
+    理解與改寫共用同一個 provider 物件，所以共用同一個限速器。
+    """
+
+    def __init__(self, inner: Provider, min_interval_s: float = 1.1, max_wait_s: float = 8.0, clock=None):
+        self.inner = inner
+        self.name = inner.name
+        self.min_interval_s = min_interval_s
+        self.max_wait_s = max_wait_s
+        self._clock = clock or time.monotonic
+        self._next = 0.0  # 下一個可以送出的時間
+        self.sent: list[float] = []  # 送出時間（測試與監看用，只留最近 50 筆）
+
+    async def complete(
+        self, system: str, user: str, *, max_tokens: int = 600, json_schema: dict | None = None
+    ) -> Completion:
+        now = self._clock()
+        slot = max(now, self._next)
+        wait = slot - now
+        if wait > self.max_wait_s:
+            raise LLMError(f"{self.name}: rate limit queue too long ({wait:.1f}s)")
+        self._next = slot + self.min_interval_s  # 先佔位（單一 event loop，不需要鎖）
+        if wait > 0:
+            await asyncio.sleep(wait)
+        self.sent = [*self.sent[-49:], self._clock()]
+        return await self.inner.complete(system, user, max_tokens=max_tokens, json_schema=json_schema)
 
 
 @dataclass

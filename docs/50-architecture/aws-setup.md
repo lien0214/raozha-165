@@ -104,7 +104,14 @@ aws bedrock-runtime converse --model-id <MODEL_ID> \
 
 3. 不用了就回到 Model access 撤銷。
 
-## 步驟 4：程式端要先改的（我來做，在本機 repo）
+## 步驟 4：程式端（已完成，2026-12-02）
+
+- `RateLimited`（`apps/agent/providers.py`）：理解與改寫共用，送出間隔 ≥ 1.1 秒；排隊超過 8 秒就放棄、退回規則。
+- 實測（Bedrock us-west-2，Claude Haiku 4.5 只當連線測試、不是模型決定）：3 個同時的請求實際間隔 1.1／1.1 秒；
+  否定句（「我知道警察不會叫人匯錢」）沒有誤判；每次 2.3–2.9 秒。
+- 本機用 Bedrock：`set -a; . ./.env; set +a; RAOZHA_AGENT_MODE=hybrid RAOZHA_AGENT_PROVIDER=bedrock RAOZHA_AGENT_MODEL=<模型 ID> make up`
+
+### 原本的規劃
 
 - **Bedrock provider**：`apps/agent` 目前只有 OpenAI 相容的 provider，要加一個用 Bedrock Converse API 的 provider（用 EC2 的 IAM role 認證，不用 API key）。
 - **全域限速 ≤ 1 RPS**：每句定稿會呼叫一次「理解」，另外還有「改寫提問」。加一個全 api 共用的限速器（每秒最多 1 個請求、排隊），排太久就跳過改寫、理解退回規則（hybrid 本來就會退回）。

@@ -22,7 +22,7 @@ from raozha_common.sop import load as load_sop
 
 from .llm import LLMAnalyzer
 from .phrasing import Phraser
-from .providers import Anthropic, Bedrock, LLMError, OpenAICompatible, Provider
+from .providers import Anthropic, Bedrock, LLMError, OpenAICompatible, Provider, RateLimited
 from .retrieval import CaseIndex
 from .rules import RuleAnalyzer
 
@@ -38,7 +38,9 @@ class AgentSettings(BaseSettings):
     base_url: str = "http://localhost:8200/v1"  # openai 相容（開發：ryan5080 vLLM 經 SSH tunnel）
     model: str = "qwen3-8b"
     api_key: SecretStr = SecretStr("")
-    region: str = "us-east-1"
+    region: str = "us-west-2"  # 黑客松環境只開 us-east-1／us-west-2
+    min_interval_s: float = 1.1  # 送出請求的最小間隔（全系統共用）；Bedrock 規範每秒少於 1 個
+    max_wait_s: float = 8.0  # 排隊超過就放棄、退回規則
     timeout_s: float = 6.0  # hybrid 的開案提議要等 LLM；實測 p95 約 1.5 秒，卡住最多等 6 秒就退回規則
     extra_body: str = '{"chat_template_kwargs": {"enable_thinking": false}}'  # Qwen3 關閉思考；其他模型設成 {}
     sop_version: int = 3  # 要跟 api（rules.SOP）同一版，改寫提問才找得到目前的 slot／step
@@ -46,15 +48,17 @@ class AgentSettings(BaseSettings):
 
 
 def make_provider(s: AgentSettings) -> Provider | None:
+    """理解與改寫共用這一個 provider，所以也共用同一個限速器（RateLimited）。"""
+    p: Provider | None = None
     if s.provider == "openai":
-        return OpenAICompatible(
+        p = OpenAICompatible(
             s.base_url, s.model, s.api_key.get_secret_value(), s.timeout_s, json.loads(s.extra_body or "{}")
         )
-    if s.provider == "anthropic":
-        return Anthropic(s.api_key.get_secret_value(), s.model, s.timeout_s)
-    if s.provider == "bedrock":
-        return Bedrock(s.model, s.region)
-    return None
+    elif s.provider == "anthropic":
+        p = Anthropic(s.api_key.get_secret_value(), s.model, s.timeout_s)
+    elif s.provider == "bedrock":
+        p = Bedrock(s.model, s.region)
+    return RateLimited(p, s.min_interval_s, s.max_wait_s) if p else None
 
 
 def merge(quick: Observation, deep: Observation, strategy: Literal["veto", "union"] = "veto") -> Observation:

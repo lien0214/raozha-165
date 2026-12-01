@@ -42,6 +42,31 @@ class Probe(BaseModel):
     detect: str = ""
 
 
+class Slot(BaseModel):
+    """前半段要問清楚的一項資訊。客戶說出來（或行員問了、客戶回答了）就算知道了。"""
+
+    id: str
+    label: str
+    ask: str
+    description: str = ""
+    fills: list[str] = Field(default_factory=list)  # 出現這些特徵就算知道了
+    purposes: list[str] = Field(default_factory=list)  # 只在客戶說了這些用途時才問
+    txn: list[str] = Field(default_factory=list)  # 只在這些交易類型問（transfer／withdrawal）
+    detect: str = ""  # 行員怎麼說算問過（輔助；跟著畫面提示問也算）
+    ask_phone: str = ""  # 電話上的問法（不同時才寫）
+
+
+class Step(BaseModel):
+    """後半段（有疑點時）的處置，依序由輕到重；每一步依通路用不同的工具。"""
+
+    id: str
+    label: str
+    description: str = ""
+    ask: dict[str, str] = Field(default_factory=dict)  # 通路 → 給行員的提示
+    tools: dict[str, list[str]] = Field(default_factory=dict)  # 通路 → 這一步的工具
+    optional: bool = False  # 可以跳過（例如客戶不想讓家人知道）
+
+
 class Tool(BaseModel):
     title: str
     button: str
@@ -57,8 +82,11 @@ class SOP(BaseModel):
     goals: list[Goal]
     responses: dict[str, Response]
     tools: dict[str, Tool]
-    levels: dict[int, str] = Field(default_factory=lambda: {0: "一般關懷"})
-    probes: list[Probe] = Field(default_factory=list)
+    levels: dict[int, str] = Field(default_factory=dict)  # v2 以前（分級）；v3 不再分級
+    probes: list[Probe] = Field(default_factory=list)  # v2 以前
+    slots: list[Slot] = Field(default_factory=list)  # v3：前半段要問清楚的資訊
+    steps: list[Step] = Field(default_factory=list)  # v3：有疑點時的處置（由輕到重）
+    reassure: str = ""  # v3：客戶中途堅持要辦時，行員可以怎麼說
 
     @model_validator(mode="after")
     def _known_codes(self) -> SOP:
@@ -72,10 +100,22 @@ class SOP(BaseModel):
         return f"{self.id}.v{self.version}"
 
     def goal(self, key: str) -> Goal | None:
-        return next((g for g in self.goals if g.key == key), None)
+        """給 LLM 改寫提問用：goal、slot、step 都可以。"""
+        g = next((g for g in self.goals if g.key == key), None)
+        if g:
+            return g
+        sl = next((x for x in self.slots if x.id == key), None)
+        if sl:
+            return Goal(key=sl.id, label=sl.label, description=sl.description or sl.label, ask=sl.ask)
+        st = next((x for x in self.steps if x.id == key), None)
+        if st:
+            return Goal(
+                key=st.id, label=st.label, description=st.description or st.label, ask=next(iter(st.ask.values()), "")
+            )
+        return None
 
 
 @cache
-def load(sop_id: str = "counter-care", version: int = 2) -> SOP:
+def load(sop_id: str = "counter-care", version: int = 3) -> SOP:
     text = resources.files("raozha_common.sops").joinpath(f"{sop_id}.v{version}.yaml").read_text(encoding="utf-8")
     return SOP.model_validate(yaml.safe_load(text))

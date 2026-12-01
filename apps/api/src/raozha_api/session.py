@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from raozha_agent import Agent, merge
-from raozha_common.catalog import PURPOSES
+from raozha_common.catalog import CHANNELS, FAMILY, PURPOSES
 from raozha_common.observation import Observation, Turn, TurnContext
 
 from . import rules as R
@@ -23,14 +23,16 @@ from . import rules as R
 GOALS = [("purpose", "用途"), ("payee", "收款人"), ("verify", "官方查證"), ("decision", "客戶決定")]
 GST = {"todo": "未確認", "doubt": "有疑點", "ok": "已確認"}
 SPK = {"T": "行員", "C": "客戶", "S": "主管", "X": "165 專員"}
-FAMILY = {"外孫", "外孫女", "孫子", "孫女", "兒子", "女兒", "姪子", "姪女", "外甥"}
 
 ASK_TOOL = {
     "show_customer_case": ("讓客戶看一則相似案例", "預覽並核准"),
     "show_customer_comparison": ("讓客戶看「您遇到的」對照「真正的檢察官」", "預覽並核准"),
+    "read_case_aloud": ("唸一則相似案例給客戶聽", "我唸完了"),
     "dial_165_speaker": ("用櫃台電話撥 165，開擴音陪客戶一起聽", "我撥了，開始記錄"),
+    "conference_165": ("邀 165 專員加入這通電話（三方通話）", "邀請 165 加入"),
     "notify_trusted_contact": ("通知客戶登記的指定聯絡人", "核准，送主管"),
 }
+SLOT_ST = {"todo": "還不知道", "asked": "問了，等客戶回答", "known": "已知道", "skip": "不適用"}
 
 
 class CommandError(Exception):
@@ -79,9 +81,11 @@ class State:
     evidence: dict[str, list[str]] = field(default_factory=dict)  # turn_id → LLM 找到的證據原句（逐字稿標色）
     analyzed: set[str] = field(default_factory=set)  # LLM 已經理解過的句子
     suggestion: dict | None = None  # LLM 改寫的下一句提問 {goal, text, turn_id}
-    level: int = 0  # 提問強度：0 一般關懷、1 深入確認、2 介入查證、3 主管覆核（只升不降）
+    level: int = 0  # v2 以前的提問強度（舊的 events 重播用；v3 不再分級）
     level_reasons: list[str] = field(default_factory=list)
-    asked: dict[str, str] = field(default_factory=dict)  # 已經問過的題目 probe_id → turn_id
+    asked: dict[str, str] = field(default_factory=dict)  # v2 以前：已經問過的題目 probe_id → turn_id
+    slots: dict[str, dict] = field(default_factory=dict)  # 前半段資訊 slot_id → {st, ev, by, turn_id}
+    steps: dict[str, dict] = field(default_factory=dict)  # 後半段處置 step_id → {st: done|skipped, res}
     events: list[dict] = field(default_factory=list)
 
 
@@ -143,6 +147,18 @@ def apply(S: State, e: dict) -> None:
         S.level, S.level_reasons = p["level"], p["reasons"]
     elif k == "probe.asked":
         S.asked[p["probe"]] = p["turn_id"]
+    elif k == "slot.asked":
+        S.slots[p["slot"]] = {"st": "asked", "ev": "", "by": "", "turn_id": p["turn_id"]}
+    elif k == "slot.known":
+        S.slots[p["slot"]] = {"st": "known", "ev": p["ev"], "by": p["by"], "turn_id": p.get("turn_id")}
+    elif k == "slot.skipped":
+        S.slots[p["slot"]] = {"st": "skip", "ev": p.get("reason", ""), "by": p["by"], "turn_id": None}
+    elif k == "slot.reset":
+        S.slots.pop(p["slot"], None)
+    elif k == "step.done":
+        S.steps[p["step"]] = {"st": "done", "res": p.get("res", "")}
+    elif k == "step.skipped":
+        S.steps[p["step"]] = {"st": "skipped", "res": p.get("reason", "")}
     elif k == "guidance.suggested":
         S.suggestion = {"goal": p["goal"], "text": p["text"], "turn_id": p["turn_id"]}
     elif k == "pattern.confirmed":
@@ -310,60 +326,30 @@ def payee_relatives(S: State) -> list[dict]:
     return [x for x in S.customer.get("relatives", []) if x["relation"] in rels]
 
 
-def desired_goals(S: State) -> dict[str, tuple[str, str]]:
-    """依目前事實，AI 認為四個目標應該是什麼狀態。"""
-    out: dict[str, tuple[str, str]] = {}
-    labels = [p["label"] for p in S.purposes]
-    risky = [R.PATTERNS[c][0] for c in conv_patterns(S) if c in R.PROPOSE_ON and c != "PAYEE_MISMATCH"]
-    # 用途
-    if has(S, "SAFE_ACCOUNT"):
-        first = next((x for x in labels if x != "監管帳戶"), None)
-        out["purpose"] = ("ok", f"實際是匯入「監管帳戶」{f'，不是{first}' if first else ''}")
-    elif has(S, "COVER_STORY"):
-        out["purpose"] = ("doubt", f"用途說法改變：{' → '.join(labels)}")
-    elif labels and risky:
-        out["purpose"] = ("doubt", f"說是{labels[0]}，但提到{risky[0]}")
-    elif labels:
-        out["purpose"] = ("ok", f"客戶說用途：{labels[0]}")
-    else:
-        out["purpose"] = ("todo", "")
-    # 收款人
-    payee = S.txn.get("payee") or {}
-    if S.denial:
-        out["payee"] = ("ok", f"家人表示不認識收款人 {payee.get('name', '')}")
-    elif has(S, "PAYEE_MISMATCH"):
-        rel = next((r for r in S.relations if r in FAMILY), "家人")
-        out["payee"] = ("doubt", f"收款戶名 {payee.get('name')}，不是客戶說的{rel}")
-    elif payee.get("status") in ("alert", "suspicious"):
-        out["payee"] = ("doubt", f"收款帳戶已被列管（{'警示帳戶' if payee['status'] == 'alert' else '疑似人頭'}）")
-    elif payee.get("relation"):
-        out["payee"] = ("ok", f"收款人是客戶的{payee['relation']}（{payee['name']}）")
-    elif payee.get("category") == "business":
-        out["payee"] = ("ok", f"收款人為公司帳戶：{payee['name']}")
-    elif not payee and S.txn.get("type") == "withdrawal":
-        out["payee"] = (
-            ("doubt", "領現金，沒有收款帳戶，要確認錢最後交給誰") if has(S, "CASH_HANDOVER") else ("todo", "")
+def _recipient(text: str, rel: str) -> bool:
+    """客戶說的是「錢要給這位家人」嗎？（給／匯給／轉給 我兒子、兒子的帳戶、收款人是我兒子）"""
+    r = re.escape(rel)
+    return bool(
+        re.search(
+            rf"(給|匯給|轉給|借給|幫)(我)?(的)?{r}|{r}(的)?(帳戶|戶頭|帳號|要用|需要|急用)|(是|就是)(我)?(的)?{r}", text
         )
-    else:
-        out["payee"] = ("todo", "")
-    # 官方查證
-    if S.call_result == "fraud":
-        out["verify"] = ("ok", "165：常見詐騙手法，建議不要匯款")
-    elif S.call_result == "clear":
-        out["verify"] = ("ok", "165：查無相關詐騙通報")
-    elif any(t["name"] == "dial_165_speaker" and t["status"] == "rej" for t in S.tools):
-        out["verify"] = ("doubt", "未撥打 165，客戶說會自己查證")
-    else:
-        out["verify"] = ("todo", "")
-    # 客戶決定
-    ev = {"withdraw": "客戶表示今日不匯款", "hold": "客戶表示要先回家與家人討論", "insist": "客戶仍堅持今日辦理"}
-    if S.review_result == "hold":
-        out["decision"] = ("ok", "主管覆核後暫緩，等家人到場")
-    elif S.decision_signal:
-        out["decision"] = ("doubt" if S.decision_signal == "insist" else "ok", ev[S.decision_signal])
-    else:
-        out["decision"] = ("todo", "")
-    return out
+    )
+
+
+def _said_recipient(S: State) -> dict | None:
+    """客戶有沒有說錢是給誰的（說了收款人的名字，或「給我兒子」這種說法）。"""
+    name = (S.txn.get("payee") or {}).get("name")
+    for t in S.turns:
+        if t["sp"] != "C":
+            continue
+        if (name and name in t["text"]) or any(_recipient(t["text"], r) for r in S.relations):
+            return t
+    return None
+
+
+def _case_script(m: dict) -> str:
+    body = m.get("body") or []
+    return "。".join([m["title"], *body[:2]])[:220]
 
 
 # ================================================================ 指令
@@ -519,12 +505,14 @@ class Session:
         self._need(source in ("typed", "mic", "phone"), "bad source")
         self.emit(
             "transcript.finalized",
-            "customer" if sp == "C" else "teller",
+            {"C": "customer", "T": "teller", "X": "desk165"}[sp],
             turn_id=turn_id,
             sp=sp,
             text=text,
             source=source,
         )
+        if sp == "X":  # 165 專員說的話：只記進逐字稿，不分析
+            return
         ctx = self.turn_context(turn_id)
         self._apply(self.agent.quick(ctx))
         if self.agent.wants_deep:
@@ -560,7 +548,7 @@ class Session:
             purposes=[p["label"] for p in S.purposes],
             relations=list(S.relations),
             txn="，".join(parts),
-            goal=instr(S)["goal"] if S.phase == "sop" and S.goals else None,
+            goal=instr(S)["goal"] if S.phase == "sop" else None,
         )
 
     def _apply(self, obs: Observation) -> None:
@@ -569,9 +557,7 @@ class Session:
         t = _turn(S, turn_id)
         by = obs.by
         if t["sp"] == "T":
-            for pb in R.SOP.probes:  # 行員問了題庫裡的哪一題（決定性比對）
-                if pb.detect and pb.id not in S.asked and re.search(pb.detect, t["text"]):
-                    self.emit("probe.asked", "ai", probe=pb.id, turn_id=turn_id)
+            self._teller_asked(t)
             for did in obs.teller_did:
                 if did not in S.did:
                     self.emit("guidance.done", "ai", did=did, turn_id=turn_id, label=R.TELLER_DID[did][0], by=by)
@@ -598,7 +584,14 @@ class Session:
             self.emit("relation.claimed", "ai", relation=rel, turn_id=turn_id, by=by)
             payee = S.txn.get("payee") or {}
             # 對照資料庫（harness 判斷）；收款人是公司（學校、車行、工程行）不算——幫家人付給公司是正常的
-            if rel in FAMILY and payee and payee.get("category") != "business" and "PAYEE_MISMATCH" not in S.patterns:
+            # 只有客戶說「錢是給這位家人」才比對（「我兒子叫我匯」不算：兒子不是收款人）
+            if (
+                rel in FAMILY
+                and payee
+                and payee.get("category") != "business"
+                and "PAYEE_MISMATCH" not in S.patterns
+                and _recipient(text, rel)
+            ):
                 known = [x for x in S.customer.get("relatives", []) if x["relation"] == rel]
                 if payee.get("id") not in {x["id"] for x in known}:
                     names = "、".join(x["name"] for x in known) or "資料庫中沒有這位家人"
@@ -674,49 +667,114 @@ class Session:
             return
         self.emit("guidance.suggested", "ai", turn_id=turn_id, goal=goal, text=text)
 
-    def _react(self) -> None:
-        """每次有新事實後：更新確認事項、提問強度、提議動作（不分段，沒有「提議開案」這一關）。"""
+    def _teller_asked(self, t: dict) -> None:
+        """行員問了哪一項資訊：比對 SOP 的說法；或照著畫面「現在做」的那一項發問（不用逐字一樣）。"""
         S = self.S
         if S.phase != "sop":
             return
-        for g, (st, ev) in desired_goals(S).items():
-            if [st, ev] != S.goals[g]["ai"] and st != "todo":
-                self.emit("goal.updated", "ai", goal=g, st=st, ev=ev, by="AI")
-        # 提問強度（只升不降）。hybrid：只有規則支持、LLM 還沒確認的特徵先不算（約晚 0.5–1 秒）
-        ready = [c for c in S.pattern_order if any(t is None or t not in self.awaiting for t in S.patterns.get(c, []))]
-        lvl, reasons = care_level(S, ready)
-        if lvl > S.level:
-            self.emit("care.level", "ai", level=lvl, reasons=reasons, label=R.SOP.levels.get(lvl, ""))
-            if lvl >= 2:
-                self.toast(f"提問強度升到「{R.SOP.levels[lvl]}」：{'、'.join(reasons[:2])}", "care.level")
-        # 提議動作（一次只提一個；客戶在看畫面時不提；介入類只在 L2 以上）
+        matched = [sl.id for sl in applicable_slots(S) if sl.detect and re.search(sl.detect, t["text"])]
+        hit = [x for x in matched if slot_st(S, x) == "todo"]
+        cur = instr(S)
+        if cur.get("slot") and not matched and re.search(QUESTION_RX, t["text"]):
+            hit = [cur["slot"]]  # 照著畫面上的那一項問（說法不一樣也算）
+        for sid in hit:
+            if slot_st(S, sid) == "todo":
+                self.emit("slot.asked", "ai", slot=sid, turn_id=t["id"])
+
+    def _fill_slots(self) -> None:
+        """資訊有了就打勾：客戶的話出現對應特徵／用途／稱謂；或行員問了、客戶接著回答了。"""
+        S = self.S
+        for sl in applicable_slots(S):
+            if slot_st(S, sl.id) in ("known", "skip"):
+                continue
+            code = next((c for c in sl.fills if has(S, c)), None)
+            ev, tid = "", None
+            if code:
+                tid = next((x for x in S.patterns[code] if x), None)
+                ev = R.PATTERNS[code][0] + (f"：「{_turn(S, tid)['text'][:40]}」" if tid else "")
+            elif sl.id == "purpose" and S.purposes:
+                ev, tid = f"客戶說：{S.purposes[0]['label']}", S.purposes[0]["turn_id"]
+            elif sl.id == "payee" and (said := _said_recipient(S)):
+                ev, tid = f"客戶說：「{said['text'][:40]}」", said["id"]
+            elif slot_st(S, sl.id) == "asked":
+                asked_at = _turn_index(S, S.slots[sl.id]["turn_id"])
+                reply = next((x for x in S.turns[asked_at + 1 :] if x["sp"] == "C"), None)
+                if reply:
+                    ev, tid = f"客戶回答：「{reply['text'][:40]}」", reply["id"]
+            if ev:
+                self.emit("slot.known", "ai", slot=sl.id, ev=ev, by="AI", turn_id=tid)
+
+    def _react(self) -> None:
+        """每次有新事實後：資訊打勾 → 處置步驟收尾 → 提議這一步的工具（一次一個，行員核准）。"""
+        S = self.S
+        if S.phase != "sop":
+            return
+        self._fill_slots()
+        # 處置步驟：做完了就記下來
+        for t in S.tools:
+            step = {
+                "show_customer_case": "case",
+                "show_customer_comparison": "case",
+                "read_case_aloud": "case",
+                "dial_165_speaker": "call165",
+                "conference_165": "call165",
+            }.get(t["name"])
+            if not step or step in S.steps or t.get("auto"):
+                continue
+            if t["status"] == "rej":
+                self.emit("step.skipped", "ai", step=step, reason="行員略過")
+            elif (
+                step == "case"
+                and t["status"] == "ok"
+                and (t["name"] == "read_case_aloud" or (S.push and S.push["state"] == "read"))
+            ):
+                self.emit("step.done", "ai", step="case", res="客戶看過／聽過相似案例")
+        if S.call == "done" and "call165" not in S.steps:
+            self.emit(
+                "step.done", "ai", step="call165", res="常見詐騙手法" if S.call_result == "fraud" else "查無相關通報"
+            )
         if S.push and S.push["state"] == "sent":
             return
+        if stage(S) != "intervene" or S.call == "calling":
+            return
+        if self.awaiting:  # hybrid：還在等 LLM 確認的句子 → 先不提議處置（規則可能誤判否定句）
+            return
+        step = current_step(S)
+        if step is None:
+            return
         m = matches(S)
-        if S.level >= 2 and m and not S.decision_signal and (has(S, "PRE_WARNED") or len(conv_patterns(S)) >= 2):
-            top = m[0]
-            self._propose(
-                "show_customer_case",
-                f"case_id={top['id']}, format=elder_large_text",
-                f"讓客戶看一則特徵相似的案例（符合 {len(top['hit'])}/{top['total']}），由客戶自己比對"
-                + ("；客戶已被預告「銀行會說你被騙」，行員口頭說明可能被排斥" if has(S, "PRE_WARNED") else ""),
-                case_id=top["id"],
-            )
-        if (S.did.get("invite165") or S.want165) and S.call is None:
-            self._propose(
-                "dial_165_speaker",
-                "line=counter, speaker=on",
-                "由行員用櫃台電話撥打 165 並開擴音，客戶不用自己找號碼、按按鍵"
-                + ("；客戶說不太會用手機" if S.want165 else ""),
-            )
-        if (
-            S.level >= 2
-            and has(S, "AUTHORITY_CLAIM")
-            and any(t["name"] == "show_customer_case" and t["status"] != "pending" for t in S.tools)
-        ):
-            self._propose(
-                "show_customer_comparison", "template=police_vs_real", "讓客戶逐項比對自己遇到的狀況和真正的檢警做法"
-            )
+        for name in channel_tools(S, step):
+            if name == "show_customer_case" and m:
+                top = m[0]
+                self._propose(
+                    name,
+                    f"case_id={top['id']}, format=elder_large_text",
+                    f"讓客戶看一則特徵相似的案例（符合 {len(top['hit'])}/{top['total']}），由客戶自己比對"
+                    + ("；客戶已被預告「銀行會說你被騙」，行員口頭說明可能被排斥" if has(S, "PRE_WARNED") else ""),
+                    case_id=top["id"],
+                )
+                return
+            if name == "show_customer_comparison" and has(S, "AUTHORITY_CLAIM"):
+                self._propose(name, "template=police_vs_real", "讓客戶逐項比對自己遇到的狀況和真正的檢警做法")
+                return
+            if name == "read_case_aloud" and m:
+                top = m[0]
+                self._propose(
+                    name,
+                    f"case_id={top['id']}",
+                    f"電話上客戶看不到螢幕：念這則相似案例的重點給客戶聽（符合 {len(top['hit'])}/{top['total']}）",
+                    case_id=top["id"],
+                    script=_case_script(top),
+                )
+                return
+            if name in ("dial_165_speaker", "conference_165"):
+                why = (
+                    "由行員用櫃台電話撥打 165 並開擴音，客戶不用自己找號碼、按按鍵"
+                    if name == "dial_165_speaker"
+                    else "電話上請 165 專員一起加入通話說明；客戶不用掛斷、也不用自己撥號"
+                )
+                self._propose(name, "line=165", why + ("；客戶說不太會用手機" if S.want165 else ""))
+                return
 
     # ---- 行員：錄音與同意
     def teller_reask_consent(self) -> None:
@@ -735,12 +793,49 @@ class Session:
             self.emit("pattern.detected", "teller", code=code, turn_id=None, quote=text)
         self._react()
 
-    # ---- 行員：開案
-    def teller_set_goal(self, goal: str, st: str) -> None:
-        self._need(self.S.phase == "sop" and goal in self.S.goals and st in ("ok", "doubt"), "bad goal")
-        self.emit(
-            "goal.updated", "teller", goal=goal, st=st, ev="行員確認" if st == "ok" else "行員認為仍有疑點", by="teller"
-        )
+    # ---- 行員：修正資訊、處置步驟
+    def teller_slot(self, slot: str, st: str) -> None:
+        """行員修正某一項資訊：known 已知道／skip 不適用／todo 改回還不知道。"""
+        S = self.S
+        self._need(S.phase == "sop" and any(sl.id == slot for sl in applicable_slots(S)), "bad slot")
+        self._need(st in ("known", "skip", "todo"), "bad state")
+        if st == "known":
+            self.emit("slot.known", "teller", slot=slot, ev="行員確認已問清楚", by="teller")
+        elif st == "skip":
+            self.emit("slot.skipped", "teller", slot=slot, reason="行員判斷不適用", by="teller")
+        else:
+            self.emit("slot.reset", "teller", slot=slot)
+        self._react()
+
+    def teller_skip_rest(self) -> None:
+        """行員判斷資訊已經夠了：剩下的項目記為「不適用」，進到研判。"""
+        S = self.S
+        rest = remaining_slots(S)
+        self._need(S.phase == "sop" and bool(rest), "nothing left")
+        for sl in rest:
+            self.emit("slot.skipped", "teller", slot=sl.id, reason="行員判斷資訊已足夠", by="teller")
+        self._react()
+
+    def teller_step(self, step: str, result: str) -> None:
+        """處置步驟的結果。family：denied 家人不知情／confirmed 家人知道這件事／declined 客戶不願意；其他步驟：skip。"""
+        S = self.S
+        self._need(S.phase == "sop" and any(x.id == step for x in R.SOP.steps) and step not in S.steps, "bad step")
+        if step == "family" and result in ("denied", "confirmed"):
+            if result == "denied" and not S.denial:
+                self.emit("family.denied", "teller", turn_id=None, by="teller")
+            self.emit(
+                "step.done", "teller", step="family", res="家人表示不知情" if result == "denied" else "家人知道這件事"
+            )
+        elif result in ("declined", "skip"):
+            self.emit(
+                "step.skipped",
+                "teller",
+                step=step,
+                reason="客戶不願意讓家人知道" if result == "declined" else "行員略過",
+            )
+        else:
+            raise CommandError("bad result")
+        self._react()
 
     # ---- 行員：核准／拒絕 AI 的提議
     def teller_approve_tool(self, tool_id: str, speak: bool = False) -> None:
@@ -755,10 +850,16 @@ class Session:
         elif name == "show_customer_comparison":
             self.emit("tool.approved", "teller", tool_id=tool_id, res="行員核准，已顯示於客戶螢幕")
             self._push("compare", "對照表", speak)
+        elif name == "read_case_aloud":
+            self.emit("tool.approved", "teller", tool_id=tool_id, res="行員已在電話上念給客戶聽")
         elif name == "dial_165_speaker":
             self.emit("tool.approved", "teller", tool_id=tool_id, res="行員以櫃台電話撥出 165（系統記錄撥打時間）")
             self.emit("call.started", "teller", line="165", dialed_by="teller")
             self.toast("已記錄：撥打 165", "call.started")
+        elif name == "conference_165":
+            self.emit("tool.approved", "teller", tool_id=tool_id, res="已邀請 165 專員加入通話（模擬席位）")
+            self.emit("call.started", "teller", line="165", dialed_by="teller", mode="conference")
+            self.toast("已邀請 165 專員加入通話", "call.started")
         elif name == "notify_trusted_contact":
             self.emit("tool.waiting_supervisor", "teller", tool_id=tool_id, res="行員已核准，等待主管覆核後發送")
             if S.review != "pending":  # 還沒送過、或主管已經覆核完：再送一次
@@ -802,6 +903,15 @@ class Session:
     def teller_call_result(self, result: str) -> None:
         self._need(self.S.call == "calling" and result in ("fraud", "clear"), "no call")
         self.emit("call.result", "teller", result=result)
+        self._react()
+
+    # ---- 165 專員（模擬席位；電話三方通話）
+    def desk_say(self, text: str, source: str = "phone") -> None:
+        self._say("X", text, source)
+
+    def desk_call_result(self, result: str) -> None:
+        self._need(self.S.call == "calling" and result in ("fraud", "clear"), "no call")
+        self.emit("call.result", "desk165", result=result)
         self._react()
 
     # ---- 行員：交易決定、主管、結案
@@ -901,7 +1011,7 @@ class Session:
         """跨通路接力：臨櫃有疑點的結案，留一筆 72 小時的風險標記，給手機銀行等其他通路查（cross-channel.md）。"""
         S = self.S
         if not S.case_id or not (
-            outcome in ("withdrew", "held", "escalated") or (outcome == "unresolved" and S.level >= 2)
+            outcome in ("withdrew", "held", "escalated") or (outcome == "unresolved" and doubts(S))
         ):
             return
         self.emit(
@@ -1022,96 +1132,125 @@ def money(n: float) -> str:
     return f"NT$ {int(n):,}"
 
 
-STRONG = {"MULE_SIGNALS"}  # 交易查詢就有的強訊號（收款帳戶已被列管）
-SOFT = {"URGENCY", "COVER_STORY", "FAMILY_EMERGENCY", "TD_TERMINATION"}
+# ---------------------------------------------------------------- v3：先問清楚，再研判，有疑點才處置（不分級）
+# 設計：docs/50-architecture/guided-care.md
+
+SOFT = {"URGENCY", "COVER_STORY", "FAMILY_EMERGENCY"}
+QUESTION_RX = r"[？?]|嗎|呢|請問|想問|確認一下|跟您確認|方便說"
 
 
-def care_level(S: State, codes: list[str]) -> tuple[int, list[str]]:
-    """提問強度（決定性規則；見 docs/50-architecture/guided-care.md）。"""
-    lbl = lambda cs: [R.PATTERNS[c][0] for c in cs]  # noqa: E731
-    if S.review:
-        return 3, ["已請求主管覆核"]
-    strong = [c for c in codes if c in R.PROPOSE_ON or c in STRONG]
-    if strong or S.denial or S.call or (S.push and S.push["kind"] != "safety"):
-        return 2, lbl(strong) or ["已在查證"]
-    soft = [c for c in codes if c in SOFT]
-    if "FIRST_BENEFICIARY" in codes and "LARGE_AMOUNT" in codes:
-        soft += ["FIRST_BENEFICIARY", "LARGE_AMOUNT"]
-    doubt = [g for g, v in S.goals.items() if v["st"] == "doubt"]
-    if soft or doubt:
-        return 1, lbl(soft) + [f"{dict(GOALS)[g]}有疑點" for g in doubt]
-    return 0, []
-
-
-def next_probes(S: State, n: int = 3) -> list:
-    """下一題（引導出證據）：目前強度以下、還沒問過、要找的證據還沒出現的題目（依 SOP 順序）。"""
+def applicable_slots(S: State) -> list:
+    """這一筆要問的資訊（依交易類型、客戶說的用途）。"""
     purposes = {p["key"] for p in S.purposes}
+    payee = S.txn.get("payee")
     out = []
-    for pb in R.SOP.probes:
-        if pb.level > S.level or pb.id in S.asked:
+    for sl in R.SOP.slots:
+        if sl.txn and S.txn.get("type") not in sl.txn:
             continue
-        if pb.purposes and not (purposes & set(pb.purposes)):
+        if sl.purposes and not (purposes & set(sl.purposes)):
             continue
-        if pb.seeks and all(has(S, c) for c in pb.seeks):
+        if sl.id == "payee" and not payee:
             continue
-        if pb.id == "cash_to_whom" and S.txn.get("type") != "withdrawal":
+        out.append(sl)
+    return out
+
+
+def slot_st(S: State, slot_id: str) -> str:
+    return S.slots.get(slot_id, {}).get("st", "todo")
+
+
+def remaining_slots(S: State) -> list:
+    return [sl for sl in applicable_slots(S) if slot_st(S, sl.id) in ("todo", "asked")]
+
+
+def slot_ask(S: State, sl) -> str:
+    return sl.ask_phone if S.channel == "phone" and sl.ask_phone else sl.ask
+
+
+def doubts(S: State) -> list[str]:
+    """研判：目前有哪些疑點（給行員看的說明）。只有交易條件（首次往來、金額偏高）不算疑點。"""
+    out = []
+    payee = S.txn.get("payee") or {}
+    if has(S, "MULE_SIGNALS"):
+        out.append("收款帳戶已列" + ("警示帳戶" if payee.get("status") == "alert" else "疑似人頭"))
+    for c in S.pattern_order:
+        if R.PATTERNS[c][1] in R.TRIGGER_SRC and (c in R.PROPOSE_ON or c in SOFT or R.PATTERNS[c][1] == "行員觀察"):
+            out.append(R.PATTERNS[c][0])
+    if S.denial:
+        out.append("家人表示不知情")
+    if S.call_result == "fraud":
+        out.append("165 說明是常見詐騙手法")
+    return out
+
+
+def channel_tools(S: State, step) -> list[str]:
+    allowed = CHANNELS.get(S.channel, CHANNELS["counter"])["tools"]
+    return [t for t in step.tools.get(S.channel, []) if t in allowed]
+
+
+def step_available(S: State, step) -> bool:
+    """這一步現在做得到嗎（做不到就直接往下一步，不顯示）。"""
+    if step.id == "case":
+        return bool(matches(S)) or (has(S, "AUTHORITY_CLAIM") and S.channel == "counter")
+    if step.id == "family":
+        return bool(S.customer.get("relatives"))
+    return True
+
+
+def current_step(S: State):
+    for st in R.SOP.steps:
+        if st.id in S.steps or not step_available(S, st):
             continue
-        if pb.id == "payee" and not S.txn.get("payee"):
-            continue
-        out.append(pb)
-    if S.level >= 2:  # 證據夠了：先介入查證（跟家人有關的先請客戶打給家人，否則先邀 165）
-        fam = any(has(S, c) for c in ("PAYEE_MISMATCH", "FAMILY_EMERGENCY", "NEW_PHONE"))
-        first = "call_family" if fam else "invite_165"
-        out.sort(key=lambda p: (p.level != 2, p.id != first))
-    return out[:n]
+        return st
+    return None
+
+
+def stage(S: State) -> str:
+    """gather 問清楚 → intervene 有疑點的處置 → decide 客戶決定。"""
+    if S.phase != "sop":
+        return "none"
+    if S.decision or S.decision_signal in ("withdraw", "hold"):
+        return "decide"
+    if remaining_slots(S):
+        return "gather"
+    if doubts(S) and current_step(S):
+        return "intervene"
+    return "decide"
 
 
 def instr(S: State) -> dict:
-    """「現在做」：先處理通話與客戶的決定，其他時候由提問策略決定下一題。"""
+    """「現在做」：先把資訊問完；問完了，有疑點就依序處置，沒有就交給客戶決定。"""
     if S.call == "calling":
-        return {"goal": "verify", "title": "陪客戶聽 165 說明，聽完記下結果", "mode": "call"}
-    if S.decision_signal or S.decision:
-        return {"goal": "decision", "title": "", "mode": "decide"}
-    nxt = next_probes(S, 1)
-    if nxt:
-        return {"goal": nxt[0].goal, "title": nxt[0].ask, "mode": "do", "probe": nxt[0].id}
-    return _instr_goals(S)
-
-
-def _instr_goals(S: State) -> dict:
-    """題庫問完之後：依還沒確認的事項（舊的「現在做」邏輯）。"""
-    payee = S.txn.get("payee") or {}
-    rel = next((r for r in S.relations if r in FAMILY), "家人")
-    if S.call == "calling":
-        return {"goal": "verify", "title": "陪客戶聽 165 說明，聽完記下結果", "mode": "call"}
-    if S.decision_signal or S.decision:  # 客戶已表態：先處理交易，其他事項仍可在上方手動確認
-        return {"goal": "decision", "title": "", "mode": "decide"}
-    for g, _ in GOALS:
-        st = S.goals[g]["st"]
-        if st == "ok":
-            continue
-        if g == "purpose":
-            if "askPurpose" not in S.did and not S.purposes:
-                return {"goal": g, "title": "問客戶這筆錢的用途", "mode": "do"}
-            if has(S, "AUTHORITY_CLAIM") and "askContact" not in S.did:
-                return {"goal": g, "title": "問客戶「對方」是怎麼聯絡他的", "mode": "do"}
-            if st == "todo":
-                return {"goal": g, "title": "聽客戶怎麼說", "mode": "listen"}
-        if g == "payee":
-            if has(S, "PAYEE_MISMATCH") and "callFamily" not in S.did:
-                return {"goal": g, "title": f"收款人不是客戶說的{rel}，請客戶直接打給{rel}確認", "mode": "do"}
-            if "askPayee" not in S.did and st == "todo" and payee:
-                return {"goal": g, "title": "問客戶收款帳戶是誰的名字", "mode": "do"}
-            if st == "todo" or ("callFamily" in S.did and not S.denial and has(S, "PAYEE_MISMATCH")):
-                return {"goal": g, "title": "聽客戶怎麼說", "mode": "listen"}
-        if g == "verify":
-            if "invite165" not in S.did and S.call is None:
-                return {"goal": g, "title": "告訴客戶真的檢警、銀行不會要人匯款，邀他一起打 165", "mode": "do"}
-            if st == "todo":
-                return {"goal": g, "title": "聽客戶怎麼說", "mode": "listen"}
-        if g == "decision" and not S.decision_signal:
-            return {"goal": g, "title": "聽客戶怎麼決定", "mode": "listen"}
-    return {"goal": "decision", "title": "", "mode": "decide"}
+        title = (
+            "165 專員在線上：讓專員說明，聽完記下結果" if S.channel == "phone" else "陪客戶聽 165 說明，聽完記下結果"
+        )
+        return {"stage": "intervene", "goal": "call165", "title": title, "mode": "call"}
+    st = stage(S)
+    if st == "decide":
+        title = (
+            "資訊都問完了，沒有發現疑點：依客戶意願辦理"
+            if not doubts(S) and not S.decision_signal
+            else "依客戶的決定處理這筆交易"
+        )
+        return {"stage": "decide", "goal": "decision", "title": title, "mode": "decide"}
+    if st == "gather":
+        sl = remaining_slots(S)[0]
+        out = {"stage": "gather", "goal": sl.id, "slot": sl.id, "title": slot_ask(S, sl), "mode": "do"}
+        if S.decision_signal == "insist" and "reassure" not in S.did:
+            out["note"] = R.SOP.reassure  # 客戶想直接辦：先說明是例行流程，再繼續問
+        return out
+    step = current_step(S)
+    if step is None:  # stage() 已確認有下一步；保險起見
+        return {"stage": "decide", "goal": "decision", "title": "依客戶的決定處理這筆交易", "mode": "decide"}
+    return {
+        "stage": "intervene",
+        "goal": step.id,
+        "step": step.id,
+        "title": step.ask.get(S.channel) or step.label,
+        "mode": "step",
+        "optional": step.optional,
+        "why": doubts(S)[:3],
+    }
 
 
 def asks(S: State) -> list[str]:
@@ -1122,9 +1261,9 @@ def asks(S: State) -> list[str]:
 
 
 def _asks_view(S: State, i: dict) -> dict:
-    if i["mode"] == "decide":
+    if i["mode"] != "do":
         return {"asks": [], "suggested": None}
-    base = [p.ask for p in next_probes(S, 3)[1:]] + asks(S)
+    base = [slot_ask(S, sl) for sl in remaining_slots(S)[1:3]] + asks(S)
     sug = S.suggestion["text"] if S.suggestion and S.suggestion["goal"] == i["goal"] else None
     return {
         "asks": ([sug] if sug else []) + [a for a in base if a != sug and a != i.get("title")][:2],
@@ -1154,7 +1293,14 @@ def status(S: State) -> list[str]:
             "withdraw": ["ok", "客戶決定今日不辦理"],
         }[S.decision_signal]
     if S.case_id:
-        return ["warn", f"疑似{_scam_type(S)}・尚未確認"]
+        d = doubts(S)
+        if d:
+            return ["warn", f"有疑點：{'、'.join(d[:2])}"]
+        rest = remaining_slots(S)
+        if rest:
+            n = len(applicable_slots(S))
+            return ["muted", f"問清楚中（{n - len(rest)}/{n}）・目前沒有疑點"]
+        return ["ok", "資訊都問完了，沒有發現疑點"]
     if S.proposal["open"]:
         return ["warn", "AI " + ("再次" if S.declines else "") + "提議開案・等你決定"]
     if S.declines:
@@ -1228,7 +1374,7 @@ def facts(S: State) -> list[list[str]]:
 
 EVENT_TEXT = {
     "session.started": lambda p: (
-        f"開始臨櫃服務：{p['customer']['name']}，{'匯款' if p['txn']['type'] == 'transfer' else '領現'} {money(p['txn']['amount'])}"
+        f"開始{CHANNELS.get(p.get('channel', 'counter'), CHANNELS['counter'])['label']}服務：{p['customer']['name']}，{'匯款' if p['txn']['type'] == 'transfer' else '領現'} {money(p['txn']['amount'])}"
     ),
     "consent.granted": lambda p: "客戶於螢幕同意錄音",
     "consent.declined": lambda p: "客戶未同意錄音；不擷取音訊",
@@ -1265,11 +1411,19 @@ EVENT_TEXT = {
         if p.get("trigger") is not None
         else f"行員同意開案：{p['case_id']}"
     ),
+    "slot.asked": lambda p: f"行員問了：{_slot_label(p['slot'])}",
+    "slot.known": lambda p: f"{'行員' if p['by'] == 'teller' else 'AI'}記下「{_slot_label(p['slot'])}」：{p['ev']}",
+    "slot.skipped": lambda p: f"「{_slot_label(p['slot'])}」不適用（{p.get('reason', '')}）",
+    "slot.reset": lambda p: f"行員把「{_slot_label(p['slot'])}」改回還不知道",
+    "step.done": lambda p: f"處置「{_step_label(p['step'])}」：{p.get('res', '')}",
+    "step.skipped": lambda p: f"略過「{_step_label(p['step'])}」：{p.get('reason', '')}",
     "care.level": lambda p: f"提問強度 → L{p['level']}「{p.get('label', '')}」：{'、'.join(p['reasons'])}",
     "probe.asked": lambda p: f"行員問了：{p['probe']}",
     "customer.prompt.created": lambda p: f"客戶螢幕顯示：{p['label']}",
     "customer.acknowledged": lambda p: f"客戶看完 {p['label']}",
-    "call.started": lambda p: "櫃台電話撥打 165（擴音）",
+    "call.started": lambda p: (
+        "邀請 165 專員加入電話（三方通話）" if p.get("mode") == "conference" else "櫃台電話撥打 165（擴音）"
+    ),
     "call.result": lambda p: "165 說明：" + ("常見詐騙手法" if p["result"] == "fraud" else "查無相關通報"),
     "transaction.decided": lambda p: {"withdraw": "交易撤回", "hold": "交易暫緩", "review": "送主管覆核"}[
         p["decision"]
@@ -1297,11 +1451,19 @@ EVENT_TEXT = {
         + ("（LLM 失敗，改用規則）" if p.get("fallback") else "")
         + (f"；丟掉 {len(p['dropped'])} 項沒有證據的判斷" if p.get("dropped") else "")
     ),
-    "guidance.suggested": lambda p: f"AI 建議下一句（{dict(GOALS).get(p['goal'], p['goal'])}）：{p['text']}",
+    "guidance.suggested": lambda p: f"AI 建議下一句（{_slot_label(p['goal'])}）：{p['text']}",
     "pattern.confirmed": lambda p: f"LLM 確認 {p['code']}：{R.PATTERNS[p['code']][0]}　證據「{p['quote']}」",
     "pattern.retracted": lambda p: f"撤回特徵 {p['code']}（LLM 判斷 {p['turn_id']} 不成立，例如否定句）",
     "agent.shadow": lambda p: f"影子模式：LLM 認為 {p['turn_id']} 有 {'、'.join(p['codes']) or '（沒有）'}",
 }
+
+
+def _slot_label(sid: str) -> str:
+    return next((x.label for x in R.SOP.slots if x.id == sid), sid)
+
+
+def _step_label(sid: str) -> str:
+    return next((x.label for x in R.SOP.steps if x.id == sid), sid)
 
 
 def public_txn(S: State) -> dict:
@@ -1336,9 +1498,11 @@ def close_draft(S: State) -> dict:
         parts.append("客戶看過相似案例。")
     if S.denial:
         parts.append("客戶致電家人，家人表示不認識收款人。")
+    if S.steps.get("family", {}).get("st") == "skipped":
+        parts.append(f"未聯絡家人（{S.steps['family']['res']}）。")
     if S.call_result:
         parts.append(
-            "行員以櫃台電話撥打 165 並開擴音，"
+            ("165 專員加入電話說明，" if S.channel == "phone" else "行員以櫃台電話撥打 165 並開擴音，")
             + ("專員說明為常見詐騙手法。" if S.call_result == "fraud" else "查無相關通報。")
         )
     tail = {
@@ -1348,7 +1512,7 @@ def close_draft(S: State) -> dict:
     }
     parts.append(tail.get(S.decision or "", "客戶尚未表達明確決定。"))
     outcome = {"withdraw": "withdrew", "hold": "held", "review": "escalated"}.get(
-        S.decision or "", "safe" if S.level <= 1 else "unresolved"
+        S.decision or "", "unresolved" if doubts(S) else "safe"
     )
     report = (
         has(S, "PAYEE_MISMATCH")
@@ -1358,7 +1522,7 @@ def close_draft(S: State) -> dict:
     return {
         "outcome": outcome,
         "reason": "".join(parts),
-        "follows": (["followup"] if S.level >= 2 else []) + ["pattern"] + (["report"] if report else []),
+        "follows": (["followup"] if doubts(S) else []) + ["pattern"] + (["report"] if report else []),
     }
 
 
@@ -1374,9 +1538,7 @@ def teller_view(S: State) -> dict:
         "counter": S.counter,
         "channel": S.channel,
         "phase": S.phase,
-        "level": S.level,
-        "level_label": R.SOP.levels.get(S.level, ""),
-        "level_reasons": S.level_reasons,
+        "stage": stage(S),
         "case_id": S.case_id,
         "customer": S.customer,
         "txn": public_txn(S),
@@ -1397,7 +1559,32 @@ def teller_view(S: State) -> dict:
             }
             for t in S.turns
         ],
-        "goals": [{"key": g, "label": n, **S.goals[g]} for g, n in GOALS] if S.goals else [],
+        "slots": [
+            {
+                "id": sl.id,
+                "label": sl.label,
+                "ask": slot_ask(S, sl),
+                "st": slot_st(S, sl.id),
+                "ev": S.slots.get(sl.id, {}).get("ev", ""),
+                "by": S.slots.get(sl.id, {}).get("by", ""),
+            }
+            for sl in applicable_slots(S)
+        ]
+        if S.phase == "sop"
+        else [],
+        "steps": [
+            {
+                "id": st.id,
+                "label": st.label,
+                "optional": st.optional,
+                "st": S.steps.get(st.id, {}).get("st") or ("na" if not step_available(S, st) else "todo"),
+                "res": S.steps.get(st.id, {}).get("res", ""),
+            }
+            for st in R.SOP.steps
+        ]
+        if S.phase == "sop"
+        else [],
+        "doubts": doubts(S),
         "instr": {**i, "done": did_recent, **_asks_view(S, i)} if i else None,
         "pending_tool": (
             {

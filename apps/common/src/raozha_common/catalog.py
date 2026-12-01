@@ -166,21 +166,48 @@ RELATIONS = [
     "孫子",
     "兒子",
     "女兒",
+    "媳婦",
+    "女婿",
     "姪子",
     "姪女",
+    "外甥女",
     "外甥",
     "堂哥",
+    "堂姊",
+    "堂弟",
+    "堂妹",
     "表哥",
+    "表姊",
+    "表弟",
+    "表妹",
+    "哥哥",
+    "姊姊",
     "弟弟",
     "妹妹",
+    "老公",
+    "太太",
     "朋友",
     "同事",
     "老師",
 ]
-FAMILY = {"外孫", "外孫女", "孫子", "孫女", "兒子", "女兒", "姪子", "姪女", "外甥"}
+# 家人（客戶說「錢是給這位家人」時，要比對收款人是不是他）
+FAMILY = {r for r in RELATIONS if r not in ("朋友", "同事", "老師")}
+
+# 服務通路：AI 能提議的工具依通路不同（電話上的客戶沒有櫃台螢幕，也不能一起聽櫃台電話）
+CHANNELS: dict[str, dict] = {
+    "counter": {
+        "label": "臨櫃",
+        "tools": ["show_customer_case", "show_customer_comparison", "dial_165_speaker", "notify_trusted_contact"],
+    },
+    "phone": {
+        "label": "電話",
+        "tools": ["read_case_aloud", "conference_165", "notify_trusted_contact"],
+    },
+}
 DECISIONS: dict[str, str] = {"withdraw": "今天不辦了", "hold": "先回家跟家人討論", "insist": "還是要辦"}
 TELLER_ACTIONS: dict[str, str] = {
     "askPurpose": "問客戶這筆錢的用途",
+    "reassure": "說明這是例行流程、不是針對客戶",
     "askContact": "問對方怎麼聯絡客戶",
     "askPayee": "問收款帳戶是誰的名字",
     "invite165": "邀客戶打 165 確認",

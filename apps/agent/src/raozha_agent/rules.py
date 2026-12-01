@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from raozha_common.catalog import BANNED_WORDS
+from raozha_common.catalog import BANNED_WORDS, RELATIONS
 from raozha_common.observation import Finding, Observation, Purpose, TurnContext
 
 CUSTOMER_DETECT: dict[str, str] = {
@@ -33,7 +33,7 @@ PURPOSE_RX: dict[str, tuple[str, str]] = {
     "safe_account": ("監管帳戶", r"監管帳戶|安全帳戶|保管"),
     "customs": ("關稅／運費", r"關稅|包裹|海關|運費"),
 }
-RELATIONS_RX = r"外孫女|外孫|孫女|孫子|兒子|女兒|姪子|姪女|外甥|堂哥|表哥|弟弟|妹妹|朋友|同事|老師"
+RELATIONS_RX = "|".join(RELATIONS)  # 長的寫在前面（外孫女在外孫前面）
 DENIAL_RX = r"不認識|沒有要|沒有借|根本沒有|他說沒有|沒換|沒有換"
 DECISION_RX: dict[str, str] = {
     "withdraw": r"不(要)?匯了|先不要匯|今天不匯|不匯|不要領了|不領了|算了",
@@ -42,11 +42,12 @@ DECISION_RX: dict[str, str] = {
 }
 WANT_165_RX = r"165[^。]{0,6}(怎麼打|要怎麼|不會打)|手機不(太)?會用|不會打電話"
 TELLER_RX: dict[str, str] = {
-    "askPurpose": r"(做什麼|什麼用|用途|要做什麼)",
+    "askPurpose": r"(做什麼|什麼用|用途|要做什麼|原因|為什麼要|為什麼想)",
     "askContact": r"(怎麼|如何)[^。]{0,6}(聯絡|聯繫|打來|認識)",
     "askPayee": r"(誰的|戶名|是誰|名字)",
     "invite165": r"165",
     "callFamily": r"(打給|打電話給|直接問|問一下)[^。]{0,4}(外孫|孫|兒子|女兒|家人|姪子|堂哥|他)",
+    "reassure": r"例行|每(一)?位(客戶)?都|不是針對|流程(跑|走)完|最近[^。]{0,6}(案件|很多)",
 }
 BANNED_RX = "|".join(map(re.escape, BANNED_WORDS))
 RISK_RX = "|".join(f"(?:{rx})" for rx in CUSTOMER_DETECT.values())

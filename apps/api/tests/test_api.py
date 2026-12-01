@@ -117,9 +117,9 @@ def test_two_sockets_full_flow_and_restart(client, code):
         customer.send_json({"cmd": "consent", "args": {"yes": True}})
         while recv_state(teller)["view"]["phase"] != "sop":
             pass
-        # 客戶說要給家人買房 → 收款人不是那位家人 → 提問強度升到介入查證（不分段，沒有開案提議）
+        # 客戶說要給家人買房 → 收款人不是那位家人 → 出現疑點（不分級，沒有開案提議）
         customer.send_json({"cmd": "say", "args": {"text": f"要匯給我{rel['relation']}，他要買房子。"}})
-        while (v := recv_state(teller)["view"])["level"] < 2:
+        while not (v := recv_state(teller)["view"])["doubts"]:
             pass
         assert any(p["code"] == "PAYEE_MISMATCH" for p in v["patterns"])
         assert v["case_id"].startswith("CARE-")

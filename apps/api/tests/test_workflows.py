@@ -115,7 +115,7 @@ def test_case_followups_reports_and_insights(client, code):
         while recv_state(teller)["phase"] != "sop":
             pass
         customer.send_json({"cmd": "say", "args": {"text": f"要匯給我{rel['relation']}，他要買房子。"}})
-        while recv_state(teller)["level"] < 2:
+        while not recv_state(teller)["doubts"]:
             pass
         teller.send_json({"cmd": "decide", "args": {"decision": "withdraw"}})
         while (v := recv_state(teller))["txn_status"] != "cancelled":

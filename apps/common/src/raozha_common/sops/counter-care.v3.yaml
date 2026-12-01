@@ -1,0 +1,111 @@
+# 臨櫃／電話關懷提問 SOP（Demo SOP，非任何銀行的正式流程）
+# 依據：銀行公會關懷提問參考範本（docs/70-research/care-question-baseline.md）、詐團教戰說詞（evasion-scripts.md）
+# v3（2026-12-01）：不分級。先把資訊問完（slots），再研判；有疑點才依序處置（steps，由輕到重）。
+#   設計：docs/50-architecture/guided-care.md
+id: counter-care
+version: 3
+title: 關懷提問（Demo）
+banned: [詐騙, 被騙了, 騙子, 騙人]
+style: 用長輩聽得懂的口語，一次只問一件事，不超過 30 字，不說「詐騙」「被騙」，不要求客戶提供密碼或驗證碼。
+reassure: 這是每位客戶都會走的例行流程，最近這類案件很多，所以要記錄下來，不是針對您。我們把幾個問題問完就好喔。
+
+# 給 LLM 改寫提問時的說明（舊版的四個確認事項；v3 畫面改用 slots／steps）
+goals:
+  - {key: purpose, label: 用途, description: 確認這筆錢實際要做什麼、要給誰用, ask: 請問這筆錢要做什麼用的？}
+  - {key: payee, label: 收款人, description: 確認收款帳戶是誰、跟客戶是什麼關係、怎麼認識的, ask: 請問收款帳戶是誰的名字呢？}
+  - {key: verify, label: 官方查證, description: 請客戶自己比對案例、問家人或 165, ask: 我們一起確認看看好不好？}
+  - {key: decision, label: 客戶決定, description: 由客戶自己決定今天要不要辦，尊重客戶, ask: 您想今天辦，還是先回家跟家人討論？}
+
+# 前半段：要問清楚的資訊（依這裡的順序問；不管有沒有疑點都要問完）
+# fills：客戶的話出現這些特徵就算知道了；另外，行員問了、客戶回答了也算（行員可以在畫面上修正）
+slots:
+  - {id: purpose, label: 用途, ask: 請問這筆錢要做什麼用的呢？, description: 這筆錢實際要做什麼, fills: [SAFE_ACCOUNT], detect: "做什麼|什麼用|用途|原因|為什麼要|為什麼想"}
+  - {id: payee, label: 收款人是誰, ask: 收款帳戶是誰的名字呢？跟您是什麼關係？, description: 收款帳戶是誰、跟客戶什麼關係, txn: [transfer], fills: [PAYEE_MISMATCH], detect: "誰的|戶名|是誰|名字|什麼關係"}
+  - {id: cash_to_whom, label: 現金交給誰, ask: 錢領出來之後，是要交給誰呢？, description: 領出的現金最後交給誰, txn: [withdrawal], fills: [CASH_HANDOVER], detect: "交給誰|拿給誰|要給誰"}
+  - {id: who_told, label: 誰叫您匯, ask: 這件事是誰跟您說的？對方怎麼聯絡您的？, description: 是誰要客戶匯款、怎麼聯絡上的, fills: [AUTHORITY_CLAIM, ONLINE_ONLY, NEW_PHONE, FAMILY_EMERGENCY, HIGH_RETURN], detect: "誰跟您說|誰叫|怎麼聯絡|怎麼認識|聯絡您|誰說的"}
+  - {id: house_detail, label: 房子細節, ask: 房子是在哪裡呢？您有去看過嗎？, purposes: [housing], fills: [COVER_STORY], detect: "在哪裡|看過|哪一間|地址"}
+  - {id: renovation_detail, label: 工程細節, ask: 是哪一家工程行呢？有報價單或合約嗎？, purposes: [renovation], fills: [COVER_STORY], detect: "工程行|報價單|合約|哪一家"}
+  - {id: invest_detail, label: 投資細節, ask: 這個投資是誰介紹的？您有見過他本人嗎？, purposes: [invest], fills: [ONLINE_ONLY, HIGH_RETURN], detect: "誰介紹|見過|本人"}
+  - {id: loan_detail, label: 借錢細節, ask: 他是怎麼跟您開口的？有打他原本的電話問過嗎？, purposes: [loan, medical], fills: [NEW_PHONE, FAMILY_EMERGENCY], detect: "怎麼跟您|開口|原本的電話|原本的號碼"}
+  - {id: deadline, label: 期限, ask: 對方有說今天一定要辦好嗎？, description: 有沒有被催促、期限壓力, fills: [URGENCY], detect: "今天一定|一定要今天|什麼時候|期限|多急"}
+  - {id: secrecy, label: 保密, ask: 有人交代您不要跟家人或我們說嗎？, description: 有沒有被交代保密, fills: [SECRECY_REQUEST, PRE_WARNED], detect: "交代|不要跟|不能跟|不要說|不能說"}
+  - {id: on_call, label: 正在通話, ask: 您現在手機有在跟對方通話嗎？可以先掛掉，我們慢慢來。, ask_phone: 您旁邊現在有另一支電話在跟對方講話嗎？, description: 是不是有人正在電話上指示客戶, fills: [ON_CALL], detect: "通話|電話.*掛|手機.*(講|在)|另一支|講話"}
+
+# 後半段：資訊問完、有疑點時的處置，由輕到重。客戶不再堅持就直接進到「客戶決定」。
+steps:
+  - id: case
+    label: 自己比對案例
+    description: 讓客戶自己比對相似案例，自己發現不對勁
+    ask:
+      counter: 給客戶看一則相似案例，讓他自己比對
+      phone: 唸一則相似案例給客戶聽，讓他自己比對
+    tools: {counter: [show_customer_case, show_customer_comparison], phone: [read_case_aloud]}
+  - id: family
+    label: 問家人
+    description: 請客戶用原本存的號碼打給家人確認（很多長輩會瞞著家人，客戶不願意可以跳過）
+    optional: true
+    ask:
+      counter: 請客戶用自己手機、原本存的號碼打給家人確認
+      phone: 請客戶用原本存的號碼打給家人確認；交易會先暫停，等一下再回撥
+    tools: {counter: [], phone: []}
+  - id: call165
+    label: 165 查證
+    description: 最後手段：請 165 專員說明
+    ask:
+      counter: 用櫃台電話撥 165，開擴音陪客戶一起聽
+      phone: 邀 165 專員加入這通電話，一起跟客戶說明
+    tools: {counter: [dial_165_speaker], phone: [conference_165]}
+
+# 偵測到某個特徵時，給行員的提示（cue）與建議追問（asks）
+responses:
+  AUTHORITY_CLAIM:
+    cue: {cls: care, tag: 關懷, text: 客戶可能正承受壓力，先別急著反駁}
+    asks: [對方是怎麼跟您聯絡的呢？, 對方有給您公文或案號嗎？]
+  SAFE_ACCOUNT:
+    cue: {cls: info, tag: 資訊, text: 檢警不會要民眾匯款到「監管帳戶」}
+    asks: [法院的帳戶，戶名會是個人嗎？]
+  SECRECY_REQUEST:
+    cue: {cls: act, tag: 行動, text: 被要求保密是常見話術，溫和地問為什麼}
+    asks: [為什麼不能讓家人知道呢？]
+  PRE_WARNED:
+    cue: {cls: act, tag: 行動, text: 改用提問，讓客戶自己發現矛盾}
+    asks: [您覺得對方為什麼要先跟您說這個呢？]
+  URGENCY:
+    cue: {cls: act, tag: 行動, text: 不用急，先把節奏放慢}
+    asks: [如果今天不匯，會怎麼樣呢？]
+  CASH_HANDOVER:
+    cue: {cls: info, tag: 資訊, text: 檢警不會派人收現金}
+    asks: [錢領出來之後，要交給誰呢？]
+  NEW_PHONE:
+    cue: {cls: act, tag: 記下來, text: 對方換了號碼：先記下，問完後可以請客戶打原本的號碼確認}
+    asks: [您有打過他原本的號碼嗎？]
+  ONLINE_ONLY:
+    cue: {cls: info, tag: 資訊, text: 網路認識、沒見過面的人要錢，先停下來確認}
+    asks: [你們有見過面嗎？]
+  HIGH_RETURN:
+    cue: {cls: info, tag: 資訊, text: 正規投資不保證獲利，也不匯個人帳戶}
+    asks: [這個投資是誰介紹的呢？]
+  FAMILY_EMERGENCY:
+    cue: {cls: act, tag: 記下來, text: 親友急需用錢：先問清楚是誰、怎麼聯絡的，問完後可以請客戶打給這位親友確認}
+    asks: [他是怎麼跟您說的呢？]
+  COVER_STORY:
+    cue: {cls: act, tag: 行動, text: 用途說法變了，溫和地請客戶再說一次}
+    asks: [這筆錢最後是要給誰用的呢？]
+  PAYEE_MISMATCH:
+    cue: {cls: act, tag: 記下來, text: 收款人不是客戶說的人：先溫和地問這個帳戶是誰的，問完後再處置}
+    asks: [這個帳戶是誰的名字呢？]
+  ON_CALL:
+    cue: {cls: act, tag: 行動, text: 請客戶先掛掉電話，專心辦手續}
+    asks: []
+  BANNED:
+    cue: {cls: ban, tag: 提醒, text: 避免說「詐騙」}
+    asks: []
+
+# AI 可以提議的動作（一律由行員核准；有副作用的再加主管覆核）。各通路能用哪些見 catalog.CHANNELS
+tools:
+  show_customer_case: {title: 讓客戶看一則相似案例, button: 預覽並核准}
+  show_customer_comparison: {title: 讓客戶看「您遇到的」對照「真正的檢察官」, button: 預覽並核准}
+  read_case_aloud: {title: 唸一則相似案例給客戶聽, button: 我唸完了}
+  dial_165_speaker: {title: 用櫃台電話撥 165，開擴音陪客戶一起聽, button: 我撥了，開始記錄}
+  conference_165: {title: 邀 165 專員加入這通電話（三方通話）, button: 邀請 165 加入}
+  notify_trusted_contact: {title: 通知客戶登記的指定聯絡人, button: 核准，送主管, needs_supervisor: true}

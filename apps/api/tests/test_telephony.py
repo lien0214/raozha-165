@@ -166,7 +166,7 @@ def test_supervisor_approval_sends_notification(client, monkeypatch):
         with client.websocket_connect(f"/api/counters/{code}/ws?role=customer") as c:
             state(c)
             c.send_json({"cmd": "say", "args": {"text": "檢察官打電話來，說要保密，錢先放到監管帳戶。"}})
-            while (v := state(teller))["level"] < 2:
+            while not (v := state(teller))["doubts"]:
                 pass
             c.send_json({"cmd": "say", "args": {"text": "我還是要領。"}})
         teller.send_json({"cmd": "decide", "args": {"decision": "review"}})

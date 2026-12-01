@@ -20,13 +20,17 @@ def test_textmatch_tolerates_punctuation_and_variants():
 
 def test_sop_loads_and_covers_goals():
     s = sop.load()
-    assert s.ref == "counter-care.v2"
-    assert s.probes[0].id == "purpose" and {p.level for p in s.probes} == {0, 1, 2}
-    assert all(
-        c in __import__("raozha_common.catalog", fromlist=["PATTERNS"]).PATTERNS for p in s.probes for c in p.seeks
-    )
-    assert sop.load(version=1).ref == "counter-care.v1"  # 舊版仍可載入（重播舊服務用）
-    assert [g.key for g in s.goals] == ["purpose", "payee", "verify", "decision"]
+    pats = catalog.PATTERNS
+    assert s.ref == "counter-care.v3" and not s.levels  # v3 不分級
+    assert s.slots[0].id == "purpose" and all(c in pats for sl in s.slots for c in sl.fills)
+    assert [x.id for x in s.steps] == ["case", "family", "call165"]  # 由輕到重，165 是最後手段
+    assert s.steps[1].optional  # 很多長輩會瞞著家人：可以跳過
+    for st in s.steps:  # 每一步在每個通路用的工具都是那個通路允許的
+        for ch, tools in st.tools.items():
+            assert set(tools) <= set(catalog.CHANNELS[ch]["tools"]) and set(tools) <= set(s.tools)
+    assert s.reassure and s.goal("who_told") and s.goal("call165")
+    assert sop.load(version=2).ref == "counter-care.v2"  # 舊版仍可載入（重播舊服務用）
+    assert sop.load(version=1).ref == "counter-care.v1"
     assert s.responses["SAFE_ACCOUNT"].asks
     assert s.tools["notify_trusted_contact"].needs_supervisor
 

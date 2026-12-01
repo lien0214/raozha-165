@@ -1,0 +1,54 @@
+/* 瑞士網格（swiss-grid）：ui-ux-pro-max 對「銀行防詐、長者、無障礙、信任」產生的設計系統。
+   Minimalism & Swiss Style：網格、細線分隔、留白、無裝飾；信任藍＋安心綠（綠只給確認類動作）。
+   字體：Atkinson Hyperlegible Next（易讀性專用，拉丁字母／數字）＋ Noto Sans TC。 */
+:root {
+  --brand-700: #075985; --brand-600: #0369a1; --brand-500: #0284c7; --brand-050: #f0f9ff;
+  --ink-900: #0c2a3f; --ink-700: #284257; --ink-500: #475569; --ink-400: #5b6b7d;
+  --line: #d6e3ee; --bg: #f5f8fb; --surface: #ffffff; --cream: #f5f8fb;
+  --warn-700: #8a4b00; --warn-500: #d97706; --warn-100: #fef3c7; --warn-050: #fffbeb;
+  --ok-700: #15803d; --ok-100: #dcfce7; --info-700: #0369a1; --info-100: #e0f2fe;
+  --radius-lg: 4px; --radius-md: 4px; --radius-pill: 4px; --shadow: none;
+  --font: "Atkinson Hyperlegible Next", "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+}
+body.teller { font-size: 15px; }
+:focus-visible { outline: 2px solid var(--brand-600); outline-offset: 2px; }
+.btn { border-radius: 4px; letter-spacing: .01em; }
+
+/* 行員端：細線取代陰影，欄位對齊 8px 網格 */
+body.teller .topbar { border-bottom: 1px solid var(--ink-900); }
+body.teller .topbar::before { width: 100%; height: 3px; bottom: auto; background: var(--brand-600); }
+body.teller .logo-mark { border-radius: 2px; }
+body.teller .case { border-bottom: 1px solid var(--ink-900); padding: 16px 32px; }
+body.teller .kv span { text-transform: none; letter-spacing: .04em; font-size: 11px; color: var(--ink-500); }
+body.teller .amount b { font-family: var(--font); font-size: 22px; letter-spacing: -.01em; }
+body.teller .main { gap: 0; padding: 0; background: var(--surface); }
+body.teller .col { gap: 0; }
+body.teller .panel { border-radius: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+body.teller .donow { background: var(--surface); border: 0; border-bottom: 1px solid var(--line); padding: 28px 32px; }
+body.teller .donow .eyebrow { color: var(--brand-600); letter-spacing: .08em; }
+body.teller .donow h1 { font-size: 28px; font-weight: 700; line-height: 1.35; }
+body.teller .asknext span { background: var(--brand-050); border-left: 3px solid var(--brand-600); border-radius: 0; }
+body.teller .tx, body.teller .guide, body.teller .find, body.teller .cases { padding: 20px 24px; }
+body.teller .turn { border-top-color: var(--line); }
+body.teller .g { border-radius: 0; border-left: 3px solid var(--brand-600); background: var(--surface) !important; padding-left: 14px; }
+body.teller .g.care { border-left-color: var(--warn-500); }
+body.teller .status.warn { background: var(--warn-050); border-left: 3px solid var(--warn-500); border-radius: 0; }
+body.teller .level-chip { border-radius: 2px; height: 26px; }
+body.teller .level-chip.l2 { background: var(--warn-500); color: #fff; }
+body.teller .level-chip.l3 { background: #b91c1c; color: #fff; }
+body.teller .gl { border-radius: 2px; }
+body.teller .citem { border-radius: 0; border-width: 0 0 1px; padding: 12px 0; background: none; }
+body.teller .citem.top { background: none; border-left: 3px solid var(--warn-500); padding-left: 12px; }
+body.teller .bottombar { border-top: 1px solid var(--ink-900); }
+body.teller .btn-primary { background: var(--brand-600); }
+body.teller .opt.rec, body.teller .fitem.on { border-color: var(--ok-700); }
+body.teller .card { border: 1px solid var(--line); border-radius: 0; }
+
+/* 客戶端 */
+body.customer { background: var(--bg); }
+body.customer .top { border-bottom: 3px solid var(--brand-600); }
+body.customer .lead h1 { font-weight: 700; letter-spacing: -.01em; }
+body.customer .card, body.customer .story { border-radius: 4px; box-shadow: none; border: 1px solid var(--line); }
+body.customer .bottom .btn-primary { background: var(--ok-700); box-shadow: none; }
+body.customer .bottom .btn { border-radius: 6px; }

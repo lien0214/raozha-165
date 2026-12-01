@@ -1,0 +1,10 @@
+{
+  "name": "作業台（ops-console）",
+  "category": "金融穩重 finance",
+  "summary": "參考 IBM Carbon 這類企業作業系統：灰階分層、直角、藍色只用在互動、資訊密集。行員一天用好幾個小時，重點是掃描速度與對齊；數字、帳號、時間用等寬字，方便核對。客戶端維持大字，只換成同系統的灰藍。",
+  "fonts": ["https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&display=swap"],
+  "palette": {"互動藍": "#0f62fe", "文字": "#161616", "分層灰": "#f4f4f4", "注意": "#f1c21b", "危險": "#da1e28"},
+  "type": "IBM Plex Sans／Mono（拉丁字母、數字）＋思源黑體",
+  "refs": ["IBM Carbon Design System（Gray 10 主題）", "ui-ux-pro-max：density 8（dashboard 密度）"],
+  "ux": ["三欄用 1px 灰線分隔，一個畫面放得下最多資訊", "金額、帳號、時間用等寬字，行員核對數字比較快", "缺點：最不像「關懷」，客戶端看到的頂欄偏冷；適合行員主控台，不適合拿來 demo 給評審看客戶端"]
+}

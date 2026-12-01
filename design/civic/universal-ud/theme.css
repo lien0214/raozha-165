@@ -1,0 +1,57 @@
+/* 通用設計 UD（universal-ud）：參考日本銀行 ATM 的通用設計（UD 字型、色彩通用設計 CUD）。
+   色盲友善的 CUD 配色（藍 #005AFF、橘 #F6AA00、綠 #03AF7A、紅 #FF4B00 的調整版），
+   字大、圓角、按鈕大，每個狀態都同時有「顏色＋文字＋形狀」，不只靠顏色。 */
+:root {
+  --brand-700: #003fb3; --brand-600: #0050d8; --brand-500: #2f6fe8; --brand-050: #eaf1ff;
+  --ink-900: #1a1a1a; --ink-700: #333333; --ink-500: #4d4d4d; --ink-400: #666666;
+  --line: #c8c8c8; --bg: #f2f2f2; --surface: #ffffff; --cream: #fff9e8;
+  --warn-700: #7a4a00; --warn-500: #e09400; --warn-100: #fff1cc; --warn-050: #fff9e8;
+  --ok-700: #00795a; --ok-100: #dcf5ec; --info-700: #0050d8; --info-100: #eaf1ff;
+  --radius-lg: 18px; --radius-md: 14px; --radius-pill: 999px;
+  --shadow: 0 2px 0 rgba(0,0,0,.08);
+  --font: "Chiron GoRound TC", "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+}
+body.teller { font-size: 16px; }
+:focus-visible { outline: 4px solid #e09400; outline-offset: 2px; }
+.btn { font-weight: 700; }
+
+/* 行員端：字放大一級，按鈕至少 44px，狀態都加形狀 */
+body.teller .topbar { height: 64px; }
+body.teller .topbar::before { background: var(--brand-600); width: 6px; }
+body.teller .logo { font-size: 19px; }
+body.teller .case { padding: 16px 28px; }
+body.teller .kv b { font-size: 17px; }
+body.teller .amount b { font-size: 22px; }
+body.teller .panel { border: 2px solid var(--line); box-shadow: none; }
+body.teller .donow { background: #fff; border: 3px solid var(--brand-600); }
+body.teller .donow h1 { font-size: 30px; }
+body.teller .asknext span { font-size: 16px; padding: 8px 14px; border-radius: 12px; background: var(--brand-050); border: 2px solid var(--brand-600); }
+body.teller .turn { font-size: 16px; }
+body.teller .g p, body.teller .guide .g p { font-size: 16px; }
+body.teller .g.act { background: var(--brand-050); border: 2px solid var(--brand-600); }
+body.teller .g .tag::before { content: "▶ "; }
+body.teller .bottombar { height: 72px; }
+body.teller .bottombar .btn, body.teller .actions .btn { height: 48px; font-size: 16px; padding: 0 24px; }
+body.teller .btn-outline { border-width: 2px; border-color: var(--ink-700); }
+body.teller .level-chip { height: 34px; font-size: 15px; border-width: 2px; }
+body.teller .level-chip.l1 { background: #fff; color: var(--brand-600); border: 2px solid var(--brand-600); }
+body.teller .level-chip.l1::before { content: "◇ "; }
+body.teller .level-chip.l2 { background: var(--warn-500); color: #1a1a1a; }
+body.teller .level-chip.l2::before { content: "△ "; }
+body.teller .level-chip.l3 { background: #d03b00; color: #fff; }
+body.teller .level-chip.l3::before { content: "■ "; }
+body.teller .gl { font-size: 15px; padding: 7px 14px 7px 8px; border-width: 2px; }
+body.teller .gl.doubt .n::after { content: ""; }
+body.teller mark.risk { background: var(--warn-100); border-bottom: 3px dotted var(--warn-500); }
+body.teller .citem, body.teller .opt, body.teller .radio, body.teller .fitem { border-width: 2px; }
+body.teller .citem b { font-size: 15px; }
+body.teller .mic input { height: 44px; font-size: 16px; }
+
+/* 客戶端：原本就是大字，再加強按鈕形狀與對比 */
+body.customer { background: #fff9e8; }
+body.customer .top { border-bottom: 2px solid var(--line); }
+body.customer .card, body.customer .story { border: 3px solid var(--line); box-shadow: none; border-radius: 24px; }
+body.customer .bottom .btn { height: 92px; font-size: 34px; border-radius: 24px; }
+body.customer .bottom .btn-primary { background: var(--brand-600); box-shadow: 0 6px 0 #00308a; }
+body.customer .bottom .btn-outline { border: 3px solid #1a1a1a; }
+body.customer .story .kicker { background: var(--warn-500); color: #1a1a1a; }

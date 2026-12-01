@@ -68,6 +68,7 @@ documents:
   - { id: arch.bank-app,              path: 50-architecture/bank-app.md,              title: 手機銀行 app（模擬）與電話通路：轉帳暫停 → 行員打電話關懷, nature: draft, impl: apps/bank-app }
   - { id: arch.deployment-options,     path: 50-architecture/deployment-options.md,     title: 部署方案與 infra 資源需求, nature: draft }
   - { id: arch.aws-setup,              path: 50-architecture/aws-setup.md,              title: 黑客松 AWS 開發環境設定（step by step）, nature: draft }
+  - { id: arch.voice-agent,            path: 50-architecture/voice-agent.md,            title: 第三階段架構：AI 語音關懷 agent, nature: draft }
   - { id: decisions.adr-002,           path: 90-decisions/ADR-002-asr-taiwan-tongues.md, title: ADR-002 語音辨識採用 Taiwan-Tongues-ASR-CE, status: deprecated }
   - { id: decisions.adr-003,           path: 90-decisions/ADR-003-asr-breeze-26.md,     title: ADR-003 語音辨識改用 Breeze-ASR-26（取代 ADR-002）, status: approved }
   - { id: decisions.open-questions,    path: 90-decisions/open-questions.md,            title: 待決策問題 }
@@ -146,6 +147,20 @@ stories:
   - { id: S-12, title: LLM 供應者與呼叫限速,     priority: P0, actor: system, file: 30-stories/platform.md, added: 2026-12-02 }
   - { id: S-13, title: 虛構案例庫,               priority: P1, actor: system, file: 30-stories/platform.md, added: 2026-12-02 }
   - { id: S-14, title: 錄音與逐字稿保存,         priority: P0, actor: system, file: 30-stories/platform.md, events: [recording.archived], added: 2026-12-02 }
+  # ── 第三階段：AI 語音關懷 agent（30-stories/voice-agent.md）──
+  - { id: V-01, title: 暫停後由 AI 回撥,           priority: P0, actor: agent, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-02, title: 開場告知身分與錄音,         priority: P0, actor: agent, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-03, title: 依 SOP 把資訊問清楚,        priority: P0, actor: agent, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-04, title: 情緒與節奏,                 priority: P0, actor: agent, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-05, title: 有疑點時的處置（語音版）,   priority: P0, actor: agent, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-06, title: 交易決定,                   priority: P0, actor: agent, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-07, title: 隨時轉真人,                 priority: P0, actor: agent, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-08, title: 對話中的危險訊號,           priority: P0, actor: agent, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-09, title: 結案與交接,                 priority: P0, actor: agent, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-10, title: 定期反思、產生新版話術,     priority: P0, actor: system, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-11, title: 新版話術要評測、審核才上線, priority: P0, actor: system, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-12, title: 模型與限制,                 priority: P1, actor: system, file: 30-stories/voice-agent.md, added: 2026-12-02 }
+  - { id: V-13, title: 台語與華語,                 priority: P1, actor: agent, file: 30-stories/voice-agent.md, added: 2026-12-02 }
 
 fixtures:
   file: 40-scenarios/fixtures.md

@@ -105,6 +105,15 @@ export const api = {
   status: (cid: string, tid: string) => call<Transfer>(`/api/mobile/${cid}/transfers/${tid}`),
 };
 
+/** 金額讀法（長輩對「萬」比對位數直覺）：40000 → 「4 萬元」、123000 → 「12 萬 3,000 元」。 */
+export function wan(n: number): string {
+  if (!n) return "";
+  const w = Math.floor(n / 10000);
+  const r = n % 10000;
+  if (!w) return `${r.toLocaleString("en-US")} 元`;
+  return r ? `${w.toLocaleString("en-US")} 萬 ${r.toLocaleString("en-US")} 元` : `${w.toLocaleString("en-US")} 萬元`;
+}
+
 export const money = (n: number) => `NT$ ${Math.round(n).toLocaleString("en-US")}`;
 
 // 後端的錯誤訊息轉成長輩看得懂的話

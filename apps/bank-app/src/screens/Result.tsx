@@ -34,9 +34,8 @@ export function Result({ cid, first, onHome }: { cid: string; first: Transfer; o
       </View>
       <Text style={[T.h1, { textAlign: "center", color: look.color }]}>{look.title}</Text>
       <Card style={{ gap: 8 }}>
-        <Text style={T.body}>
-          轉給 {t.payee_name}　<Text style={{ fontWeight: "700" }}>{money(t.amount)}</Text>
-        </Text>
+        <Text style={T.mute}>轉給 {t.payee_name}</Text>
+        <Text style={T.big}>{money(t.amount)}</Text>
         <Text style={[T.body, { color: C.mute }]}>{t.message}</Text>
       </Card>
       {t.status === "review" && (

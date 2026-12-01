@@ -10,6 +10,7 @@ export function Login({ onLogin }: { onLogin: (c: Customer) => void }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState("");
+  const [showUrl, setShowUrl] = useState(false);
 
   const load = async () => {
     setBusy(true);
@@ -44,6 +45,7 @@ export function Login({ onLogin }: { onLogin: (c: Customer) => void }) {
         </View>
         <Text style={T.mute}>手機銀行（模擬）・只有模擬資料</Text>
       </View>
+      {(showUrl || !list) && (
       <Card style={{ gap: 10 }}>
         <Text style={T.mute}>銀行系統位址</Text>
         <TextInput
@@ -57,6 +59,7 @@ export function Login({ onLogin }: { onLogin: (c: Customer) => void }) {
         <Button title="連線" kind="ghost" onPress={load} busy={busy} />
         {err ? <Text style={{ color: C.bad, fontSize: 17 }}>{err}</Text> : null}
       </Card>
+      )}
       {list && (
         <Card style={{ flex: 1, gap: 10, paddingBottom: 6 }}>
           <Text style={T.h2}>選擇要登入的客戶</Text>
@@ -76,6 +79,11 @@ export function Login({ onLogin }: { onLogin: (c: Customer) => void }) {
             )}
           />
         </Card>
+      )}
+      {list && !showUrl && (
+        <Pressable accessibilityRole="button" onPress={() => setShowUrl(true)} hitSlop={8} style={{ alignSelf: "center" }}>
+          <Text style={T.mute}>連線設定（{url.replace(/^https?:\/\//, "")}）</Text>
+        </Pressable>
       )}
     </View>
   );

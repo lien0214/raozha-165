@@ -8,7 +8,7 @@ import {
   requestMicrophonePermissionsAsync,
   tearDown,
   toggleRecording,
-} from "@speechmatics/expo-two-way-audio";
+} from "./audio";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "./api";
 

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { isOnCall } from "../../modules/call-state";
-import { api, type DemoGroup, friendly, type Home, money, type Payee, type Transfer as TransferT } from "../api";
+import { api, type DemoGroup, friendly, type Home, money, wan, type Payee, type Transfer as TransferT } from "../api";
 import { Button, C, Card, Header, T } from "../ui";
 
 const QUICK = [1000, 5000, 10000, 50000];
@@ -186,6 +186,7 @@ export function Transfer({
               style={[st.input, st.amount]}
               accessibilityLabel="金額"
             />
+            {n > 0 && <Text style={st.wan}>＝ {wan(n)}</Text>}
             <View style={st.chips}>
               {QUICK.map((q) => (
                 <Pressable key={q} onPress={() => setAmount(String(n + q))} style={st.chip} accessibilityRole="button">
@@ -206,6 +207,7 @@ export function Transfer({
             <Line k="收款人" v={`${payee.name}${payee.relation ? `（${payee.relation}）` : ""}`} />
             <Line k="帳號" v={payee.account} />
             <Line k="金額" v={money(n)} strong />
+            <Text style={[st.wan, { marginTop: -8 }]}>＝ {wan(n)}</Text>
             {memo ? <Line k="備註" v={memo} /> : null}
             {payee.times === 0 && <Text style={st.note}>這是您第一次轉帳給這個帳戶。</Text>}
             <Button title="確認轉帳" onPress={submit} busy={busy} />
@@ -234,6 +236,7 @@ const TONE: Record<DemoGroup["key"], string> = {
 };
 
 const st = StyleSheet.create({
+  wan: { fontSize: 20, fontWeight: "700", color: C.brand, textAlign: "right" },
   row: {
     flexDirection: "row",
     alignItems: "center",

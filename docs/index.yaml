@@ -58,6 +58,7 @@ documents:
   - { id: research.supervisory-findings, path: 70-research/supervisory-findings.md,   title: 監理與審計：臨櫃關懷提問的實際缺失 }
   - { id: research.evasion-scripts,    path: 70-research/evasion-scripts.md,           title: 詐團教戰：長者被教來應付行員的說詞 }
   - { id: research.elder-evidence,     path: 70-research/elder-and-fraud-evidence.md,   title: 長者與詐騙：研究與統計 }
+  - { id: research.voice-emotion,      path: 70-research/voice-emotion-stress.md,      title: 聲音情緒／壓力辨識：可不可以、怎麼做、要注意什麼, nature: draft }
   - { id: decisions.adr-001,           path: 90-decisions/ADR-001-counter-first.md,     title: ADR-001 第一版以臨櫃情境為目標, status: approved }
   - { id: arch.asr,                    path: 50-architecture/asr.md,                    title: 語音辨識（ASR）：模型、部署與延遲, nature: reference-draft }
   - { id: arch.agent-design,           path: 50-architecture/agent-design.md,           title: Agent 設計：SOP 圖＋決定性 harness＋LLM 負責理解, nature: draft }

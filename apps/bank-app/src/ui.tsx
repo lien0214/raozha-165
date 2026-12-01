@@ -1,20 +1,27 @@
 // 共用樣式與元件。字級偏大（長輩用），按鈕至少 56pt 高。
+// 色彩與形狀沿用客戶螢幕（design/customer.html、apps/web/app/customer/customer.css）：
+// 米黃底、品牌深紅、白卡淡陰影、膠囊按鈕；品牌紅 ≠ 危險，錯誤與警示用 warn。
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 
 export const C = {
-  bg: "#f3f5f8",
+  bg: "#fffaed", // --cream
   card: "#ffffff",
-  ink: "#16202e",
-  mute: "#5d6878",
-  line: "#dde2ea",
-  brand: "#0f3d6e",
-  brandSoft: "#e6eef8",
-  ok: "#127a52",
-  okSoft: "#e3f5ec",
-  warn: "#8a5a00",
-  warnSoft: "#fff4d6",
-  bad: "#b3261e",
+  ink: "#141a26", // --ink-900
+  ink2: "#3a4150", // --ink-700
+  mute: "#565656", // --ink-500
+  line: "#dee2e6",
+  brand: "#b3000e", // --brand-600
+  brandDark: "#8f000b", // --brand-700
+  brandSoft: "#ffeff0", // --brand-050
+  ok: "#1f6b45",
+  okSoft: "#e3f3ea",
+  warn: "#8a4b00", // --warn-700
+  warnMid: "#c77700", // --warn-500
+  warnSoft: "#fff1d6",
+  info: "#1d4f7a",
+  infoSoft: "#e6eff7",
+  bad: "#8a4b00", // 錯誤訊息：用 warn-700，不跟品牌紅混用
 };
 
 export const T = StyleSheet.create({
@@ -56,9 +63,9 @@ export function Button({
       ]}
     >
       {busy ? (
-        <ActivityIndicator color={primary ? "#fff" : C.brand} />
+        <ActivityIndicator color={primary ? "#fff" : C.ink} />
       ) : (
-        <Text style={[s.btnText, { color: primary ? "#fff" : C.brand }]}>{title}</Text>
+        <Text style={[s.btnText, { color: primary ? "#fff" : C.ink }]}>{title}</Text>
       )}
     </Pressable>
   );
@@ -81,10 +88,19 @@ export function Header({ title, onBack }: { title: string; onBack?: () => void }
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: C.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: C.line },
-  btn: { minHeight: 58, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
+  card: {
+    backgroundColor: C.card,
+    borderRadius: 20,
+    padding: 18,
+    shadowColor: "#141a26",
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  btn: { minHeight: 58, borderRadius: 999, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
   btnPrimary: { backgroundColor: C.brand },
-  btnGhost: { backgroundColor: C.brandSoft },
+  btnGhost: { backgroundColor: "#fff", borderWidth: 1.5, borderColor: C.ink },
   btnText: { fontSize: 20, fontWeight: "700" },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 10 },
   headerTitle: { fontSize: 20, fontWeight: "700", color: C.ink },

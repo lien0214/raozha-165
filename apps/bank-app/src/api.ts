@@ -35,6 +35,13 @@ export type Transfer = {
   requested_at: string;
 };
 
+export type DemoGroup = {
+  key: "alert" | "suspicious" | "normal" | "business";
+  label: string;
+  hint: string;
+  accounts: { name: string; account: string }[];
+};
+
 export type Home = {
   customer: Customer;
   account: { no: string; type: string; balance: number } | null;
@@ -77,6 +84,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   customers: () => call<Customer[]>("/api/mobile/customers"),
+  demoAccounts: () => call<DemoGroup[]>("/api/mobile/demo-accounts"),
   home: (cid: string) => call<Home>(`/api/mobile/${cid}/home`),
   lookup: (cid: string, account: string) =>
     call<Payee>(`/api/mobile/${cid}/payees/lookup?account=${encodeURIComponent(account)}`),

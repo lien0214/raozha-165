@@ -5,6 +5,8 @@ import { useState } from "react";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { Customer, Home as HomeData, Transfer as TransferT } from "./src/api";
+import { useCall } from "./src/call";
+import { CallScreen } from "./src/screens/Call";
 import { Home } from "./src/screens/Home";
 import { Login } from "./src/screens/Login";
 import { Result } from "./src/screens/Result";
@@ -21,6 +23,7 @@ export default function App() {
   const [me, setMe] = useState<Customer | null>(null);
   const [screen, setScreen] = useState<Screen>({ name: "login" });
   const home = () => setScreen({ name: "home" });
+  const call = useCall(me?.id ?? null); // 登入後就等來電
 
   return (
     <SafeAreaProvider>
@@ -48,6 +51,7 @@ export default function App() {
         ) : (
           <Result cid={me.id} first={screen.transfer} onHome={home} />
         )}
+        {me && call.info.state !== "none" && <CallScreen call={call} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );

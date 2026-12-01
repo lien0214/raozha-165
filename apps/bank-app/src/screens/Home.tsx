@@ -73,9 +73,9 @@ export function Home({
       {err ? <Text style={{ color: C.bad, fontSize: 17 }}>{err}</Text> : null}
 
       <Card style={st.balance}>
-        <Text style={[T.mute, { color: "#c9d8ea" }]}>活期存款 {h?.account?.no ?? ""}</Text>
+        <Text style={[T.mute, { color: "#ffd6d9" }]}>活期存款 {h?.account?.no ?? ""}</Text>
         <Text style={[T.big, { color: "#fff" }]}>{h?.account ? money(h.account.balance) : "—"}</Text>
-        <Text style={{ color: "#c9d8ea", fontSize: 15 }}>可用餘額</Text>
+        <Text style={{ color: "#ffd6d9", fontSize: 15 }}>可用餘額</Text>
       </Card>
 
       <Button title="轉帳" onPress={() => h && onTransfer(h)} disabled={!h} />
@@ -120,7 +120,7 @@ export function Home({
 const st = StyleSheet.create({
   top: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", paddingTop: 10 },
   balance: { backgroundColor: C.brand, borderColor: C.brand, gap: 4, paddingVertical: 22 },
-  pending: { backgroundColor: C.warnSoft, borderColor: "#f0d27a", gap: 6 },
+  pending: { backgroundColor: C.warnSoft, borderWidth: 1, borderColor: "#f2d49a", gap: 6 },
   row: {
     flexDirection: "row",
     alignItems: "center",

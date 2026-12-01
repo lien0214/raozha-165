@@ -8,7 +8,10 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "tw.raozha.demobank"
+      "bundleIdentifier": "tw.raozha.demobank",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "銀行行員打電話跟您確認轉帳時，需要用麥克風通話。"
+      }
     },
     "android": {
       "adaptiveIcon": {

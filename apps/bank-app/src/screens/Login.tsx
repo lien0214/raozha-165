@@ -36,7 +36,12 @@ export function Login({ onLogin }: { onLogin: (c: Customer) => void }) {
   return (
     <View style={{ flex: 1, gap: 14 }}>
       <View style={st.brand}>
-        <Text style={st.logo}>示範銀行</Text>
+        <View style={st.logoRow}>
+          <View style={st.mark}>
+            <Text style={st.markText}>示</Text>
+          </View>
+          <Text style={st.logo}>示範銀行</Text>
+        </View>
         <Text style={T.mute}>手機銀行（模擬）・只有模擬資料</Text>
       </View>
       <Card style={{ gap: 10 }}>
@@ -78,7 +83,10 @@ export function Login({ onLogin }: { onLogin: (c: Customer) => void }) {
 
 const st = StyleSheet.create({
   brand: { paddingTop: 18, paddingBottom: 4, gap: 4 },
-  logo: { fontSize: 34, fontWeight: "800", color: C.brand, letterSpacing: 1 },
+  logoRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  mark: { width: 44, height: 44, borderRadius: 12, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" },
+  markText: { color: "#fff", fontSize: 23, fontWeight: "800" },
+  logo: { fontSize: 32, fontWeight: "800", color: C.ink, letterSpacing: 1 },
   input: {
     fontSize: 18,
     borderWidth: 1,

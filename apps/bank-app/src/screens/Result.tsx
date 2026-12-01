@@ -7,8 +7,8 @@ import { Button, C, Card, T } from "../ui";
 const LOOK: Record<string, { title: string; color: string; bg: string; mark: string }> = {
   posted: { title: "轉帳成功", color: C.ok, bg: C.okSoft, mark: "✓" },
   review: { title: "需要跟您確認一下", color: C.warn, bg: C.warnSoft, mark: "!" },
-  cancelled: { title: "這筆轉帳已取消", color: C.brand, bg: C.brandSoft, mark: "✓" },
-  held: { title: "這筆轉帳先暫停", color: C.brand, bg: C.brandSoft, mark: "Ⅱ" },
+  cancelled: { title: "這筆轉帳已取消", color: C.info, bg: C.infoSoft, mark: "✓" },
+  held: { title: "這筆轉帳先暫停", color: C.info, bg: C.infoSoft, mark: "Ⅱ" },
   pending: { title: "處理中", color: C.mute, bg: C.bg, mark: "…" },
 };
 

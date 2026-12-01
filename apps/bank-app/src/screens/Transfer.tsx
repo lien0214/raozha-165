@@ -1,7 +1,7 @@
 // 轉帳：選收款人（或輸入帳號）→ 金額 → 確認 → 送出。
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { api, friendly, type Home, money, type Payee, type Transfer as TransferT } from "../api";
+import { api, type DemoGroup, friendly, type Home, money, type Payee, type Transfer as TransferT } from "../api";
 import { Button, C, Card, Header, T } from "../ui";
 
 const QUICK = [1000, 5000, 10000, 50000];
@@ -23,6 +23,10 @@ export function Transfer({
   const [memo, setMemo] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState<DemoGroup[]>([]);
+  useEffect(() => {
+    api.demoAccounts().then(setDemo, () => setDemo([]));
+  }, []);
   const n = Number(amount.replace(/[^\d]/g, "")) || 0;
   const balance = home.account?.balance ?? 0;
 
@@ -97,6 +101,42 @@ export function Transfer({
               />
               <Button title="下一步" kind="ghost" onPress={lookup} disabled={acct.replace(/\D/g, "").length < 8} busy={busy} />
             </Card>
+            {demo.length > 0 && (
+              <Card style={{ gap: 12 }}>
+                <View>
+                  <Text style={T.h2}>示範用帳號</Text>
+                  <Text style={T.mute}>只有模擬資料；點一下帶入上面的帳號欄</Text>
+                </View>
+                {demo.map((g) => (
+                  <View key={g.key} style={{ gap: 6 }}>
+                    <Text style={[st.groupLabel, { color: TONE[g.key] }]}>
+                      {g.label}・<Text style={st.groupHint}>{g.hint}</Text>
+                    </Text>
+                    <View style={st.chips}>
+                      {g.accounts.map((a) => (
+                        <Pressable
+                          key={a.account}
+                          accessibilityRole="button"
+                          accessibilityLabel={`帶入${g.label} ${a.name}`}
+                          onPress={() => {
+                            setAcct(a.account);
+                            setErr("");
+                          }}
+                          style={({ pressed }) => [
+                            st.demo,
+                            acct === a.account && { borderColor: C.brand, backgroundColor: C.brandSoft },
+                            pressed && { opacity: 0.7 },
+                          ]}
+                        >
+                          <Text style={st.demoName}>{a.name}</Text>
+                          <Text style={st.demoAcct}>{a.account}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                ))}
+              </Card>
+            )}
           </>
         )}
 
@@ -157,6 +197,13 @@ function Line({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   );
 }
 
+const TONE: Record<DemoGroup["key"], string> = {
+  alert: C.warn,
+  suspicious: C.warnMid,
+  normal: C.ink,
+  business: C.mute,
+};
+
 const st = StyleSheet.create({
   row: {
     flexDirection: "row",
@@ -179,6 +226,18 @@ const st = StyleSheet.create({
   amount: { fontSize: 32, fontWeight: "700", textAlign: "right" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { backgroundColor: C.brandSoft, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10 },
-  chipText: { fontSize: 17, color: C.brand, fontWeight: "600" },
+  chipText: { fontSize: 17, color: C.brandDark, fontWeight: "600" },
+  groupLabel: { fontSize: 17, fontWeight: "700" },
+  groupHint: { fontSize: 15, fontWeight: "400", color: C.mute },
+  demo: {
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: "#fff",
+  },
+  demoName: { fontSize: 16, color: C.ink, fontWeight: "600" },
+  demoAcct: { fontSize: 14, color: C.mute, fontVariant: ["tabular-nums"] },
   note: { fontSize: 17, color: C.mute, backgroundColor: C.bg, padding: 12, borderRadius: 10 },
 });

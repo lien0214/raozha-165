@@ -71,7 +71,10 @@ async def pump(
             elif m.get("type") == "final":
                 await hub.live(code, role, "")
                 try:
-                    await hub.command(code, role, "say", {"text": m["text"], "source": source})
+                    args = {"text": m["text"], "source": source}
+                    if role == "customer" and isinstance(m.get("emotion"), dict):
+                        args["emotion"] = m["emotion"]  # 聲音情緒（ASR 旁路），只用在客戶的話
+                    await hub.command(code, role, "say", args)
                 except CommandError as e:  # 例如剛好暫停錄音
                     log.info("drop final (%s): %s", e, m["text"])
                 if on_final:

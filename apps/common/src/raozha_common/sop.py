@@ -67,6 +67,14 @@ class Step(BaseModel):
     optional: bool = False  # 可以跳過（例如客戶不想讓家人知道）
 
 
+class Affect(BaseModel):
+    """客戶的情緒狀態 → 給行員的應對提示（不影響流程）。"""
+
+    label: str
+    cue: str
+    say: list[str] = Field(default_factory=list)
+
+
 class Tool(BaseModel):
     title: str
     button: str
@@ -87,6 +95,7 @@ class SOP(BaseModel):
     slots: list[Slot] = Field(default_factory=list)  # v3：前半段要問清楚的資訊
     steps: list[Step] = Field(default_factory=list)  # v3：有疑點時的處置（由輕到重）
     reassure: str = ""  # v3：客戶中途堅持要辦時，行員可以怎麼說
+    affects: dict[str, Affect] = Field(default_factory=dict)  # v3：客戶情緒 → 應對提示
 
     @model_validator(mode="after")
     def _known_codes(self) -> SOP:

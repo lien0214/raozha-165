@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from raozha_agent import Agent, merge
-from raozha_common.catalog import CHANNELS, FAMILY, PURPOSES
+from raozha_common.catalog import AFFECTS, AUDIO_AFFECT, CHANNELS, FAMILY, PURPOSES
 from raozha_common.observation import Observation, Turn, TurnContext
 
 from . import rules as R
@@ -86,6 +86,7 @@ class State:
     asked: dict[str, str] = field(default_factory=dict)  # v2 以前：已經問過的題目 probe_id → turn_id
     slots: dict[str, dict] = field(default_factory=dict)  # 前半段資訊 slot_id → {st, ev, by, turn_id}
     steps: dict[str, dict] = field(default_factory=dict)  # 後半段處置 step_id → {st: done|skipped, res}
+    affects: list[dict] = field(default_factory=list)  # 客戶情緒 {turn_id, state, by, audio}（只給行員應對提示）
     events: list[dict] = field(default_factory=list)
 
 
@@ -126,6 +127,7 @@ def apply(S: State, e: dict) -> None:
                 "did": None,
                 "ban": False,
                 "source": p.get("source", "typed"),
+                "emotion": p.get("emotion"),  # 聲音情緒（ASR 旁路的 emotion2vec+）：{label, score}
             }
         )
     elif k == "guidance.done":
@@ -155,6 +157,8 @@ def apply(S: State, e: dict) -> None:
         S.slots[p["slot"]] = {"st": "skip", "ev": p.get("reason", ""), "by": p["by"], "turn_id": None}
     elif k == "slot.reset":
         S.slots.pop(p["slot"], None)
+    elif k == "affect.detected":
+        S.affects.append({"turn_id": p["turn_id"], "state": p["state"], "by": p["by"], "audio": p.get("audio")})
     elif k == "step.done":
         S.steps[p["step"]] = {"st": "done", "res": p.get("res", "")}
     elif k == "step.skipped":
@@ -326,6 +330,32 @@ def payee_relatives(S: State) -> list[dict]:
     return [x for x in S.customer.get("relatives", []) if x["relation"] in rels]
 
 
+AUDIO_MIN_SCORE = 0.7  # 聲音情緒信心低於這個就不算（只看文字）
+AFFECT_TTL = 2  # 客戶之後連續幾句沒有情緒訊號，提示就消失
+
+
+def _clean_emotion(e: dict | None) -> dict | None:
+    """ASR 送來的聲音情緒只留 label、score（避免把任意內容寫進事件）。"""
+    if not isinstance(e, dict) or not isinstance(e.get("label"), str):
+        return None
+    try:
+        score = round(float(e.get("score", 0)), 3)
+    except (TypeError, ValueError):
+        return None
+    return {"label": e["label"][:20], "score": score}
+
+
+def current_affect(S: State) -> dict | None:
+    """最近的客戶情緒（之後客戶又講了 AFFECT_TTL 句以上都沒有情緒就不算）。"""
+    if not S.affects:
+        return None
+    last = S.affects[-1]
+    c_turns = [t["id"] for t in S.turns if t["sp"] == "C"]
+    if last["turn_id"] not in c_turns or len(c_turns) - 1 - c_turns.index(last["turn_id"]) >= AFFECT_TTL:
+        return None
+    return last
+
+
 def _recipient(text: str, rel: str) -> bool:
     """客戶說的是「錢要給這位家人」嗎？（給／匯給／轉給 我兒子、兒子的帳戶、收款人是我兒子）"""
     r = re.escape(rel)
@@ -483,8 +513,8 @@ class Session:
         )
         self._react()
 
-    def customer_say(self, text: str, source: str = "typed") -> None:
-        self._say("C", text, source)
+    def customer_say(self, text: str, source: str = "typed", emotion: dict | None = None) -> None:
+        self._say("C", text, source, emotion)
 
     def customer_read(self) -> None:
         self._need(bool(self.S.push and self.S.push["state"] == "sent"), "nothing on screen")
@@ -496,13 +526,14 @@ class Session:
     def teller_say(self, text: str, source: str = "typed") -> None:
         self._say("T", text, source)
 
-    def _say(self, sp: str, text: str, source: str = "typed") -> None:
+    def _say(self, sp: str, text: str, source: str = "typed", emotion: dict | None = None) -> None:
         text = text.strip()
         self._need(bool(text), "empty")
         self._need(self.S.phase in ("listening", "sop"), "not listening")
         self._need(self.S.recording, "recording paused")
         turn_id = f"u{len(self.S.turns) + 1}"
         self._need(source in ("typed", "mic", "phone"), "bad source")
+        emo = _clean_emotion(emotion) if sp == "C" else None
         self.emit(
             "transcript.finalized",
             {"C": "customer", "T": "teller", "X": "desk165"}[sp],
@@ -510,6 +541,7 @@ class Session:
             sp=sp,
             text=text,
             source=source,
+            **({"emotion": emo} if emo else {}),
         )
         if sp == "X":  # 165 專員說的話：只記進逐字稿，不分析
             return
@@ -566,6 +598,7 @@ class Session:
                 self.toast("提醒：避免說「詐騙」")
             return
         text = t["text"]
+        self._affect(t, obs.affect)
         for f in obs.findings:
             if f.code not in R.PATTERNS:
                 continue
@@ -666,6 +699,19 @@ class Session:
         if turn_id != last_c:  # 客戶已經又說了新的話，這個建議過時了
             return
         self.emit("guidance.suggested", "ai", turn_id=turn_id, goal=goal, text=text)
+
+    def _affect(self, t: dict, text_state: str | None) -> None:
+        """客戶的情緒：說的話（規則／LLM）＋聲音（emotion2vec+，信心夠高才算）。只產生給行員的提示。"""
+        S = self.S
+        emo = t.get("emotion") or {}
+        audio_state = (
+            AUDIO_AFFECT.get(emo.get("label", "")) if float(emo.get("score") or 0) >= AUDIO_MIN_SCORE else None
+        )
+        state = text_state or audio_state
+        if not state or any(a["turn_id"] == t["id"] for a in S.affects):
+            return
+        by = "both" if text_state and audio_state == text_state else "text" if text_state else "audio"
+        self.emit("affect.detected", "ai", turn_id=t["id"], state=state, by=by, audio=emo or None)
 
     def _teller_asked(self, t: dict) -> None:
         """行員問了哪一項資訊：比對 SOP 的說法；或照著畫面「現在做」的那一項發問（不用逐字一樣）。"""
@@ -1273,6 +1319,20 @@ def _asks_view(S: State, i: dict) -> dict:
 
 def cues(S: State) -> list[dict]:
     out = []
+    a = current_affect(S)
+    if a and a["state"] in R.SOP.affects:
+        spec = R.SOP.affects[a["state"]]
+        src = {"text": "依客戶說的話", "audio": "依聲音・僅供參考", "both": "依說的話與聲音"}[a["by"]]
+        affect_cue = {
+            "key": f"AFFECT_{a['state'].upper()}",
+            "cls": "care",
+            "tag": "語氣",
+            "text": spec.cue,
+            "say": spec.say,
+            "src": src,
+        }
+    else:
+        affect_cue = None
     for code in S.pattern_order:
         if code in R.CUES and R.PATTERNS[code][1] in R.TRIGGER_SRC:
             cls, tag, text = R.CUES[code]
@@ -1280,7 +1340,8 @@ def cues(S: State) -> list[dict]:
     if S.banned:
         cls, tag, text = R.CUES["BANNED"]
         out.append({"key": "BANNED", "cls": cls, "tag": tag, "text": text})
-    return list(reversed(out))
+    out = list(reversed(out))
+    return ([affect_cue] if affect_cue else []) + out  # 情緒提示放最上面（當下最需要處理）
 
 
 def status(S: State) -> list[str]:
@@ -1410,6 +1471,12 @@ EVENT_TEXT = {
         f"開始關懷提問：{p['case_id']}" + (f"（觸發：{'、'.join(p['trigger'])}）" if p.get("trigger") else "")
         if p.get("trigger") is not None
         else f"行員同意開案：{p['case_id']}"
+    ),
+    "affect.detected": lambda p: (
+        f"客戶情緒：{AFFECTS.get(p['state'], p['state'])}（"
+        + {"text": "說的話", "audio": "聲音", "both": "說的話＋聲音"}[p["by"]]
+        + (f"，聲音 {p['audio']['label']} {p['audio']['score']}" if p.get("audio") else "")
+        + "）"
     ),
     "slot.asked": lambda p: f"行員問了：{_slot_label(p['slot'])}",
     "slot.known": lambda p: f"{'行員' if p['by'] == 'teller' else 'AI'}記下「{_slot_label(p['slot'])}」：{p['ev']}",
@@ -1556,6 +1623,7 @@ def teller_view(S: State) -> dict:
                 "did": R.TELLER_DID[t["did"]][0] if t["did"] else None,
                 "ban": t["ban"],
                 "source": t["source"],
+                "emotion": t.get("emotion"),
             }
             for t in S.turns
         ],

@@ -95,3 +95,47 @@ def test_max_tokens_scales_with_audio():
     from raozha_asr.main import max_tokens
 
     assert max_tokens(1.0) == 28 and max_tokens(15.0) == 196
+
+
+def test_final_carries_emotion_when_service_answers_and_partials_never_do():
+    sent: list[dict] = []
+
+    async def send(m):
+        sent.append(m)
+
+    def emotion(audio):
+        return {"label": "fearful", "score": 0.91}
+
+    async def run():
+        s = Stream(lambda a, final: "我很怕" if final else "我", send, asyncio.Lock(), emotion=emotion)
+        for c in (pcm(0.5, 0.002), pcm(2.5, 0.2), pcm(1.2, 0.002)):
+            for i in range(0, len(c), 3200):
+                await s.feed(c[i : i + 3200])
+        await s.close()
+
+    asyncio.run(run())
+    finals = [m for m in sent if m["type"] == "final"]
+    assert finals and finals[-1]["emotion"] == {"label": "fearful", "score": 0.91}
+    assert all("emotion" not in m for m in sent if m["type"] == "partial")
+
+
+def test_emotion_failure_does_not_block_final():
+    sent: list[dict] = []
+
+    async def send(m):
+        sent.append(m)
+
+    async def run():
+        s = Stream(lambda a, final: "好", send, asyncio.Lock(), emotion=lambda a: None)
+        for c in (pcm(0.5, 0.002), pcm(1.5, 0.2), pcm(1.2, 0.002)):
+            await s.feed(c)
+        await s.close()
+
+    asyncio.run(run())
+    finals = [m for m in sent if m["type"] == "final"]
+    assert finals and "emotion" not in finals[-1]
+
+
+def test_make_emotion_returns_none_when_service_is_down():
+    run = main.make_emotion("http://127.0.0.1:9", 0.2)  # 沒有服務
+    assert run(np.zeros(SR, dtype=np.float32)) is None

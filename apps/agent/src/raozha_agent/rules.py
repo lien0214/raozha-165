@@ -40,6 +40,13 @@ DECISION_RX: dict[str, str] = {
     "hold": r"回家(問|跟|和)|先問(我)?(女兒|兒子|家人)|明天再來|考慮一下|想一想",
     "insist": r"還是要匯|一定要匯|我要匯|還是要領|一定要領",
 }
+# 客戶的情緒（文字）：給行員應對提示用，不是詐騙判斷
+AFFECT_RX: dict[str, str] = {
+    "fear": r"(好|很|會)?(怕|害怕|驚)|擔心|緊張|嚇(死|到)|會不會被(抓|關|凍結|告)|怎麼辦",
+    "irritated": r"快一點|快點|是不是(懷疑|不相信|不信任)我|不要再問|一直問|很煩|囉嗦|我自己的錢|為什麼要問|不耐煩",
+    "sad": r"我怎麼(這麼|那麼)?(笨|傻|糊塗)|好丟臉|都是我(的錯)?|對不起|我是不是被騙|想哭|好難過",
+    "confused": r"什麼意思|聽不懂|聽無|我不知道你在說|再說一次|蛤[？?]?$|搞不清楚|不太懂",
+}
 WANT_165_RX = r"165[^。]{0,6}(怎麼打|要怎麼|不會打)|手機不(太)?會用|不會打電話"
 TELLER_RX: dict[str, str] = {
     "askPurpose": r"(做什麼|什麼用|用途|要做什麼|原因|為什麼要|為什麼想)",
@@ -79,4 +86,6 @@ class RuleAnalyzer:
         obs.wants_165 = find(WANT_165_RX, text)
         # 先看堅持，避免「還是要匯」被「不匯」誤判
         obs.decision = next((k for k in ("insist", "hold", "withdraw") if find(DECISION_RX[k], text)), None)  # type: ignore[assignment]
+        # 情緒：先看比較具體的（自責、不耐煩、聽不懂），最後才是害怕（「怕」很常出現）
+        obs.affect = next((k for k in ("sad", "irritated", "confused", "fear") if find(AFFECT_RX[k], text)), None)  # type: ignore[assignment]
         return obs

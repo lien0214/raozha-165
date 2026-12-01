@@ -204,6 +204,15 @@ CHANNELS: dict[str, dict] = {
         "tools": ["read_case_aloud", "conference_165", "notify_trusted_contact"],
     },
 }
+# 客戶的情緒狀態（給行員的應對提示；不是詐騙判斷）。聲音模型（emotion2vec+）的標籤對應到這四種
+AFFECTS: dict[str, str] = {
+    "fear": "害怕、焦慮",
+    "irritated": "不耐煩、覺得被懷疑",
+    "sad": "難過、自責",
+    "confused": "聽不懂、跟不上",
+}
+AUDIO_AFFECT: dict[str, str] = {"fearful": "fear", "angry": "irritated", "disgusted": "irritated", "sad": "sad"}
+
 DECISIONS: dict[str, str] = {"withdraw": "今天不辦了", "hold": "先回家跟家人討論", "insist": "還是要辦"}
 TELLER_ACTIONS: dict[str, str] = {
     "askPurpose": "問客戶這筆錢的用途",

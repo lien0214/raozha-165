@@ -435,3 +435,57 @@ def test_notify_after_review_goes_back_to_supervisor():
     assert s.S.review == "pending"
     s.command("supervisor", "review", {"result": "hold"})
     assert next(t for t in s.S.tools if t["id"] == tc["id"])["status"] == "ok"
+
+
+# ---------------------------------------------------------------- 客戶情緒與應對提示（T-14）
+
+
+def affect_cue(s):
+    return next((c for c in teller_view(s.S)["cues"] if c["tag"] == "語氣"), None)
+
+
+def test_text_fear_shows_soothing_cue_without_changing_flow():
+    s = listening()
+    before = teller_view(s.S)
+    say(s, "T：請問這筆錢要做什麼用的？", "C：我好怕，不知道該怎麼辦。")
+    c = affect_cue(s)
+    assert c and "害怕" in c["text"] and c["say"] and c["src"] == "依客戶說的話"
+    assert teller_view(s.S)["cues"][0]["tag"] == "語氣"  # 放最上面
+    v = teller_view(s.S)
+    assert v["stage"] == before["stage"] and v["doubts"] == before["doubts"]  # 不影響疑點與流程
+    assert "affect" not in customer_view(s.S)  # 客戶畫面看不到
+
+
+def test_audio_emotion_alone_counts_only_when_confident():
+    s = listening()
+    s.command("customer", "say", {"text": "好啦。", "emotion": {"label": "angry", "score": 0.93}})
+    c = affect_cue(s)
+    assert c and "不耐煩" in c["text"] and c["src"] == "依聲音・僅供參考"
+    s2 = listening()
+    s2.command("customer", "say", {"text": "好啦。", "emotion": {"label": "angry", "score": 0.4}})
+    assert affect_cue(s2) is None  # 信心不夠：不算
+
+
+def test_text_and_audio_agree_and_cue_fades_after_two_calm_turns():
+    s = listening()
+    s.command("customer", "say", {"text": "我是不是被騙了，我怎麼這麼笨。", "emotion": {"label": "sad", "score": 0.95}})
+    assert affect_cue(s)["src"] == "依說的話與聲音"
+    say(s, "C：要給孫子繳學費。")
+    assert affect_cue(s) is not None  # 一句平靜：還在
+    say(s, "C：下禮拜要繳。")
+    assert affect_cue(s) is None  # 連續兩句沒有情緒：消失
+
+
+def test_emotion_is_sanitized_and_replayable():
+    s = listening()
+    s.command("customer", "say", {"text": "蛤？什麼意思？", "emotion": {"label": "neutral", "score": 0.99, "x": "<b>"}})
+    t = s.S.turns[-1]
+    assert t["emotion"] == {"label": "neutral", "score": 0.99}  # 只留 label、score
+    assert affect_cue(s)["text"].startswith("客戶好像沒聽懂")
+    assert teller_view(replay(s.S.events)) == teller_view(s.S)
+
+
+def test_teller_turns_never_get_affect():
+    s = listening()
+    say(s, "T：您不要怕，我們慢慢來。")
+    assert affect_cue(s) is None

@@ -247,6 +247,11 @@ function TranscriptPanel() {
                 <Html html={x.html} />
                 {x.ban && <div className="ban-note">建議避免說「詐騙」</div>}
                 {x.did && <div className="didtag">✓ {x.did}</div>}
+                {x.emotion && EMO[x.emotion.label] && x.emotion.score >= 0.7 && (
+                  <div className="emotag" title={`聲音情緒（僅供參考）：${x.emotion.label} ${x.emotion.score}`}>
+                    語氣：{EMO[x.emotion.label]}
+                  </div>
+                )}
               </div>
               <span className="t">{hhmmss(x.t)}</span>
             </div>
@@ -373,6 +378,16 @@ const Fact = ({ dt, dd, cls }: { dt: string; dd: ReactNode; cls?: string }) => (
   </>
 );
 
+/** 聲音情緒（emotion2vec+）的顯示名稱；neutral／other 不顯示 */
+const EMO: Record<string, string> = {
+  fearful: "害怕",
+  angry: "生氣",
+  disgusted: "不耐煩",
+  sad: "難過",
+  happy: "開心",
+  surprised: "吃驚",
+};
+
 function CuePanel() {
   const { V } = useT();
   return (
@@ -386,6 +401,15 @@ function CuePanel() {
           <div key={c.key} className={`g ${c.cls}`}>
             <span className="tag">{c.tag}</span>
             <p>{c.text}</p>
+            {c.say && c.say.length > 0 && (
+              <div className="say">
+                <small>可以這樣說</small>
+                {c.say.map((x) => (
+                  <span key={x}>「{x}」</span>
+                ))}
+              </div>
+            )}
+            {c.src && <small className="src">{c.src}</small>}
           </div>
         ))
       ) : (
@@ -850,7 +874,7 @@ function VConsent() {
           </div>
           <div className="script">
             「{V.customer.name.slice(0, 1)}
-            {V.customer.gender === "M" ? "先生" : "小姐"}，大額交易我們都會多確認一下。錄音只用在這次服務，是為了保護您的錢。不想錄音也沒關係，一樣可以辦。」
+            {V.customer.gender === "M" ? "先生" : "小姐"}，大額交易我們都會多確認一下。錄音只用在這次服務，是為了保護您的錢；系統也會分析說話的語氣，提醒我放慢、調整說話方式，不會用來辨識身分或決定交易。不想錄音也沒關係，一樣可以辦。」
           </div>
           {phone && (
             <div className="actions">

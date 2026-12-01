@@ -41,7 +41,7 @@ class AgentSettings(BaseSettings):
     region: str = "us-east-1"
     timeout_s: float = 6.0  # hybrid 的開案提議要等 LLM；實測 p95 約 1.5 秒，卡住最多等 6 秒就退回規則
     extra_body: str = '{"chat_template_kwargs": {"enable_thinking": false}}'  # Qwen3 關閉思考；其他模型設成 {}
-    sop_version: int = 2
+    sop_version: int = 3  # 要跟 api（rules.SOP）同一版，改寫提問才找得到目前的 slot／step
     news_path: str = ""  # 相似案例檢索的新聞語料（data/news/articles.jsonl）
 
 
@@ -75,6 +75,7 @@ def merge(quick: Observation, deep: Observation, strategy: Literal["veto", "unio
         denial=quick.denial or deep.denial,
         wants_165=quick.wants_165 or deep.wants_165,
         decision=deep.decision or quick.decision,
+        affect=deep.affect or quick.affect,
         teller_did=sorted(set(quick.teller_did) | set(deep.teller_did)),
         banned=quick.banned,
         by="merged",

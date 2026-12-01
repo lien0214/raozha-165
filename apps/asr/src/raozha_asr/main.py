@@ -1,11 +1,14 @@
 """饒炸165 串流 ASR 服務（無狀態、不連資料庫）。
 
 WS /ws/stream：client 送 16 kHz mono PCM16LE 二進位音訊；送文字 {"type":"end"} 表示結束。
-server 回 {"type":"partial"|"final","text","audio_s","latency_s"}。
+server 回 {"type":"partial"|"final","text","audio_s","latency_s"}；有設 RAOZHA_ASR_EMOTION_URL 時，
+定稿另外帶 "emotion": {"label","score"}（apps/emotion 的 emotion2vec+；失敗就不帶）。
 """
 
 import asyncio
+import json
 import logging
+import urllib.request
 from contextlib import asynccontextmanager
 
 import numpy as np
@@ -15,12 +18,31 @@ from .config import settings
 from .stream import SR, Stream
 
 log = logging.getLogger("raozha.asr")
-state: dict = {"transcribe": None, "model": None}
+state: dict = {"transcribe": None, "model": None, "emotion": None}
 lock = asyncio.Lock()  # 同一個模型：推論排隊
 
 
 def fake_transcribe(audio: np.ndarray, final: bool) -> str:
     return f"（測試語音 {len(audio) / SR:.1f} 秒）" if final else "（說話中…）"
+
+
+def make_emotion(url: str, timeout_s: float):
+    """呼叫聲音情緒服務（POST 16 kHz PCM16）。任何錯誤都回 None：情緒只是旁路，不能拖垮 ASR。"""
+
+    def run(audio: np.ndarray) -> dict | None:
+        pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+        req = urllib.request.Request(  # noqa: S310 — 只連設定好的內部位址（http://127.0.0.1）
+            url.rstrip("/") + "/emotion", data=pcm, headers={"content-type": "application/octet-stream"}
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout_s) as r:  # noqa: S310
+                d = json.loads(r.read())
+            return {"label": str(d["label"]), "score": float(d["score"])}
+        except Exception as e:  # noqa: BLE001
+            log.debug("emotion failed: %s", e)
+            return None
+
+    return run
 
 
 def max_tokens(seconds: float) -> int:
@@ -63,8 +85,11 @@ async def lifespan(app: FastAPI):
     elif settings.fake:
         state["transcribe"] = fake_transcribe
         log.warning("RAOZHA_ASR_FAKE=1：使用假的辨識結果")
+    if settings.emotion_url:
+        state["emotion"] = make_emotion(settings.emotion_url, settings.emotion_timeout_s)
+        log.info("emotion service: %s", settings.emotion_url)
     yield
-    state.update(model=None, transcribe=None)
+    state.update(model=None, transcribe=None, emotion=None)
 
 
 app = FastAPI(title="raozha-asr", version="0.2.0", lifespan=lifespan)
@@ -77,6 +102,7 @@ def health() -> dict:
         "service": "asr",
         "model_loaded": state["model"] is not None,
         "mode": "model" if state["model"] is not None else "fake" if state["transcribe"] else "none",
+        "emotion": bool(state["emotion"]),
     }
 
 
@@ -87,7 +113,7 @@ async def stream(ws: WebSocket) -> None:
         await ws.send_json({"type": "error", "msg": "no model loaded"})
         await ws.close(code=1011)
         return
-    s = Stream(state["transcribe"], ws.send_json, lock)
+    s = Stream(state["transcribe"], ws.send_json, lock, emotion=state["emotion"])
     try:
         while True:
             m = await ws.receive()

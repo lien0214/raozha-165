@@ -30,6 +30,7 @@ class VadConfig:
 
 
 Transcribe = Callable[[np.ndarray, bool], str]  # (audio float32, final) -> text
+Emotion = Callable[[np.ndarray], dict | None]  # (audio float32) -> {"label", "score"} 或 None（失敗、沒開）
 
 
 @dataclass
@@ -96,9 +97,17 @@ class Segmenter:
 class Stream:
     """一條連線：把 Segmenter 的事件交給模型，結果用 send() 回傳。"""
 
-    def __init__(self, transcribe: Transcribe, send, lock: asyncio.Lock, cfg: VadConfig | None = None):
+    def __init__(
+        self,
+        transcribe: Transcribe,
+        send,
+        lock: asyncio.Lock,
+        cfg: VadConfig | None = None,
+        emotion: Emotion | None = None,
+    ):
         self.seg = Segmenter(cfg or VadConfig())
         self.transcribe = transcribe
+        self.emotion = emotion
         self.send = send
         self.lock = lock
         self.partial_busy = False
@@ -136,12 +145,16 @@ class Stream:
             if kind == "partial":
                 self.partial_busy = False
         text = (text or "").strip()
-        if text:
-            await self.send(
-                {
-                    "type": kind,
-                    "text": text,
-                    "audio_s": round(len(audio) / SR, 2),
-                    "latency_s": round(time.perf_counter() - t0, 3),
-                }
-            )
+        if not text:
+            return
+        msg = {
+            "type": kind,
+            "text": text,
+            "audio_s": round(len(audio) / SR, 2),
+            "latency_s": round(time.perf_counter() - t0, 3),
+        }
+        if kind == "final" and self.emotion is not None:
+            emo = await asyncio.to_thread(self.emotion, audio)  # 旁路：失敗回 None，不影響定稿
+            if emo:
+                msg["emotion"] = emo
+        await self.send(msg)

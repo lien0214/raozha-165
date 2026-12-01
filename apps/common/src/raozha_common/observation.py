@@ -55,6 +55,7 @@ class Observation(BaseModel):
     denial: bool = False  # 客戶轉述家人否認（不認識收款人、沒有要錢、沒換號碼）
     wants_165: bool = False  # 客戶說不會打 165／手機不會用
     decision: Literal["withdraw", "hold", "insist"] | None = None
+    affect: Literal["fear", "irritated", "sad", "confused"] | None = None  # 客戶這句話透露的情緒（文字）
     teller_did: list[str] = Field(default_factory=list)
     banned: bool = False  # 行員說了禁用語
     by: Literal["rules", "llm", "merged"] = "rules"

@@ -124,6 +124,7 @@ function Screen({ v, send }: { v: CustomerView; send: Send }) {
                 這次服務會<em>錄音</em>
               </>
             }
+            sub="錄音只用在這次服務。系統也會分析說話的語氣，提醒行員放慢、調整說話方式；不會用來辨識身分或決定交易。"
           />
           <section className="bottom">
             <button type="button" className="btn btn-outline big" onClick={() => send("consent", { yes: false })}>

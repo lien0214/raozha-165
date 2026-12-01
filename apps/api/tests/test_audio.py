@@ -20,6 +20,8 @@ class FakeASR:
 
     received = 0
 
+    emotion: dict | None = None  # 測試聲音情緒（ASR 旁路）時設定
+
     def __init__(self, final_text="他說錢要先放到監管帳戶"):
         self.q: asyncio.Queue = asyncio.Queue()
         self.final_text = final_text
@@ -32,7 +34,10 @@ class FakeASR:
                 self.sent_partial = True
                 await self.q.put(json.dumps({"type": "partial", "text": "他說錢要"}))
         elif '"end"' in data:
-            await self.q.put(json.dumps({"type": "final", "text": self.final_text, "latency_s": 0.4}))
+            final = {"type": "final", "text": self.final_text, "latency_s": 0.4}
+            if FakeASR.emotion:
+                final["emotion"] = FakeASR.emotion
+            await self.q.put(json.dumps(final))
             await self.q.put(json.dumps({"type": "closed"}))
 
     def __aiter__(self):
@@ -49,6 +54,7 @@ class FakeASR:
 def client(monkeypatch):
     main.hub = hubmod.Hub()
     FakeASR.received = 0
+    FakeASR.emotion = None
 
     async def fake_connect(url, **kw):
         return FakeASR()
@@ -137,3 +143,27 @@ def test_peak_level():
     assert peak(b"") == 0
     assert peak((16384).to_bytes(2, "little", signed=True) + (-32768).to_bytes(2, "little", signed=True)) == 1.0
     assert peak((8192).to_bytes(2, "little", signed=True)) == 0.25
+
+
+def test_customer_audio_emotion_reaches_turn_and_affect_cue(client):
+    FakeASR.emotion = {"label": "fearful", "score": 0.95}
+    code = f"A{next(codes)}"
+    start(client, code)
+    with client.websocket_connect(f"/api/counters/{code}/ws?role=teller") as teller:
+        state(teller)
+        with client.websocket_connect(f"/api/counters/{code}/ws?role=customer") as cust:
+            state(cust)
+            cust.send_json({"cmd": "consent", "args": {"yes": True}})
+            while state(teller)["view"]["phase"] != "sop":
+                pass
+            with client.websocket_connect(f"/api/counters/{code}/audio?role=customer") as mic:
+                assert mic.receive_json()["type"] == "ready"
+                mic.send_bytes(b"\x00\x01" * 1600)
+                mic.send_text('{"type":"end"}')
+                assert mic.receive_json()["type"] == "final"
+            while not (m := state(teller))["view"]["turns"]:
+                pass
+    t = m["view"]["turns"][-1]
+    assert t["emotion"] == {"label": "fearful", "score": 0.95}
+    cue = next(c for c in m["view"]["cues"] if c["tag"] == "語氣")
+    assert "害怕" in cue["text"]

@@ -186,3 +186,48 @@ Feature: 串流事件順序
     Then 系統不得覆蓋 revision 8 的 ACTIVE 狀態
     And 可保留舊結果作為歷史分析紀錄
 ```
+
+## S-12｜LLM 供應者與呼叫限速［P0］
+
+> 2026-12-02 新增。依據黑客松 AWS 環境規範：Amazon Bedrock 每秒少於 1 個請求。
+
+**User Story**：身為平台，我希望理解與改寫提問可以接 Amazon Bedrock（或其他 OpenAI 相容的模型），而且全系統共用一個限速器，以便符合每秒 1 個請求的規範，LLM 慢或失敗時也不會卡住服務。
+
+```gherkin
+Feature: LLM 供應者與限速
+  Scenario: 使用 Bedrock
+    Given RAOZHA_AGENT_PROVIDER=bedrock 且設定了模型 ID 與 region
+    When 一句客戶的話需要 LLM 理解
+    Then 應透過 Bedrock Converse API 呼叫（認證用 IAM role 或環境的臨時憑證，不寫進程式）
+
+  Scenario: 全系統每秒不超過 1 個請求
+    Given 多個櫃台同時有客戶說話
+    When 系統在 1 秒內收到 3 個 LLM 請求
+    Then 送出到供應者的請求間隔都應至少 1 秒
+
+  Scenario: 排隊太久就放棄
+    Given 某個請求排隊超過上限（例如 8 秒）
+    Then 該請求應放棄，理解退回規則、改寫提問不顯示
+    And 服務流程不得因此卡住
+```
+
+## S-13｜虛構案例庫［P1］
+
+> 2026-12-02 新增。爬來的新聞有著作權、也不能放上 AWS；改用依 165 公開手法撰寫的虛構案例。
+
+**User Story**：身為平台，我希望相似案例檢索使用自己撰寫的虛構案例（人名、地點、金額都是虛構的，並附插圖的生成提示），以便在 AWS 與簡報上都能合法使用。
+
+```gherkin
+Feature: 虛構案例庫
+  Scenario: 沒有新聞語料時使用虛構案例
+    Given data/news 不存在
+    When 系統啟動
+    Then 相似案例檢索應載入虛構案例庫
+
+  Scenario: 每則案例都標示虛構
+    Then 每則案例都應有「虛構示範案例」的出處標示與手法特徵
+    And 不得包含真實人名或可對應到真實事件的細節
+
+  Scenario: 案例涵蓋各種手法與通路
+    Then 案例庫應涵蓋每一種話術特徵，以及臨櫃、電話、手機銀行、ATM 等通路
+```

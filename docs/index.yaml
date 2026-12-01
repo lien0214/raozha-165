@@ -98,6 +98,8 @@ stories:
   - { id: T-08, title: 執行安全查證工作流,       priority: P0, actor: teller, file: 30-stories/teller.md, events: [customer.prompt.created, review.requested], policies: [INV-09] }
   - { id: T-09, title: 結案與回饋,               priority: P0, actor: teller, file: 30-stories/teller.md, events: [case.closed], policies: [PRN-03] }
   - { id: T-13, title: SOP 導引（Instruction Pipeline）, priority: P0, actor: teller, file: 30-stories/teller.md, events: [sop.step_changed, customer.prompt.created], policies: [PRN-01, INV-09], added: ADR-001 }
+  - { id: T-14, title: 客戶情緒與應對提示,       priority: P0, actor: teller, file: 30-stories/teller.md, events: [transcript.finalized, affect.detected], added: 2026-12-02 }
+  - { id: T-15, title: 先問清楚，有疑點才處置（不分級）, priority: P0, actor: teller, file: 30-stories/teller.md, events: [slot.asked, slot.known, step.done, step.skipped], added: 2026-12-01 }
   - { id: T-10, title: 案件交接與多人協作,       priority: P1, actor: teller, file: 30-stories/teller.md }
   - { id: T-11, title: 人工更正逐字稿,           priority: P1, actor: teller, file: 30-stories/teller.md }
   - { id: T-12, title: 跨案件查詢與既往提醒,     priority: P1, actor: teller, file: 30-stories/teller.md, policies: [PRN-04] }
@@ -112,6 +114,8 @@ stories:
   - { id: C-08, title: 個人化查證進度,           priority: P1, actor: customer, file: 30-stories/customer.md }
   - { id: C-09, title: 指定聯絡人與通知控制,     priority: P1, actor: customer, file: 30-stories/customer.md, policies: [CMP-06, INV-09] }
   - { id: C-10, title: 服務結束後清空螢幕,       priority: P1, actor: customer, file: 30-stories/customer.md, policies: [PRN-04], revised: ADR-001 }
+  - { id: C-11, title: 錄音同意告知語氣分析,     priority: P0, actor: customer, file: 30-stories/customer.md, events: [consent.granted], added: 2026-12-02 }
+  - { id: C-12, title: 手機銀行轉帳的操作訊號,   priority: P1, actor: customer, file: 30-stories/customer.md, events: [channel.transfer.held], added: 2026-12-02 }
   # ── 後台端 ──
   - { id: A-01, title: 查看案件佇列與負責人,     priority: P0, actor: supervisor, file: 30-stories/admin.md, events: [review.requested] }
   - { id: A-02, title: 覆核與退回補件,           priority: P0, actor: supervisor, file: 30-stories/admin.md, events: [review.decided], policies: [PRN-02] }
@@ -137,6 +141,8 @@ stories:
   - { id: S-09, title: 結果回饋不污染驗證,       priority: P1, actor: system, file: 30-stories/platform.md, policies: [GOV-09] }
   - { id: S-10, title: 可重播決策與事件追蹤,     priority: P1, actor: system, file: 30-stories/platform.md, policies: [PRN-03] }
   - { id: S-11, title: 串流分析的順序處理,       priority: P1, actor: system, file: 30-stories/platform.md }
+  - { id: S-12, title: LLM 供應者與呼叫限速,     priority: P0, actor: system, file: 30-stories/platform.md, added: 2026-12-02 }
+  - { id: S-13, title: 虛構案例庫,               priority: P1, actor: system, file: 30-stories/platform.md, added: 2026-12-02 }
 
 fixtures:
   file: 40-scenarios/fixtures.md

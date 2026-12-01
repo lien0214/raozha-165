@@ -16,6 +16,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from fastapi import WebSocket
 from websockets.asyncio.client import connect as _connect
 
+from . import recordings
 from .config import settings
 from .session import CommandError
 
@@ -36,6 +37,11 @@ def can_record(hub, code: str) -> bool:
     c = hub.counters.get(code)
     S = c.session.S if c and c.session else None
     return bool(S and S.phase in ("listening", "sop") and S.recording)
+
+
+def _session_id(hub, code: str) -> str:
+    c = hub.counters.get(code)
+    return c.session.S.id if c and c.session else ""
 
 
 class ASRUnavailable(Exception):
@@ -86,6 +92,7 @@ async def pump(
     try:
         async for pcm in chunks:
             if can_record(hub, code):
+                recordings.write(_session_id(hub, code), role, pcm)  # 同意錄音後才存（跟送 ASR 同一個條件）
                 await asr.send(pcm)
                 await hub.level(code, role, peak(pcm))
         await asr.send(json.dumps({"type": "end"}))

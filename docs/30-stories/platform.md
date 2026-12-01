@@ -231,3 +231,36 @@ Feature: 虛構案例庫
   Scenario: 案例涵蓋各種手法與通路
     Then 案例庫應涵蓋每一種話術特徵，以及臨櫃、電話、手機銀行、ATM 等通路
 ```
+
+## S-14｜錄音與逐字稿保存［P0］
+
+> 2026-12-02 新增。程式：`apps/api/src/raozha_api/recordings.py`。
+
+**User Story**：身為銀行，我希望客戶同意錄音之後，通話與對話的錄音、逐字稿（含每句的情緒標記）都被保存下來，以便日後稽核、爭議處理、改進 SOP 與評測模型。
+
+```gherkin
+Feature: 錄音與逐字稿保存
+  Scenario: 同意前不錄
+    Given 客戶還沒同意錄音
+    When 麥克風或通話送來音訊
+    Then 不得寫入任何錄音檔
+
+  Scenario: 同意後錄音、暫停時不錄
+    Given 客戶已同意錄音
+    Then 每個說話者（行員、客戶、165 專員）各一個 16 kHz WAV
+    And 行員按暫停錄音的那段不得寫入
+
+  Scenario: 結案封存
+    When 服務結案
+    Then 應產生 transcript.json 與 transcript.txt（每句前面有說話者與情緒標記）
+    And 應寫一筆 recording.archived 事件（檔案、大小、秒數、S3 位置）
+
+  Scenario: 上傳 S3
+    Given 設定了 S3 bucket（私有、加密、7 天自動刪除）
+    Then 逐字稿應以伺服器端加密上傳
+    And 音檔預設不得上傳（黑客松環境禁止生物特徵資料，待主辦方確認）
+
+  Scenario: 匯出逐字稿
+    When 稽核人員查詢 GET /api/sessions/{id}/transcript?format=txt
+    Then 應回傳帶情緒標記的逐字稿；查無此服務回 404
+```

@@ -143,6 +143,7 @@ stories:
   - { id: S-11, title: 串流分析的順序處理,       priority: P1, actor: system, file: 30-stories/platform.md }
   - { id: S-12, title: LLM 供應者與呼叫限速,     priority: P0, actor: system, file: 30-stories/platform.md, added: 2026-12-02 }
   - { id: S-13, title: 虛構案例庫,               priority: P1, actor: system, file: 30-stories/platform.md, added: 2026-12-02 }
+  - { id: S-14, title: 錄音與逐字稿保存,         priority: P0, actor: system, file: 30-stories/platform.md, events: [recording.archived], added: 2026-12-02 }
 
 fixtures:
   file: 40-scenarios/fixtures.md

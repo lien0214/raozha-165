@@ -24,3 +24,6 @@ node_modules/
 .next/
 next-env.d.ts
 *.tsbuildinfo
+
+# 錄音與逐字稿（本機封存；含聲音，不進 git）
+var/

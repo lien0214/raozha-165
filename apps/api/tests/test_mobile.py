@@ -347,7 +347,8 @@ def test_transfer_while_on_call_is_held_and_teller_sees_app_signals(client, code
     task = next(x for x in client.get("/api/phone-tasks?status=open").json() if x["transfer_id"] == t["transfer_id"])
     assert "ON_CALL_TRANSFER" in codes_of(task["rules"])
     bad = client.post(
-        f"/api/mobile/{cust['id']}/transfers", json={"payee_id": fam["id"], "amount": 100, "signals": {"confirm_ms": -1}}
+        f"/api/mobile/{cust['id']}/transfers",
+        json={"payee_id": fam["id"], "amount": 100, "signals": {"confirm_ms": -1}},
     )
     assert bad.status_code == 422  # 只收合理範圍的彙總值
     with client.websocket_connect(f"/api/counters/{code}/ws?role=teller") as teller:

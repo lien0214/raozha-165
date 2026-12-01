@@ -353,3 +353,18 @@ def load_open_session(counter: str) -> list[dict] | None:
         actor = p.pop("_actor", "system")
         out.append({"type": r["type"], "actor": actor, "t": r["t"], "payload": p})
     return out
+
+
+def load_session_events(session_id: str) -> list[dict]:
+    """一個服務的所有事件（逐字稿匯出、封存用）。"""
+    with pool().connection() as c:
+        rows = c.execute(
+            "select type, extract(epoch from occurred_at)::float8 as t, payload from events where session_id = %s order by seq",
+            (session_id,),
+        ).fetchall()
+    out = []
+    for r in rows:
+        p = dict(r["payload"])
+        actor = p.pop("_actor", "system")
+        out.append({"type": r["type"], "actor": actor, "t": r["t"], "payload": p})
+    return out

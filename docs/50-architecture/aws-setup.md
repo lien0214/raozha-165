@@ -91,6 +91,14 @@ aws s3 ls
 - **SageMaker GPU**：endpoint 可用 `ml.g5.xlarge` ×2、`ml.g6.xlarge` ×1、`ml.g4dn.xlarge` ×2；notebook／Studio 也有 g5／g6 各 1。→ **ASR／情緒模型要上 AWS GPU，走 SageMaker endpoint**，不是 EC2。
 - 殘留資源：只有預設的 DHCP options（帳號預設，不需要通報）。
 
+## 已建立的資源
+
+| 資源 | 設定 | 用途 |
+|---|---|---|
+| S3 `raozha165-recordings-653322392279`（us-west-2） | Block Public Access 全開、SSE-S3 加密、7 天自動刪除、tag `Project=raozha165` | 逐字稿封存（S-14）；音檔預設不上傳 |
+
+結束前（步驟 11）要清空並刪除這個 bucket。
+
 ## 步驟 3：Bedrock 模型存取（只開 1 個）
 
 1. 主控台 → Amazon Bedrock → **Model access** → 只申請我們決定要用的那 1 個模型（**模型由團隊決定，不要全部打勾**）。

@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket,
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import calls, mobile, repo, telephony
+from . import calls, mobile, recordings, repo, telephony
 from . import rules as R
 from .asr import SPEAKER, bridge
 from .config import settings
@@ -23,8 +23,27 @@ def wire(h) -> None:
     dispatcher.hub = h
     calls.calls.hub = h
     h.offer_for = dispatcher.offer_for
-    h.on_closed = calls.calls.session_closed
     h.on_conference = calls.calls.invite_desk
+
+    async def on_closed(code: str) -> None:
+        await calls.calls.session_closed(code)  # 掛斷電話
+        c = h.counters.get(code)
+        if c and c.session:
+            await archive_session(c.session.S)  # 封存錄音與逐字稿
+
+    h.on_closed = on_closed
+
+
+async def archive_session(S) -> None:
+    """結案後封存（不擋住服務；失敗只記 log）。"""
+    try:
+        res = await asyncio.to_thread(recordings.archive, S.id, list(S.events))
+        await asyncio.to_thread(repo.insert_event, "recording.archived", S.customer.get("id", ""), None, S.id, res)
+        logging.getLogger("raozha.recordings").info(
+            "archived %s: %d files, s3=%d", S.id, len(res["files"]), len(res["s3"])
+        )
+    except Exception:  # noqa: BLE001
+        logging.getLogger("raozha.recordings").exception("archive failed for %s", S.id)
 
 
 @asynccontextmanager
@@ -163,6 +182,18 @@ async def counter_call(ws: WebSocket, code: str) -> None:
         return
     await ws.accept()
     await calls.calls.teller_ws(code, ws)
+
+
+@app.get("/api/sessions/{session_id}/transcript")
+def session_transcript(session_id: str, format: str = Query("json", pattern="^(json|txt)$")):
+    """逐字稿匯出：每句的說話者、文字、聲音情緒、客戶情緒判斷（txt 版每句前面加情緒標記）。"""
+    events = repo.load_session_events(session_id)
+    if not events:
+        raise HTTPException(404, "session not found")
+    tr = recordings.transcript(events)
+    if format == "txt":
+        return Response(recordings.tagged_text(tr), media_type="text/plain; charset=utf-8")
+    return tr
 
 
 @app.websocket("/api/desk165/ws")

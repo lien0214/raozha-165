@@ -19,7 +19,7 @@ related: [index.yaml, 60-quality/definition-of-done.md, 30-stories/traceability.
 | [teller.md](teller.md) | `T-` | 行員工作台 | T-01～T-09、T-13～T-15 | T-10～T-12 |
 | [customer.md](customer.md) | `C-` | 客戶安全介面 | C-01～C-07、C-11 | C-08～C-10、C-12 |
 | [admin.md](admin.md) | `A-` | 後台／主管／風控 | A-01～A-07 | A-08～A-12 |
-| [platform.md](platform.md) | `S-` | Agent 與後端（跨端契約） | S-01～S-08、S-12 | S-09～S-11、S-13 |
+| [platform.md](platform.md) | `S-` | Agent 與後端（跨端契約） | S-01～S-08、S-12、S-14 | S-09～S-11、S-13 |
 
 每個 Story 的機器可讀 metadata（priority、actor、相關事件、相關原則）登錄在 [`../index.yaml`](../index.yaml) 的 `stories` 區塊。**新增或修改 Story 時，Markdown 與 index.yaml 要一起更新。**
 

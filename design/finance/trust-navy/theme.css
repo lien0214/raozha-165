@@ -1,0 +1,47 @@
+/* 穩重海軍藍（trust-navy）：傳統銀行的信任感——深海軍藍主色、白卡片、細陰影、金色只做點綴。
+   紅色只保留給「危險」，品牌不用紅（跟原版最大的差別：原版品牌紅容易跟警示混淆）。 */
+:root {
+  --brand-700: #081f38; --brand-600: #0b2a4a; --brand-500: #1d4e89; --brand-050: #eef3f9;
+  --ink-900: #0f1b2b; --ink-700: #2c3a4d; --ink-500: #52607a; --ink-400: #66748c;
+  --line: #dbe2ec; --bg: #f3f5f9; --surface: #ffffff; --cream: #fbf8f1;
+  --warn-700: #8a4b00; --warn-500: #c77700; --warn-100: #fff1d6; --warn-050: #fffaee;
+  --ok-700: #136c4a; --ok-100: #e2f3eb; --info-700: #1d4e89; --info-100: #e8eff8;
+  --radius-lg: 12px; --radius-md: 8px; --radius-pill: 999px;
+  --shadow: 0 1px 2px rgba(11,42,74,.08), 0 8px 24px rgba(11,42,74,.06);
+  --font: "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+}
+:focus-visible { outline: 3px solid #b8892b; outline-offset: 2px; }
+
+/* 行員端 */
+body.teller .topbar { background: var(--brand-600); color: #fff; border-bottom: 0; }
+body.teller .topbar::before { background: #b8892b; width: 100%; height: 3px; top: auto; bottom: 0; }
+body.teller .logo-mark { background: #fff; color: var(--brand-600); }
+body.teller .logo small, body.teller .who, body.teller .screenchip { color: #b9c6d8; }
+body.teller .screenchip b { color: #fff; }
+body.teller .topbar .btn-ghost, body.teller .topbar .btn-outline { color: #fff; border-color: rgba(255,255,255,.4); background: transparent; }
+body.teller .case { background: var(--surface); box-shadow: 0 1px 0 var(--line); }
+body.teller .kv span { color: var(--ink-500); }
+body.teller .amount b { color: var(--brand-600); font-size: 21px; }
+body.teller .donow { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--brand-600); }
+body.teller .donow .eyebrow { color: var(--brand-500); }
+body.teller .donow h1 { color: var(--brand-700); font-size: 27px; }
+body.teller .asknext span { background: var(--brand-050); border-radius: 8px; }
+body.teller .g.act { background: var(--brand-050); } body.teller .g.act .tag { color: var(--brand-500); }
+body.teller .btn-primary { background: var(--brand-600); } body.teller .btn-primary:hover:not(:disabled) { background: var(--brand-500); }
+body.teller .level-chip.l1 { background: var(--brand-050); color: var(--brand-500); }
+body.teller .level-chip.l2 { background: #fdf0d5; color: #8a4b00; border: 1px solid #e9c46a; }
+body.teller .level-chip.l3 { background: #b42318; color: #fff; }
+body.teller .gl.cur { box-shadow: 0 0 0 3px rgba(11,42,74,.18); border-color: var(--brand-600); }
+body.teller .ktype { color: var(--brand-500); background: var(--brand-050); }
+body.teller .prow.on, body.teller .opt.on, body.teller .radio.on, body.teller .chipbtn.on { border-color: var(--brand-600); background: var(--brand-050); }
+body.teller .radio.on i { border-color: var(--brand-600); background: var(--brand-600); }
+
+/* 客戶端 */
+body.customer { background: #f6f3ec; }
+body.customer .top { background: var(--brand-600); color: #fff; border-bottom: 3px solid #b8892b; }
+body.customer .logo-mark { background: #fff; color: var(--brand-600); }
+body.customer .lead h1 { color: var(--brand-700); }
+body.customer .lead h1 em { color: var(--brand-500); }
+body.customer .bottom .btn-primary { background: var(--brand-600); box-shadow: 0 6px 16px rgba(11,42,74,.25); }
+body.customer .story .kicker { background: var(--brand-050); color: var(--brand-500); }
+body.customer .foot { border-top-color: var(--line); }

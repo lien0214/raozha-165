@@ -1,0 +1,65 @@
+/* 作業台（ops-console）：參考 IBM Carbon 這類企業作業系統——灰階分層、直角、藍色互動、資訊密集。
+   行員每天用好幾個小時：重點是掃描速度、對齊、少裝飾，而不是好看。 */
+:root {
+  --brand-700: #0043ce; --brand-600: #0f62fe; --brand-500: #4589ff; --brand-050: #edf5ff;
+  --ink-900: #161616; --ink-700: #393939; --ink-500: #525252; --ink-400: #6f6f6f;
+  --line: #e0e0e0; --bg: #f4f4f4; --surface: #ffffff; --cream: #f4f4f4;
+  --warn-700: #8e6a00; --warn-500: #f1c21b; --warn-100: #fcf4d6; --warn-050: #fffbeb;
+  --ok-700: #198038; --ok-100: #defbe6; --info-700: #0043ce; --info-100: #edf5ff;
+  --radius-lg: 0; --radius-md: 0; --radius-pill: 0; --shadow: none;
+  --font: "IBM Plex Sans", "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+:focus-visible { outline: 2px solid var(--brand-600); outline-offset: -2px; }
+.btn { border-radius: 0; font-weight: 500; }
+
+/* 行員端 */
+body.teller { font-size: 14px; }
+body.teller .topbar { background: #161616; color: #f4f4f4; height: 48px; border: 0; }
+body.teller .topbar::before { display: none; }
+body.teller .logo { font-size: 15px; font-weight: 600; }
+body.teller .logo-mark { background: var(--brand-600); border-radius: 0; width: 24px; height: 24px; font-size: 12px; }
+body.teller .logo small, body.teller .who, body.teller .screenchip { color: #c6c6c6; }
+body.teller .screenchip b { color: #fff; }
+body.teller .topbar .btn-ghost, body.teller .topbar .btn-outline { color: #f4f4f4; border-color: #525252; background: #262626; }
+body.teller .demo-tag { border-radius: 0; background: #393939; color: #fff; }
+body.teller .case { background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 24px; }
+body.teller .kv span { font-size: 12px; color: var(--ink-500); }
+body.teller .kv b, body.teller .amount b { font-family: var(--mono); font-weight: 500; }
+body.teller .main { gap: 1px; padding: 1px 0 0; background: var(--line); }
+body.teller .col { gap: 1px; }
+body.teller .panel { border-radius: 0; }
+body.teller .donow { background: var(--surface); border: 0; border-top: 3px solid var(--brand-600); padding: 20px 24px; }
+body.teller .donow .eyebrow { color: var(--brand-600); font-weight: 600; }
+body.teller .donow h1 { font-size: 24px; font-weight: 600; }
+body.teller .asknext span { background: var(--bg); border-radius: 0; border-left: 2px solid var(--brand-600); }
+body.teller .turn { grid-template-columns: 52px 1fr 64px; padding: 6px 0; border-top: 1px solid var(--line); }
+body.teller .turn .t { font-family: var(--mono); }
+body.teller .g { border-radius: 0; border-left: 3px solid var(--brand-600); background: var(--bg) !important; }
+body.teller .g.care { border-left-color: #ff832b; }
+body.teller .status { border-radius: 0; }
+body.teller .status.warn { background: var(--warn-100); border-left: 3px solid var(--warn-500); color: var(--ink-900); }
+body.teller .facts2 { font-size: 13px; }
+body.teller .facts2 dt { font-family: var(--mono); font-size: 12px; }
+body.teller .level-chip { border-radius: 0; height: 24px; font-size: 12px; font-weight: 600; }
+body.teller .level-chip.l1 { background: #d0e2ff; color: #0043ce; }
+body.teller .level-chip.l2 { background: #f1c21b; color: #161616; }
+body.teller .level-chip.l3 { background: #da1e28; color: #fff; }
+body.teller .gl { border-radius: 0; height: 32px; }
+body.teller .citem { border-radius: 0; border-width: 0 0 1px; background: none; }
+body.teller .citem.top { background: var(--warn-050); }
+body.teller .bottombar { height: 52px; background: var(--surface); }
+body.teller .bottombar .btn { height: 36px; }
+body.teller .btn-primary { background: var(--brand-600); }
+body.teller .btn-outline { border-color: var(--brand-600); color: var(--brand-600); }
+body.teller .mic input { border-radius: 0; border-width: 0 0 1px; background: var(--bg); }
+body.teller .card { border-radius: 0; }
+
+/* 客戶端：作業台風格只用在行員端；客戶端維持大字，換成同系統的灰藍 */
+body.customer { background: var(--bg); }
+body.customer .top { background: #161616; color: #fff; border: 0; }
+body.customer .logo-mark { background: var(--brand-600); border-radius: 0; }
+body.customer .card, body.customer .story { border-radius: 0; box-shadow: none; border-top: 4px solid var(--brand-600); }
+body.customer .bottom .btn { border-radius: 0; box-shadow: none; }
+body.customer .bottom .btn-primary { background: var(--brand-600); }
+body.customer .lead h1 em { color: var(--brand-600); }

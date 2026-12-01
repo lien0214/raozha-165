@@ -6,14 +6,14 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MicButton, MicInput, Toasts } from "@/components/common";
 import { useMic } from "@/lib/mic";
+import { useCall } from "@/lib/call";
 import { counterCode, getJSON, hhmm, hhmmss, money, postJSON, type Presence, useCounter, useCounterCode } from "@/lib/api";
-import type { CustomerDetail, CustomerRow, Match, Meta, Payee, TellerView } from "@/lib/types";
+import type { CustomerDetail, CustomerRow, Match, Meta, Offer, Payee, TellerView } from "@/lib/types";
 
 type Send = (cmd: string, args?: Record<string, unknown>) => void;
-type ModalKind = "decline" | "goal" | "case" | "compare" | "tools" | "note" | "review" | "safety" | null;
+type ModalKind = "decline" | "case" | "compare" | "tools" | "note" | "review" | "safety" | null;
 interface UI {
   modal: ModalKind;
-  goalKey: string | null;
   caseId: string | null;
   declineReason: string | null;
   speak: boolean;
@@ -24,7 +24,6 @@ interface UI {
 }
 const UI0: UI = {
   modal: null,
-  goalKey: null,
   caseId: null,
   declineReason: null,
   speak: false,
@@ -121,9 +120,39 @@ function Topbar({ V, presence, connected }: { V: TellerView | null; presence: Pr
   );
 }
 
+/** 進度：① 問清楚 → ② 處置（有疑點才有）→ ③ 客戶決定。不分級。 */
+function Progress() {
+  const { V } = useT();
+  const known = V.slots.filter((x) => x.st === "known" || x.st === "skip").length;
+  const steps = V.steps.filter((x) => x.st !== "na");
+  const order = ["gather", "intervene", "decide"];
+  const at = order.indexOf(V.stage);
+  const cls = (k: string) => {
+    const i = order.indexOf(k);
+    return i < at ? "done" : i === at ? "cur" : "";
+  };
+  return (
+    <div className="goals" aria-label="進度">
+      <span className={`gl ${cls("gather")}`}>
+        <span className="n">{at > 0 ? "✓" : "1"}</span>問清楚
+        <small>
+          {known}/{V.slots.length}
+        </small>
+      </span>
+      <span className={`gl ${cls("intervene")} ${!V.doubts.length && at > 0 ? "skip" : ""}`} title={V.doubts.join("、")}>
+        <span className="n">{at > 1 ? "✓" : "2"}</span>
+        {V.doubts.length ? "處置" : "處置（沒有疑點）"}
+        {V.doubts.length > 0 && <small>{steps.filter((x) => x.st !== "todo").length}/{steps.length}</small>}
+      </span>
+      <span className={`gl ${cls("decide")}`}>
+        <span className="n">3</span>客戶決定
+      </span>
+    </div>
+  );
+}
+
 function CaseStrip() {
-  const { V, set } = useT();
-  const cur = V.phase === "sop" ? V.instr?.goal : null;
+  const { V } = useT();
   return (
     <section className="case">
       <div className="kv">
@@ -143,29 +172,8 @@ function CaseStrip() {
         </span>
         <b>{money(V.txn.amount)}</b>
       </div>
-      {V.phase === "sop" && (
-        <span className={`level-chip l${V.level}`} title={V.level_reasons.length ? `原因：${V.level_reasons.join("、")}` : "依交易條件做一般關懷提問"}>
-          L{V.level} {V.level_label}
-        </span>
-      )}
       {V.review && <span className="review-chip">主管覆核{V.review === "pending" ? "中" : "完成"}</span>}
-      {V.goals.length > 0 && (
-        <div className="goals">
-          {V.goals.map((g) => (
-            <button
-              type="button"
-              key={g.key}
-              className={`gl ${g.st} ${g.key === cur ? "cur" : ""}`}
-              title={g.ev}
-              onClick={() => set({ modal: "goal", goalKey: g.key })}
-            >
-              <span className="n">{g.st === "ok" ? "✓" : g.st === "doubt" ? "!" : ""}</span>
-              {g.label}
-              {g.reopen && <small>重新確認</small>}
-            </button>
-          ))}
-        </div>
-      )}
+      {V.phase === "sop" && <Progress />}
     </section>
   );
 }
@@ -214,7 +222,9 @@ function TranscriptPanel() {
           </>
         )}
         <div className="spacer" />
-        <MicButton state={mic.state} level={mic.level} onStart={mic.start} onStop={mic.stop} enabled={live && V.recording} />
+        {V.channel !== "phone" && (
+          <MicButton state={mic.state} level={mic.level} onStart={mic.start} onStop={mic.stop} enabled={live && V.recording} />
+        )}
         {live && (
           <button type="button" className="link" onClick={() => set({ modal: "note" })}>
             ＋記錄觀察
@@ -282,6 +292,7 @@ function FindPanel() {
         </button>
       )}
       <p className="summary">{V.summary}</p>
+      {V.phase === "sop" && <SlotList />}
       <dl className="facts2">
         {V.facts.map(([a, b, c], i) => (
           <Fact key={i} dt={a} dd={b} cls={c} />
@@ -290,6 +301,71 @@ function FindPanel() {
     </section>
   );
 }
+const SLOT_MARK = { todo: "", asked: "…", known: "✓", skip: "–" };
+function SlotList() {
+  const { V, send } = useT();
+  const cur = V.instr?.slot;
+  return (
+    <div className="slots">
+      <div className="slots-head">
+        <b>要問清楚的事</b>
+        {V.stage === "gather" && (
+          <button type="button" className="link" onClick={() => send("skip_rest")} title="剩下的項目記為不適用，進到下一步">
+            資訊夠了 ›
+          </button>
+        )}
+      </div>
+      <ul>
+        {V.slots.map((x) => (
+          <li key={x.id} className={`sl ${x.st} ${x.id === cur ? "cur" : ""}`}>
+            <span className="m" aria-hidden>
+              {SLOT_MARK[x.st]}
+            </span>
+            <div>
+              <b>{x.label}</b>
+              {x.ev ? <small>{x.ev}</small> : x.st === "asked" ? <small>問了，等客戶回答</small> : null}
+            </div>
+            {x.st === "known" || x.st === "skip" ? (
+              <button type="button" className="mini" onClick={() => send("slot", { slot: x.id, st: "todo" })} title="改回還不知道">
+                改
+              </button>
+            ) : (
+              <span className="mini-row">
+                <button type="button" className="mini" onClick={() => send("slot", { slot: x.id, st: "known" })} title="客戶已經說了">
+                  ✓
+                </button>
+                <button type="button" className="mini" onClick={() => send("slot", { slot: x.id, st: "skip" })} title="這一項不適用">
+                  –
+                </button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {V.doubts.length > 0 && (
+        <div className="doubts">
+          <b>目前的疑點</b>
+          {V.doubts.map((d) => (
+            <span key={d}>{d}</span>
+          ))}
+        </div>
+      )}
+      {V.doubts.length > 0 && V.stage !== "gather" && (
+        <ol className="ladder">
+          {V.steps
+            .filter((x) => x.st !== "na")
+            .map((x) => (
+              <li key={x.id} className={`${x.st} ${V.instr?.step === x.id ? "cur" : ""}`}>
+                <b>{x.label}</b>
+                {x.res && <small>{x.res}</small>}
+              </li>
+            ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 const Fact = ({ dt, dd, cls }: { dt: string; dd: ReactNode; cls?: string }) => (
   <>
     <dt>{dt}</dt>
@@ -399,8 +475,10 @@ function DecideOpts() {
 function DoNow() {
   const { V, send, set, ui } = useT();
   const tc = V.pending_tool;
-  // 客戶已表態、還沒決定交易時，先處理交易；看案例、對照表這類提議往後排（撥 165、通知家人仍優先）
-  const deferTool = tc && V.decision_signal && !V.decision && (tc.name === "show_customer_case" || tc.name === "show_customer_comparison");
+  // 客戶說不辦了／要回家討論、還沒決定交易時，先處理交易；看案例、對照表這類提議往後排。
+  // 客戶「還是要辦」不算：處置照常（由輕到重），堅持到最後才送主管覆核。
+  const deferTool =
+    tc && V.decision_signal && V.decision_signal !== "insist" && !V.decision && (tc.name === "show_customer_case" || tc.name === "show_customer_comparison");
   if (tc && !deferTool) {
     const preview = tc.name === "show_customer_case" || tc.name === "show_customer_comparison";
     return (
@@ -408,6 +486,7 @@ function DoNow() {
         <div className="eyebrow">✦ AI 想幫你做</div>
         <h1>{tc.title}</h1>
         <p className="why">{tc.why}</p>
+        {tc.script && <blockquote className="script">「{tc.script}」</blockquote>}
         <div className="donow-foot">
           <button
             type="button"
@@ -429,7 +508,8 @@ function DoNow() {
   }
   const i = V.instr;
   if (!i) return null;
-  const goal = V.goals.find((g) => g.key === i.goal)?.label;
+  const goal =
+    V.slots.find((x) => x.id === i.goal)?.label ?? V.steps.find((x) => x.id === i.goal)?.label ?? (i.stage === "decide" ? "客戶決定" : "");
   const eb = (
     <>
       現在做<span className="eg">{goal}</span>
@@ -455,7 +535,8 @@ function DoNow() {
       />
     );
   }
-  if (i.mode === "decide" || ui.showDecide) return <Hero title="依客戶的決定處理這筆交易" eyebrow={eb} body={<DecideOpts />} />;
+  if (i.mode === "decide" || ui.showDecide) return <Hero title={i.mode === "decide" ? i.title : "依客戶的決定處理這筆交易"} eyebrow={eb} body={<DecideOpts />} />;
+  if (i.mode === "step") return <StepHero eyebrow={eb} />;
   if (i.mode === "call")
     return (
       <Hero
@@ -463,9 +544,9 @@ function DoNow() {
         eyebrow={eb}
         body={
           <>
-            <Waiting t="擴音通話中" />
+            <Waiting t={V.channel === "phone" ? "三方通話：165 專員、客戶、您" : "擴音通話中"} />
             <small className="field-hint" style={{ marginTop: 10 }}>
-              聽完 165 專員的說明後，記錄結果：
+              {V.channel === "phone" ? "165 專員會在席位上記錄結果；您也可以在這裡記：" : "聽完 165 專員的說明後，記錄結果："}
             </small>
             <div className="opts" style={{ marginTop: 6 }}>
               <button type="button" className="opt" onClick={() => send("call_result", { result: "fraud" })}>
@@ -485,6 +566,11 @@ function DoNow() {
       eyebrow={eb}
       body={
         <>
+          {i.note && (
+            <div className="reassure">
+              <small>客戶想直接辦理：先這樣說，再繼續問</small>「{i.note}」
+            </div>
+          )}
           {i.done && <div className="didline">✓ 已做到：{i.done}</div>}
           {i.mode === "listen" ? <Waiting t="等待客戶回應" /> : <div className="voicehint">🎙 直接跟客戶說，AI 會從對話判斷</div>}
           {i.asks.length > 0 && (
@@ -499,6 +585,55 @@ function DoNow() {
           )}
           <button type="button" className="link" style={{ marginTop: 10 }} onClick={() => set({ showDecide: true })}>
             客戶已經決定了？直接處理交易 ›
+          </button>
+        </>
+      }
+    />
+  );
+}
+
+/** 處置步驟（沒有 AI 提議可以按的時候，例如「問家人」）。 */
+function StepHero({ eyebrow }: { eyebrow: ReactNode }) {
+  const { V, send, set } = useT();
+  const i = V.instr!;
+  const why = i.why?.length ? <p className="why">疑點：{i.why.join("、")}</p> : null;
+  if (i.step === "family")
+    return (
+      <Hero
+        title={i.title}
+        eyebrow={eyebrow}
+        body={
+          <>
+            {why}
+            {V.slots.find((x) => x.id === "secrecy")?.ev && <p className="why">客戶被交代保密：可能不願意讓家人知道，不要勉強。</p>}
+            <div className="opts">
+              <button type="button" className="opt" onClick={() => send("step", { step: "family", result: "denied" })}>
+                <b>家人說不知道這件事</b>
+              </button>
+              <button type="button" className="opt" onClick={() => send("step", { step: "family", result: "confirmed" })}>
+                <b>家人知道、也同意</b>
+              </button>
+              <button type="button" className="opt" onClick={() => send("step", { step: "family", result: "declined" })}>
+                <b>客戶不願意（跳過這一步）</b>
+              </button>
+            </div>
+            <button type="button" className="link" style={{ marginTop: 10 }} onClick={() => set({ showDecide: true })}>
+              客戶已經決定了？直接處理交易 ›
+            </button>
+          </>
+        }
+      />
+    );
+  return (
+    <Hero
+      title={i.title}
+      eyebrow={eyebrow}
+      body={
+        <>
+          {why}
+          <Waiting t="等 AI 準備這一步" />
+          <button type="button" className="link" style={{ marginTop: 10 }} onClick={() => i.step && send("step", { step: i.step, result: "skip" })}>
+            跳過這一步 ›
           </button>
         </>
       }
@@ -986,66 +1121,6 @@ function Modal() {
         </div>
       </>
     );
-  if (ui.modal === "goal") {
-    const g = V.goals.find((x) => x.key === ui.goalKey);
-    if (g)
-      h = (
-        <>
-          <h2>
-            {g.label}：{{ todo: "未確認", doubt: "有疑點", ok: "已確認" }[g.st]}
-          </h2>
-          <p className="lead">AI 依對話判斷。判斷錯了可以直接改。</p>
-          <ul className="tl">
-            {g.hist.length ? (
-              g.hist
-                .slice()
-                .reverse()
-                .map((x, i) => (
-                  <li key={i}>
-                    <span>{hhmmss(x.t)}</span>
-                    <div>
-                      <b className={`gs ${x.st}`}>{{ todo: "未確認", doubt: "有疑點", ok: "已確認" }[x.st]}</b>
-                      {x.ev}
-                      {x.by === "teller" ? "（行員）" : ""}
-                    </div>
-                  </li>
-                ))
-            ) : (
-              <li className="empty">還沒有相關對話</li>
-            )}
-          </ul>
-          <div className="foot">
-            <button type="button" className="btn btn-ghost" onClick={close}>
-              關閉
-            </button>
-            {g.st !== "doubt" && (
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => {
-                  send("set_goal", { goal: g.key, st: "doubt" });
-                  close();
-                }}
-              >
-                改為有疑點
-              </button>
-            )}
-            {g.st !== "ok" && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  send("set_goal", { goal: g.key, st: "ok" });
-                  close();
-                }}
-              >
-                改為已確認
-              </button>
-            )}
-          </div>
-        </>
-      );
-  }
   if (ui.modal === "case") {
     const c: Match | undefined = V.matches.find((x) => x.id === ui.caseId);
     const reading = V.push?.state === "sent";
@@ -1278,11 +1353,122 @@ function Drawer() {
   );
 }
 
+/* ================================================================ 派單與通話 */
+
+/* 待撥電話的派單通知（像叫車接單）：閒置的櫃台都會收到，先接先得 */
+function OfferCard({ offer, onError }: { offer: Offer; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const code = useCounterCode();
+  const act = async (kind: "accept" | "skip") => {
+    setBusy(true);
+    try {
+      await postJSON(`/api/phone-tasks/${offer.task_id}/${kind}`, { counter: code });
+    } catch (e) {
+      onError(kind === "accept" ? `沒接到：${(e as Error).message}` : (e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <aside className="offer" role="alertdialog" aria-label="待撥電話">
+      <div className="offer-head">
+        <span className="offer-ic">📞</span>
+        <div>
+          <b>待撥電話・手機銀行轉帳暫停</b>
+          <small>{hhmm(Date.parse(offer.created_at) / 1000)} 進來・其他閒置櫃台也看得到，先接先得</small>
+        </div>
+      </div>
+      <div className="offer-who">
+        <span>{offer.customer_name}</span>
+        {offer.amount ? <em>{money(offer.amount)}</em> : null}
+      </div>
+      <ul className="offer-why">
+        {offer.rules.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      <div className="offer-act">
+        <button type="button" className="btn btn-outline" disabled={busy} onClick={() => act("skip")}>
+          略過
+        </button>
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act("accept")}>
+          接單並撥打
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+const ASR_LABEL: Record<string, string> = {
+  off: "逐字稿：未開始",
+  consent: "逐字稿：問過客戶後，按「客戶口頭同意錄音」才開始",
+  connecting: "逐字稿：連線中…",
+  on: "● 逐字稿記錄中",
+  down: "逐字稿：語音辨識離線，自動重試中",
+};
+
+function CallBar({ call }: { call: ReturnType<typeof useCall> }) {
+  const { info, muted, setMuted, level, peer, hangup } = call;
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const secs = info.since ? Math.max(0, Math.floor(now / 1000 - info.since)) : 0;
+  const clock = `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
+  const label =
+    info.state === "ringing"
+      ? "撥號中…等客戶在手機上接聽"
+      : info.state === "connected"
+        ? `通話中 ${clock}`
+        : info.state === "ended"
+          ? info.ended_by === "customer"
+            ? "客戶已掛斷"
+            : "通話已結束"
+          : "連線中…";
+  return (
+    <div className={`callbar ${info.state}`}>
+      <span className="call-dot" />
+      <b>{label}</b>
+      {info.state === "connected" && (
+        <span className="call-lv" aria-label="音量">
+          <i style={{ width: `${Math.min(100, level * 160)}%` }} title="您" />
+          <i className="peer" style={{ width: `${Math.min(100, peer * 160)}%` }} title="客戶" />
+        </span>
+      )}
+      {info.desk === "inviting" && <span className="call-desk">邀請 165 專員中…</span>}
+      {info.desk === "joined" && <span className="call-desk">165 專員已加入</span>}
+      {info.desk === "left" && <span className="call-desk">165 專員已離開</span>}
+      <span className="spacer" />
+      {info.state === "connected" ? (
+        <span className={`call-asr ${info.asr ?? "off"}`} role="status">
+          {ASR_LABEL[info.asr ?? "off"]}
+        </span>
+      ) : (
+        <small className="muted">系統內通話・建議戴耳機</small>
+      )}
+      {info.state === "connected" && (
+        <button type="button" className="btn btn-outline" onClick={() => setMuted(!muted)} aria-pressed={muted}>
+          {muted ? "取消靜音" : "靜音"}
+        </button>
+      )}
+      {(info.state === "ringing" || info.state === "connected") && (
+        <button type="button" className="btn btn-primary" onClick={hangup}>
+          掛斷
+        </button>
+      )}
+    </div>
+  );
+}
+
 /* ================================================================ 入口 */
 
 export default function TellerApp() {
-  const { view, presence, connected, toasts, send, pushToast, live: captions, levels } = useCounter<TellerView>("teller");
+  const { view, presence, connected, toasts, send, pushToast, live: captions, levels, offer } = useCounter<TellerView>("teller");
   const mic = useMic("teller", pushToast);
+  const code = useCounterCode();
+  const onPhone = !!view && view.phase !== "none" && view.phase !== "closed" && view.channel === "phone";
+  const call = useCall(code, onPhone, pushToast);
   const [ui, setUI] = useState<UI>(UI0);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [next, setNext] = useState(false); // 結案後按「開始下一位」
@@ -1312,6 +1498,7 @@ export default function TellerApp() {
       <>
         <Topbar V={null} presence={presence} connected={connected} />
         {connected ? <Intake onError={(m) => pushToast(m)} /> : <main className="main center"><p className="empty">連線到 api 中…</p></main>}
+        {offer && <OfferCard offer={offer} onError={pushToast} />}
         <Toasts items={toasts} />
       </>
     );
@@ -1344,6 +1531,7 @@ export default function TellerApp() {
   return (
     <Ctx.Provider value={{ V, send, ui, set, meta, live: captions, levels, mic }}>
       <Topbar V={V} presence={presence} connected={connected} />
+      {onPhone && <CallBar call={call} />}
       <CaseStrip />
       {body}
       {!ui.closing && V.phase === "consent" && (
@@ -1389,6 +1577,7 @@ export default function TellerApp() {
       )}
       <Modal />
       <Drawer />
+      {offer && V.phase === "closed" && <OfferCard offer={offer} onError={pushToast} />}
       <Toasts items={toasts} />
     </Ctx.Provider>
   );

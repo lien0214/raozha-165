@@ -123,32 +123,21 @@ function Counters({ rows }: { rows: CounterRow[] }) {
   );
 }
 
-function PhoneTasks({ rows, onError }: { rows: CounterRow[]; onError: (m: string) => void }) {
-  /* 手機銀行轉帳被暫停 → 待撥電話。按「撥打」會在選的櫃台開一個電話服務（行員畫面照常）。 */
-  const { data, reload } = usePoll<PhoneTask[]>("/api/phone-tasks", 3000, onError);
-  const free = rows.filter((r) => !r.active).map((r) => r.code);
-  const [ctr, setCtr] = useState<Record<string, string>>({});
-  const start = async (t: PhoneTask) => {
-    const code = ctr[t.task_id] ?? free[0];
-    if (!code) return onError("沒有空的櫃台");
-    try {
-      await postJSON(`/api/phone-tasks/${t.task_id}/start`, { counter: code });
-      reload();
-    } catch (e) {
-      onError(`無法開始：${(e as Error).message}`);
-    }
-  };
+function PhoneTasks({ onError }: { onError: (m: string) => void }) {
+  /* 手機銀行轉帳被暫停 → 待撥電話。唯讀：系統自動通知閒置的櫃台，行員自己接單（不用主管指派）。 */
+  const { data } = usePoll<PhoneTask[]>("/api/phone-tasks", 3000, onError);
   if (!data) return null;
   if (!data.length)
     return (
       <section className="card">
         <h2>沒有待撥電話</h2>
-        <p className="lead">手機銀行的轉帳被暫停時，會排進這裡。</p>
+        <p className="lead">手機銀行的轉帳被暫停時，會自動通知閒置的櫃台接單。</p>
       </section>
     );
   return (
     <section className="card">
       <h2>待撥電話（手機銀行轉帳暫停）</h2>
+      <p className="lead">系統自動通知閒置的櫃台，先接先得；這裡只看狀態。</p>
       <ul className="queue">
         {data.map((t) => (
           <li key={t.task_id} className={t.status === "open" ? "open" : "done"}>
@@ -160,7 +149,13 @@ function PhoneTasks({ rows, onError }: { rows: CounterRow[]; onError: (m: string
               <span className="muted">
                 {t.task_id}・{day(t.created_at)}
               </span>
-              {t.status !== "open" && <span className="pill off">已撥打（{t.phone_session_id}）</span>}
+              {t.status !== "open" ? (
+                <span className="pill off">已接單（{t.phone_session_id}）</span>
+              ) : t.offered_to?.length ? (
+                <span className="pill wait">通知中：櫃台 {t.offered_to.join("、")}</span>
+              ) : (
+                <span className="pill wait">等待閒置櫃台</span>
+              )}
             </div>
             <ul className="q-body">
               {t.rules.map((r) => (
@@ -170,25 +165,6 @@ function PhoneTasks({ rows, onError }: { rows: CounterRow[]; onError: (m: string
               ))}
             </ul>
             <p className="q-body muted">{t.context}</p>
-            {t.status === "open" && (
-              <div className="q-act">
-                <select
-                  className="inp"
-                  aria-label="要在哪個櫃台撥打"
-                  value={ctr[t.task_id] ?? free[0] ?? ""}
-                  onChange={(e) => setCtr({ ...ctr, [t.task_id]: e.target.value })}
-                >
-                  {free.map((c) => (
-                    <option key={c} value={c}>
-                      櫃台 {c}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" className="btn btn-primary" disabled={!free.length} onClick={() => start(t)}>
-                  撥打
-                </button>
-              </div>
-            )}
           </li>
         ))}
       </ul>
@@ -439,7 +415,7 @@ export default function AdminApp() {
       <main className="main center admin">
         <div className="admin-wrap">
           {tab === "counters" && rows && <Counters rows={rows} />}
-          {tab === "calls" && rows && <PhoneTasks rows={rows} onError={onError} />}
+          {tab === "calls" && <PhoneTasks onError={onError} />}
           {tab === "followups" && <Followups onError={onError} />}
           {tab === "reports" && <Reports onError={onError} />}
           {tab === "insights" && <InsightsTab onError={onError} />}

@@ -1,0 +1,30 @@
+/* 165 模擬席位：刻意跟銀行的紅色區隔（中性深藍），標明「模擬」 */
+.desk { min-height: 100vh; background: #f3f5f8; color: #141a26; font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
+.dk-top { display: flex; align-items: center; gap: 12px; padding: 14px max(5vw, 16px); background: #1d2b45; color: #fff; }
+.dk-top small { display: block; font-size: 12px; opacity: .75; }
+.dk-mark { width: 40px; height: 40px; border-radius: 10px; background: #fff; color: #1d2b45; display: grid; place-items: center; font-weight: 800; }
+.dk-on { margin-left: auto; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.15); }
+.dk-on.on { background: #1f6b45; }
+.dk-main { max-width: 720px; margin: 0 auto; padding: 24px max(5vw, 16px); display: grid; gap: 16px; }
+.dk-card { background: #fff; border-radius: 16px; padding: 22px 24px; box-shadow: 0 1px 3px rgba(20,26,38,.08); display: grid; gap: 10px; }
+.dk-card.ring { border: 2px solid #1d4f7a; animation: dk-ring 1.6s ease-in-out infinite; }
+@keyframes dk-ring { 50% { box-shadow: 0 0 0 6px rgba(29,79,122,.15); } }
+@media (prefers-reduced-motion: reduce) { .dk-card.ring { animation: none; } }
+.dk-card h1 { margin: 0; font-size: 26px; }
+.dk-card h2 { margin: 8px 0 0; font-size: 15px; color: #3a4150; }
+.dk-eyebrow { font-size: 12px; font-weight: 700; color: #1d4f7a; letter-spacing: .04em; }
+.dk-sum { margin: 0; font-size: 15px; line-height: 1.6; color: #3a4150; }
+.dk-doubts { display: flex; flex-wrap: wrap; gap: 6px; }
+.dk-doubts span { font-size: 12px; background: #fff1d6; color: #8a4b00; border-radius: 999px; padding: 2px 10px; }
+.dk-tips { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 15px; line-height: 1.6; }
+.dk-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.dk-row.end { justify-content: flex-end; margin-top: 6px; }
+.dk-btn { font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1.5px solid #1d2b45; background: #fff; color: #1d2b45; cursor: pointer; }
+.dk-btn.primary { background: #1d4f7a; border-color: #1d4f7a; color: #fff; justify-self: start; }
+.dk-btn.on { background: #1d2b45; color: #fff; }
+.dk-btn.leave { background: #565656; border-color: #565656; color: #fff; }
+.dk-btn.ghost { border-color: #dee2e6; }
+.dk-lv { height: 6px; border-radius: 3px; background: #e6eff7; overflow: hidden; }
+.dk-lv i { display: block; height: 100%; background: #1d4f7a; }
+.dk-ok { margin: 0; font-size: 13px; color: #1f6b45; }
+.dk-err { margin: 0; color: #8a4b00; background: #fff1d6; padding: 10px 14px; border-radius: 10px; }

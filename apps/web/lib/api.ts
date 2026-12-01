@@ -3,6 +3,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Offer } from "./types";
 
 export function apiBase(): string {
   if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
@@ -63,6 +64,7 @@ export function useCounter<V>(role: Role, code?: string) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [live, setLive] = useState<Partial<Record<Role, string>>>({});
   const [levels, setLevels] = useState<Partial<Record<Role, number>>>({});
+  const [offer, setOffer] = useState<Offer | null>(null);
   const decay = useRef<Partial<Record<Role, ReturnType<typeof setTimeout>>>>({});
   const ws = useRef<WebSocket | null>(null);
   const seq = useRef(0);
@@ -87,6 +89,7 @@ export function useCounter<V>(role: Role, code?: string) {
           setView(m.view);
           if (m.presence) setPresence(m.presence);
           setLive(m.live ?? {});
+          if (role === "teller") setOffer(m.offer ?? null);
           for (const t of m.toasts ?? []) pushToast(t.msg, t.code);
         } else if (m.type === "level") {
           // 另一端麥克風的音量（api 每 150 ms 最多送一次）；沒有新資料就歸零
@@ -115,7 +118,7 @@ export function useCounter<V>(role: Role, code?: string) {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ cmd, args: args ?? {} }));
   }, []);
 
-  return { view, presence, connected, toasts, send, pushToast, live, levels };
+  return { view, presence, connected, toasts, send, pushToast, live, levels, offer };
 }
 
 export function hhmmss(t: number): string {

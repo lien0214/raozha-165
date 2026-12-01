@@ -64,15 +64,22 @@ export interface Turn {
   ban: boolean;
   ai?: boolean; // LLM 已經理解過這句
 }
-export type GoalStatus = "todo" | "doubt" | "ok";
-export interface Goal {
-  key: string;
+/** 前半段要問清楚的一項資訊（SOP v3 slots） */
+export interface Slot {
+  id: string;
   label: string;
-  st: GoalStatus;
+  ask: string;
+  st: "todo" | "asked" | "known" | "skip";
   ev: string;
   by: string;
-  reopen: boolean;
-  hist: { t: number; st: GoalStatus; ev: string; by: string }[];
+}
+/** 後半段（有疑點時）的處置步驟，由輕到重 */
+export interface Step {
+  id: "case" | "family" | "call165";
+  label: string;
+  optional: boolean;
+  st: "todo" | "done" | "skipped" | "na";
+  res: string;
 }
 export interface Tool {
   id: string;
@@ -105,25 +112,30 @@ export interface TellerView {
   phase: "none" | "consent" | "declined" | "listening" | "sop" | "closed";
   txn_status: "pending" | "posted" | "cancelled" | "held";
   channel: "counter" | "phone";
-  level: number; // 提問強度 0 一般關懷、1 深入確認、2 介入查證、3 主管覆核
-  level_label: string;
-  level_reasons: string[];
+  stage: "none" | "gather" | "intervene" | "decide"; // 問清楚 → 有疑點的處置 → 客戶決定（不分級）
   case_id: string | null;
   customer: CustomerDetail;
   txn: Txn;
   recording: boolean;
   turns: Turn[];
-  goals: Goal[];
+  slots: Slot[];
+  steps: Step[];
+  doubts: string[];
   instr: {
+    stage: "gather" | "intervene" | "decide";
     goal: string;
     title: string;
-    mode: "do" | "listen" | "decide" | "call";
+    mode: "do" | "listen" | "decide" | "call" | "step";
     done: string | null;
     asks: string[];
     suggested?: string | null; // LLM 依對話改寫的問法（asks 的第一句）
-    probe?: string; // 提問策略選的題目 id
+    slot?: string; // 正在問的資訊
+    step?: Step["id"]; // 正在做的處置
+    optional?: boolean;
+    why?: string[]; // 為什麼要處置（疑點）
+    note?: string; // 客戶想直接辦：先這樣說明
   } | null;
-  pending_tool: (Tool & { title: string; btn: string }) | null;
+  pending_tool: (Tool & { title: string; btn: string; why?: string; script?: string }) | null;
   tools: Tool[];
   cues: { key: string; cls: string; tag: string; text: string }[];
   status: [string, string];
@@ -233,4 +245,15 @@ export interface PhoneTask {
   created_at: string;
   phone_session_id: string | null;
   status: "open" | "started";
+  offered_to?: string[];
+}
+
+/* 派單通知（待撥電話）：閒置櫃台都會收到，先接先得 */
+export interface Offer {
+  task_id: string;
+  customer_name: string;
+  phone: string | null;
+  amount: number | null;
+  rules: string[];
+  created_at: string;
 }

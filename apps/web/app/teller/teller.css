@@ -558,7 +558,71 @@ mark.risk.ai { outline: 1px dashed var(--warn-500); outline-offset: 1px; }
 .asknext span.suggested { color: var(--info-700); font-weight: 600; }
 
 /* 提問強度（不分段的引導式關懷） */
-.level-chip { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 700; border: 1px solid var(--line); background: var(--bg); color: var(--ink-700); }
-.level-chip.l1 { background: var(--info-100); color: var(--info-700); border-color: transparent; }
-.level-chip.l2 { background: var(--warn-100); color: var(--warn-700); border-color: transparent; }
-.level-chip.l3 { background: var(--brand-050); color: var(--brand-600); border-color: transparent; }
+
+/* ---------------------------------------------------------------- 派單通知與系統內通話 */
+.offer { position: fixed; right: 24px; bottom: 24px; z-index: 60; width: min(380px, calc(100vw - 32px)); background: #fff; border-radius: var(--radius-lg); box-shadow: 0 12px 40px rgba(20,26,38,.22), 0 0 0 2px var(--brand-600); padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 12px; animation: offer-in .25s ease-out; }
+@keyframes offer-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.offer-head { display: flex; gap: 12px; align-items: flex-start; }
+.offer-head b { display: block; font-size: 15px; }
+.offer-head small { display: block; font-size: 12px; color: var(--ink-500); margin-top: 2px; }
+.offer-ic { width: 36px; height: 36px; border-radius: 10px; background: var(--brand-050); display: grid; place-items: center; font-size: 18px; flex: none; animation: offer-ring 1.2s ease-in-out infinite; }
+@keyframes offer-ring { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(-12deg); } 20%, 40% { transform: rotate(12deg); } }
+.offer-who { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 22px; font-weight: 700; }
+.offer-who em { font-style: normal; font-variant-numeric: tabular-nums; }
+.offer-why { list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--warn-700); }
+.offer-why li::before { content: "● "; font-size: 10px; vertical-align: 2px; }
+.offer-act { display: flex; gap: 10px; justify-content: flex-end; }
+.offer-act .btn { height: 42px; padding: 0 18px; font-size: 15px; }
+@media (prefers-reduced-motion: reduce) { .offer, .offer-ic { animation: none; } }
+
+.callbar { display: flex; align-items: center; gap: 12px; padding: 10px 24px; background: var(--info-100); border-bottom: 1px solid #cfdcea; font-size: 15px; }
+.callbar.connected { background: var(--ok-100); border-bottom-color: #c3e3d0; }
+.callbar.ended { background: var(--bg); border-bottom-color: var(--line); }
+.callbar .spacer { flex: 1; }
+.call-asr { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #fff; color: var(--ink-700); border: 1px solid var(--line); }
+.call-asr.on { color: var(--ok-700); border-color: #c3e3d0; }
+.call-asr.consent { color: var(--warn-700, #8a4b00); border-color: #f2d49a; }
+.call-asr.down { color: var(--warn-700, #8a4b00); background: #fff1d6; border-color: #f2d49a; }
+.callbar small { font-size: 12px; }
+.callbar .btn { height: 34px; padding: 0 16px; font-size: 14px; }
+.call-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--info-700); animation: call-pulse 1s ease-in-out infinite; }
+.callbar.connected .call-dot { background: var(--ok-700); animation: none; }
+.callbar.ended .call-dot { background: var(--ink-400); animation: none; }
+@keyframes call-pulse { 50% { opacity: .3; } }
+.call-lv { display: inline-flex; flex-direction: column; gap: 3px; width: 80px; }
+.call-lv i { display: block; height: 4px; border-radius: 2px; background: var(--ok-700); transition: width .1s; }
+.call-lv i.peer { background: var(--info-700); }
+
+/* ---- v3：進度（問清楚 → 處置 → 客戶決定）、要問清楚的事、處置步驟（不分級） */
+.gl { cursor: default; }
+.gl.done { color: var(--ink-700); } .gl.done .n { background: var(--ok-700); border: 0; color: #fff; }
+.gl.cur .n { background: var(--brand-600); border: 0; color: #fff; }
+.gl.skip { color: var(--ink-400); }
+.gl small { color: var(--ink-700); border-color: var(--line); }
+.slots { display: grid; gap: 8px; margin: 4px 0 10px; }
+.slots-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+.slots ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sl { display: grid; grid-template-columns: 20px 1fr auto; gap: 8px; align-items: start; padding: 6px 8px; border-radius: 8px; font-size: 13px; }
+.sl b { font-weight: 600; color: var(--ink-700); }
+.sl small { display: block; font-size: 12px; color: var(--ink-500); line-height: 1.5; margin-top: 2px; overflow-wrap: anywhere; }
+.sl .m { width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed var(--ink-400); display: grid; place-items: center; font-size: 11px; font-weight: 800; color: var(--ink-500); }
+.sl.known .m { background: var(--ok-700); border: 0; color: #fff; }
+.sl.skip { opacity: .6; } .sl.skip .m { border-style: solid; }
+.sl.asked .m { border-color: var(--warn-500); color: var(--warn-700); }
+.sl.cur { background: var(--brand-050); } .sl.cur b { color: var(--brand-700); }
+.mini-row { display: inline-flex; gap: 4px; }
+.mini { font: inherit; font-size: 12px; min-width: 26px; height: 24px; border-radius: 6px; border: 1px solid var(--line); background: #fff; color: var(--ink-700); cursor: pointer; }
+.mini:hover { border-color: var(--ink-400); }
+.doubts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+.doubts b { font-size: 12px; color: var(--warn-700); margin-right: 2px; }
+.doubts span { background: var(--warn-100); color: var(--warn-700); border-radius: var(--radius-pill); padding: 2px 10px; }
+.ladder { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; }
+.ladder li.cur b { color: var(--brand-700); }
+.ladder li.done b { color: var(--ok-700); } .ladder li.skipped { color: var(--ink-400); }
+.ladder small { display: block; font-size: 12px; color: var(--ink-500); }
+.reassure { background: var(--info-100); color: var(--info-700); border-radius: var(--radius-md); padding: 10px 14px; font-size: 14px; line-height: 1.6; margin-bottom: 10px; }
+.reassure small { display: block; font-size: 12px; font-weight: 700; margin-bottom: 2px; }
+blockquote.script { margin: 8px 0 0; }
+.call-desk { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--info-100); color: var(--info-700); }
+.sl .mini { min-height: 24px; height: 24px; padding: 0 6px; line-height: 22px; }
+.col.right .find { max-height: 72%; } /* 要問清楚的事是主要內容：給它多一點高度（可捲動） */

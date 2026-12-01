@@ -46,3 +46,24 @@ test("手機銀行轉帳被暫停 → 行員電話確認 → 撤回 → 手機�
     .poll(async () => (await (await request.get(`${API_URL}/api/mobile/${CUSTOMER}/transfers/${t.transfer_id}`)).json()).status)
     .toBe("cancelled");
 });
+
+test("手機銀行：轉帳時正在通話 → 暫停，行員看到操作訊號（C-12）", async ({ browser, request }) => {
+  const cust = await (await request.get(`${API_URL}/api/customers/C0040`)).json();
+  const fam = cust.payees.find((p: { relation: string | null }) => p.relation);
+  const r = await request.post(`${API_URL}/api/mobile/C0040/transfers`, {
+    data: {
+      payee_id: fam.id,
+      amount: 1000,
+      signals: { on_call: true, pasted_account: true, confirm_ms: 42000, app_switches: 1, amount_edits: 0 },
+    },
+  });
+  const t = await r.json();
+  expect(t.status).toBe("review"); // 小額轉家人平常會直接入帳；通話中 → 先暫停
+  const counter = `S${Date.now() % 100000}`;
+  const teller = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await teller.goto(`/teller?counter=${counter}`);
+  expect((await request.post(`${API_URL}/api/phone-tasks/PT-${t.transfer_id.slice(3)}/accept`, { data: { counter } })).status()).toBe(201);
+  await expect(teller.locator(".sig-list")).toContainText("手機銀行暫停：轉帳時正在通話");
+  await expect(teller.locator(".sig-list")).toContainText("手機銀行操作：收款帳號是貼上的");
+  await expect(teller.locator(".sig-list")).toContainText("在確認頁停留 42 秒");
+});

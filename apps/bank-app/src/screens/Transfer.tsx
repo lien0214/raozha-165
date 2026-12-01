@@ -1,6 +1,7 @@
 // 轉帳：選收款人（或輸入帳號）→ 金額 → 確認 → 送出。
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { isOnCall } from "../../modules/call-state";
 import { api, type DemoGroup, friendly, type Home, money, type Payee, type Transfer as TransferT } from "../api";
 import { Button, C, Card, Header, T } from "../ui";
 
@@ -27,6 +28,25 @@ export function Transfer({
   useEffect(() => {
     api.demoAccounts().then(setDemo, () => setDemo([]));
   }, []);
+  // 操作訊號（C-12）：只留彙總值
+  const sig = useRef({ pasted: false, confirmAt: 0, switches: 0, amountEdits: 0 });
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "background") sig.current.switches += 1; // 轉帳途中切到別的 App（例如去通訊軟體複製帳號）
+    });
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (step === "confirm") sig.current.confirmAt = Date.now();
+  }, [step]);
+  const onAcct = (next: string) => {
+    if (next.length - acct.length >= 6) sig.current.pasted = true; // 一次多了很多字＝貼上
+    setAcct(next);
+  };
+  const onAmount = (next: string) => {
+    if (next.length < amount.length) sig.current.amountEdits += 1; // 刪改金額
+    setAmount(next);
+  };
   const n = Number(amount.replace(/[^\d]/g, "")) || 0;
   const balance = home.account?.balance ?? 0;
 
@@ -49,7 +69,16 @@ export function Transfer({
     setErr("");
     setBusy(true);
     try {
-      onDone(await api.transfer(cid, payee.id, n, memo));
+      const s = sig.current;
+      onDone(
+        await api.transfer(cid, payee.id, n, memo, {
+          on_call: isOnCall(),
+          pasted_account: s.pasted,
+          confirm_ms: s.confirmAt ? Date.now() - s.confirmAt : 0,
+          app_switches: s.switches,
+          amount_edits: s.amountEdits,
+        }),
+      );
     } catch (e) {
       setErr(friendly(e));
     } finally {
@@ -93,7 +122,7 @@ export function Transfer({
               <Text style={T.h2}>輸入帳號</Text>
               <TextInput
                 value={acct}
-                onChangeText={setAcct}
+                onChangeText={onAcct}
                 keyboardType="number-pad"
                 placeholder="收款帳號"
                 style={st.input}
@@ -151,7 +180,7 @@ export function Transfer({
             <Text style={[T.mute, { marginTop: 8 }]}>金額</Text>
             <TextInput
               value={n ? n.toLocaleString("en-US") : ""}
-              onChangeText={setAmount}
+              onChangeText={onAmount}
               keyboardType="number-pad"
               placeholder="0"
               style={[st.input, st.amount]}

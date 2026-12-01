@@ -36,6 +36,7 @@ async function startTransfer(teller: Page, status = "警示帳戶") {
 }
 async function consentAndOpenCase(teller: Page, customer: Page) {
   await expect(customer.getByRole("heading", { name: /這次服務會錄音/ })).toBeVisible();
+  await expect(customer.getByText(/分析說話的語氣/)).toBeVisible(); // C-11：同意前就告知語氣分析
   await customer.getByRole("button", { name: "同意錄音" }).click();
   await expect(teller.locator(".pill.rec")).toBeVisible();
   // 不分段：同意錄音就開始關懷提問（沒有開案提議這一關）
@@ -169,4 +170,21 @@ test("電話服務：沒有客戶螢幕，行員記錄口頭同意後 AI 才聆�
   await expect(teller.locator(".pill.rec")).toBeVisible();
   await say(teller, "行員", "您好，這裡是銀行，想跟您確認剛剛網銀的轉帳。");
   await expect(teller.locator(".turn").first()).toContainText("網銀");
+});
+
+test("客戶情緒：說出害怕的話 → 行員提示欄出現語氣提示與建議說法（T-14）", async ({ browser }) => {
+  const { teller, customer } = await setup(browser);
+  await startTransfer(teller, "首次往來");
+  await customer.getByRole("button", { name: "同意錄音" }).click();
+  await expect(teller.locator(".pill.rec")).toBeVisible();
+  await say(customer, "客戶", "我好怕，不知道該怎麼辦。");
+  const cue = teller.locator(".g", { hasText: "客戶聽起來很害怕" });
+  await expect(cue).toBeVisible();
+  await expect(cue.locator(".say")).toContainText("錢現在都還在您的帳戶");
+  await expect(cue.locator(".src")).toHaveText("依客戶說的話");
+  await expect(customer.getByText(/害怕/)).toHaveCount(0); // 客戶畫面不顯示情緒判斷
+  // 之後兩句平靜的話：提示消失
+  await say(customer, "客戶", "要給孫子繳學費。");
+  await say(customer, "客戶", "下禮拜前繳就好。");
+  await expect(cue).toHaveCount(0);
 });

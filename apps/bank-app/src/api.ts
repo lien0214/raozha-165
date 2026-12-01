@@ -82,16 +82,25 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+/** 轉帳時的操作訊號（C-12）：只送彙總後的特徵，不送原始觸控／打字紀錄或通話對象 */
+export type AppSignals = {
+  on_call: boolean;
+  pasted_account: boolean;
+  confirm_ms: number;
+  app_switches: number;
+  amount_edits: number;
+};
+
 export const api = {
   customers: () => call<Customer[]>("/api/mobile/customers"),
   demoAccounts: () => call<DemoGroup[]>("/api/mobile/demo-accounts"),
   home: (cid: string) => call<Home>(`/api/mobile/${cid}/home`),
   lookup: (cid: string, account: string) =>
     call<Payee>(`/api/mobile/${cid}/payees/lookup?account=${encodeURIComponent(account)}`),
-  transfer: (cid: string, payee_id: string, amount: number, memo: string) =>
+  transfer: (cid: string, payee_id: string, amount: number, memo: string, signals?: AppSignals) =>
     call<Transfer>(`/api/mobile/${cid}/transfers`, {
       method: "POST",
-      body: JSON.stringify({ payee_id, amount, memo }),
+      body: JSON.stringify({ payee_id, amount, memo, signals }),
     }),
   status: (cid: string, tid: string) => call<Transfer>(`/api/mobile/${cid}/transfers/${tid}`),
 };

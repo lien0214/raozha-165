@@ -1220,7 +1220,9 @@ def doubts(S: State) -> list[str]:
     if has(S, "MULE_SIGNALS"):
         out.append("收款帳戶已列" + ("警示帳戶" if payee.get("status") == "alert" else "疑似人頭"))
     for c in S.pattern_order:
-        if R.PATTERNS[c][1] in R.TRIGGER_SRC and (c in R.PROPOSE_ON or c in SOFT or R.PATTERNS[c][1] == "行員觀察"):
+        if R.PATTERNS[c][1] in R.TRIGGER_SRC and (
+            c in R.PROPOSE_ON or c in SOFT or R.PATTERNS[c][1] in ("行員觀察", "App 行為")
+        ):
             out.append(R.PATTERNS[c][0])
     if S.denial:
         out.append("家人表示不知情")

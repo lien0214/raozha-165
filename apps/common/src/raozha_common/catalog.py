@@ -137,6 +137,8 @@ _P = [
         propose=True,
     ),
     Pattern("ON_CALL", "辦理時持續通話／看手機指示", "行員觀察", propose=False),
+    # 手機銀行的操作訊號（C-12）：App 只送彙總後的特徵（是／否、秒數、次數），不送原始紀錄
+    Pattern("APP_COACHED", "手機銀行操作像被人指示（帳號貼上、確認頁猶豫、中途切換 App）", "App 行為", propose=False),
     Pattern("NOTE_SCRIPT", "帶著寫好帳號的紙條", "行員觀察", propose=False),
 ]
 
@@ -144,7 +146,7 @@ PATTERNS: dict[str, Pattern] = {p.code: p for p in _P}
 # 這兩個要對照資料（收款戶名、前面說過的用途），由 harness 判斷，不給 LLM 標
 HARNESS_CODES = {"PAYEE_MISMATCH", "COVER_STORY"}
 CONVERSATION_CODES = [p.code for p in _P if p.source == "對話" and p.code not in HARNESS_CODES]
-TRIGGER_SRC = {"對話", "行員觀察"}
+TRIGGER_SRC = {"對話", "行員觀察", "App 行為"}
 PROPOSE_ON = {p.code for p in _P if p.propose}
 
 PURPOSES: dict[str, str] = {

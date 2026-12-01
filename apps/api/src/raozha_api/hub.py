@@ -101,6 +101,7 @@ class Hub:
             if handoff:
                 txn["ref"] = handoff["ref"]
                 txn["signals"] = handoff.get("signals", []) + txn["signals"]
+                txn["patterns"] = txn["patterns"] + [x for x in handoff.get("patterns", []) if x not in txn["patterns"]]
                 lookups = handoff.get("lookups", []) + lookups
             sid = f"SES-{code}-{uuid.uuid4().hex[:6]}"
             s = Session.start(sid, code, TELLER_ID, customer, txn, lookups, channel=channel, agent=self.agent)

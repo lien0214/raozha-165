@@ -18,6 +18,7 @@ SRC_FSC_GREYLIST = (
 SRC_MOI_STATS = "https://www.moi.gov.tw/News_Content.aspx?n=9&s=340735"
 SRC_MOI_FAKE_POLICE = "https://www.moi.gov.tw/News_Content.aspx?n=4&s=330876"
 SRC_DESIGN = "docs/50-architecture/cross-channel.md"
+SRC_ON_CALL = "https://money.udn.com/money/story/5613/9781957"  # 國內銀行 App 通話中轉帳提醒（經濟日報）
 
 MIN_AMOUNT = 30_000  # 沿用臨櫃關懷範本的 3 萬元
 ELDER_AGE = 60  # 內政統計通報：60 歲以上被害人以投資詐欺最多
@@ -69,13 +70,23 @@ RULES: dict[str, Rule] = {
             f"金額門檻沿用臨櫃觸發：{MIN_AMOUNT:,} 元以上，且高於過去一年單筆最高與平常（P95）的 3 倍。",
             SRC_MOI_STATS,
         ),
+        Rule(
+            "ON_CALL_TRANSFER",
+            "轉帳時正在通話",
+            "客戶操作手機銀行轉帳的當下，手機正在通話中：常見於詐團在電話上一步一步指示被害人操作。"
+            "業者資料顯示，操作時正在通話在詐騙樣本中的比例約為正常交易的 30 倍（BioCatch，業者數據）；"
+            "國內已有銀行 App 在通話中轉帳時提醒客戶。App 只回報「是否通話中」，不讀取通話對象或內容。",
+            SRC_ON_CALL,
+        ),
     ]
 }
 
 
-def evaluate(customer: dict, txn: dict, risk: dict | None, watch: dict | None) -> list[dict]:
-    """回傳符合的規則（空 list = 放行）。txn 是 repo.assess 的結果。"""
+def evaluate(customer: dict, txn: dict, risk: dict | None, watch: dict | None, app: dict | None = None) -> list[dict]:
+    """回傳符合的規則（空 list = 放行）。txn 是 repo.assess 的結果；app 是手機銀行回報的操作訊號（選用）。"""
     hits: list[tuple[str, str]] = []
+    if app and app.get("on_call"):  # 其他操作訊號（貼上帳號、猶豫）只當佐證，不單獨暫停
+        hits.append(("ON_CALL_TRANSFER", "App 回報：轉帳當下手機正在通話"))
     payee = txn.get("payee") or {}
     amount = float(txn["amount"])
     if risk and risk.get("level") == "hold":
@@ -101,3 +112,33 @@ def evaluate(customer: dict, txn: dict, risk: dict | None, watch: dict | None) -
 
 
 CUSTOMER_MESSAGE = "這筆轉帳需要銀行跟您確認一下，行員會打電話給您。確認之前，錢不會轉出去。"
+
+
+COACHED_CONFIRM_MS = 30_000  # 在確認頁停留超過 30 秒算「猶豫」
+
+
+def app_signal_labels(app: dict | None) -> list[str]:
+    """把 App 回報的操作訊號轉成給行員看的文字（C-12）。"""
+    if not app:
+        return []
+    out = []
+    if app.get("on_call"):
+        out.append("轉帳時正在通話")
+    if app.get("pasted_account"):
+        out.append("收款帳號是貼上的")
+    if (app.get("confirm_ms") or 0) >= COACHED_CONFIRM_MS:
+        out.append(f"在確認頁停留 {int(app['confirm_ms'] // 1000)} 秒")
+    if app.get("app_switches"):
+        out.append(f"轉帳途中切換到其他 App {app['app_switches']} 次")
+    return out
+
+
+def app_patterns(app: dict | None) -> list[str]:
+    """操作訊號 → 疑點特徵：通話中＝ON_CALL；貼上帳號又猶豫或切 App＝APP_COACHED。"""
+    if not app:
+        return []
+    out = ["ON_CALL"] if app.get("on_call") else []
+    hesitant = (app.get("confirm_ms") or 0) >= COACHED_CONFIRM_MS or (app.get("app_switches") or 0) > 0
+    if app.get("pasted_account") and hesitant:
+        out.append("APP_COACHED")
+    return out

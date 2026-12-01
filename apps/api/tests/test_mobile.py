@@ -314,3 +314,47 @@ def test_phone_call_audio_becomes_transcript_after_consent(client, code, monkeyp
             turn = v["turns"][-1]
             assert turn["sp"] == "C" and turn["source"] == "phone" and "監管帳戶" in turn["text"]
             line.send_json({"type": "hangup"})
+
+
+# ---------------------------------------------------------------- 手機銀行操作訊號（C-12）
+
+
+def test_app_signals_rules_and_labels():
+    c = {"id": "C1", "age": 70}
+    plain = {"amount": 1000, "payee": {"id": "P1", "category": "personal"}, "patterns": []}
+    assert codes_of(hold_rules.evaluate(c, plain, None, None, {"on_call": True})) == ["ON_CALL_TRANSFER"]
+    # 只有貼上帳號：不單獨暫停
+    assert hold_rules.evaluate(c, plain, None, None, {"pasted_account": True, "confirm_ms": 60_000}) == []
+    app = {"on_call": True, "pasted_account": True, "confirm_ms": 45_000, "app_switches": 2}
+    assert hold_rules.app_signal_labels(app) == [
+        "轉帳時正在通話",
+        "收款帳號是貼上的",
+        "在確認頁停留 45 秒",
+        "轉帳途中切換到其他 App 2 次",
+    ]
+    assert hold_rules.app_patterns(app) == ["ON_CALL", "APP_COACHED"]
+    assert hold_rules.app_patterns({"pasted_account": True}) == []  # 只貼上、沒猶豫：不算
+
+
+@pytest.mark.usefixtures("need_db")
+def test_transfer_while_on_call_is_held_and_teller_sees_app_signals(client, code):
+    cust = next(c for c in calm_customers(client) if any(p["relation"] for p in c["payees"]))
+    fam = next(p for p in cust["payees"] if p["relation"])
+    sig = {"on_call": True, "pasted_account": True, "confirm_ms": 40_000, "app_switches": 1, "amount_edits": 0}
+    r = client.post(f"/api/mobile/{cust['id']}/transfers", json={"payee_id": fam["id"], "amount": 1500, "signals": sig})
+    t = r.json()
+    assert r.status_code == 201 and t["status"] == "review"  # 平常會直接入帳的小額轉家人：通話中 → 暫停
+    task = next(x for x in client.get("/api/phone-tasks?status=open").json() if x["transfer_id"] == t["transfer_id"])
+    assert "ON_CALL_TRANSFER" in codes_of(task["rules"])
+    bad = client.post(
+        f"/api/mobile/{cust['id']}/transfers", json={"payee_id": fam["id"], "amount": 100, "signals": {"confirm_ms": -1}}
+    )
+    assert bad.status_code == 422  # 只收合理範圍的彙總值
+    with client.websocket_connect(f"/api/counters/{code}/ws?role=teller") as teller:
+        recv_state(teller)
+        assert client.post(f"/api/phone-tasks/{task['task_id']}/accept", json={"counter": code}).status_code == 201
+        while (v := recv_state(teller))["phase"] != "consent":
+            pass
+    labels = [s["label"] for s in v["txn"]["signals"]]
+    assert "手機銀行操作：轉帳時正在通話" in labels and "手機銀行操作：收款帳號是貼上的" in labels
+    assert {"ON_CALL", "APP_COACHED"} <= set(v["txn"]["patterns"])

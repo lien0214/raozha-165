@@ -142,13 +142,13 @@ def get_transfer(customer_id: str, transfer_id: str) -> dict | None:
     return _transfer_out(t) if t else None
 
 
-def submit_transfer(customer_id: str, payee_id: str, amount: float, memo: str) -> dict:
+def submit_transfer(customer_id: str, payee_id: str, amount: float, memo: str, app: dict | None = None) -> dict:
     cust = repo.get_customer(customer_id)
     if not cust:
         raise LookupError("unknown customer")
     txn, _ = repo.assess(cust, {"type": "transfer", "amount": amount, "source": "savings", "payee_id": payee_id})
     payee = txn["payee"]
-    hits = hold_rules.evaluate(cust, txn, get_risk(customer_id), get_watch(payee_id))
+    hits = hold_rules.evaluate(cust, txn, get_risk(customer_id), get_watch(payee_id), app)
     tid = f"MT-{uuid.uuid4().hex[:8]}"
     events = [
         _ev(
@@ -160,6 +160,7 @@ def submit_transfer(customer_id: str, payee_id: str, amount: float, memo: str) -
             payee_name=payee["name"],
             memo=memo,
             first=txn["first"],
+            **({"app_signals": app} if app else {}),
         )
     ]
     if hits:
@@ -173,6 +174,7 @@ def submit_transfer(customer_id: str, payee_id: str, amount: float, memo: str) -
                 rules=hits,
                 context=_context(customer_id, hits),
                 txn={"type": "transfer", "amount": amount, "source": "savings", "payee_id": payee_id},
+                **({"app_signals": app} if app else {}),
             ),
         ]
     else:
@@ -214,7 +216,7 @@ def list_phone_tasks(status: str | None) -> list[dict]:
 def list_open_tasks() -> list[dict]:
     """還沒有人接的待撥電話（舊的在前），附上交易內容（派單通知要顯示金額）。"""
     return _all(
-        """select t.*, e.payload->'txn' as txn from phone_tasks t
+        """select t.*, e.payload->'txn' as txn, e.payload->'app_signals' as app_signals from phone_tasks t
            join events e on e.type = 'phone_task.created' and e.payload->>'task_id' = t.task_id
            where t.status = 'open' order by t.created_at"""
     )
@@ -222,7 +224,7 @@ def list_open_tasks() -> list[dict]:
 
 def get_phone_task(task_id: str) -> dict | None:
     return _one(
-        """select t.*, e.payload->'txn' as txn from phone_tasks t
+        """select t.*, e.payload->'txn' as txn, e.payload->'app_signals' as app_signals from phone_tasks t
            join events e on e.type = 'phone_task.created' and e.payload->>'task_id' = t.task_id
            where t.task_id = %s""",
         (task_id,),
@@ -267,16 +269,28 @@ async def mobile_lookup(customer_id: str, account: str) -> dict:
     return p
 
 
+class AppSignals(BaseModel):
+    """手機銀行回報的操作訊號（C-12）：只有彙總後的特徵，不收原始觸控／打字紀錄或通話對象。"""
+
+    on_call: bool = False
+    pasted_account: bool = False
+    confirm_ms: int = Field(0, ge=0, le=3_600_000)
+    app_switches: int = Field(0, ge=0, le=100)
+    amount_edits: int = Field(0, ge=0, le=100)
+
+
 class TransferIn(BaseModel):
     payee_id: str
     amount: float = Field(gt=0, le=10_000_000)
     memo: str = Field("", max_length=40)
+    signals: AppSignals | None = None
 
 
 @router.post("/api/mobile/{customer_id}/transfers", status_code=201)
 async def mobile_transfer(customer_id: str, body: TransferIn) -> dict:
     try:
-        return await asyncio.to_thread(submit_transfer, customer_id, body.payee_id, body.amount, body.memo.strip())
+        app = body.signals.model_dump() if body.signals else None
+        return await asyncio.to_thread(submit_transfer, customer_id, body.payee_id, body.amount, body.memo.strip(), app)
     except LookupError as e:
         raise HTTPException(404, str(e)) from e
     except ValueError as e:
@@ -315,9 +329,12 @@ async def start_task(task_id: str, code: str) -> dict:
         raise Conflict("task already started")
     if calls.of_customer(t["user_id"]):  # 同一位客戶同時只能有一通電話
         raise Conflict("customer is already on a call")
+    app = t.get("app_signals") or None
     handoff = {
         "ref": t["transfer_id"],
-        "signals": [{"code": f"MOBILE_HOLD_{h['code']}", "label": f"手機銀行暫停：{h['label']}"} for h in t["rules"]],
+        "signals": [{"code": f"MOBILE_HOLD_{h['code']}", "label": f"手機銀行暫停：{h['label']}"} for h in t["rules"]]
+        + [{"code": "MOBILE_APP", "label": f"手機銀行操作：{x}"} for x in hold_rules.app_signal_labels(app)],
+        "patterns": hold_rules.app_patterns(app),
         "lookups": [{"name": "get_cross_channel_context", "args": f"transfer={t['transfer_id']}", "res": t["context"]}],
     }
     res = await hub.start(code, t["user_id"], t["txn"], "phone", handoff=handoff)

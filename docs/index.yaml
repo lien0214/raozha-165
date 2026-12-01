@@ -49,6 +49,7 @@ documents:
   - { id: arch.api,                    path: 50-architecture/api-contract.md,           title: API Contract 初稿, nature: reference-draft }
   - { id: arch.agent-event,            path: 50-architecture/agent-and-event-contract.md, title: Agent 內部契約與 Event Contract, nature: reference-draft }
   - { id: quality.nfr,                 path: 60-quality/nfr.md,                         title: 非功能性需求 }
+  - { id: quality.edge-cases,         path: 60-quality/edge-cases.md,                  title: 操作錯誤與例外情境盤點（71 項）, nature: draft }
   - { id: quality.evaluation,          path: 60-quality/evaluation-plan.md,             title: 評測計畫 }
   - { id: quality.dependencies,        path: 60-quality/delivery-dependencies.md,       title: 跨端功能依賴與驗收順序 }
   - { id: quality.dod,                 path: 60-quality/definition-of-done.md,          title: Definition of Done }
@@ -100,6 +101,7 @@ stories:
   - { id: T-13, title: SOP 導引（Instruction Pipeline）, priority: P0, actor: teller, file: 30-stories/teller.md, events: [sop.step_changed, customer.prompt.created], policies: [PRN-01, INV-09], added: ADR-001 }
   - { id: T-14, title: 客戶情緒與應對提示,       priority: P0, actor: teller, file: 30-stories/teller.md, events: [transcript.finalized, affect.detected], added: 2026-12-02 }
   - { id: T-15, title: 先問清楚，有疑點才處置（不分級）, priority: P0, actor: teller, file: 30-stories/teller.md, events: [slot.asked, slot.known, step.done, step.skipped], added: 2026-12-01 }
+  - { id: T-16, title: 操作錯誤與例外情境的防護, priority: P0, actor: teller, file: 30-stories/teller.md, events: [customer.prompt.retracted, call.cancelled, slot.reset], added: 2026-12-02 }
   - { id: T-10, title: 案件交接與多人協作,       priority: P1, actor: teller, file: 30-stories/teller.md }
   - { id: T-11, title: 人工更正逐字稿,           priority: P1, actor: teller, file: 30-stories/teller.md }
   - { id: T-12, title: 跨案件查詢與既往提醒,     priority: P1, actor: teller, file: 30-stories/teller.md, policies: [PRN-04] }

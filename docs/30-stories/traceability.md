@@ -18,7 +18,7 @@ related: [index.yaml]
 
 | 模組 | P0 Story | P1 Story | 主要 API／事件 | 最終可見成果 |
 |---|---|---|---|---|
-| 行員工作台 | T-01～T-09、T-13～T-15 | T-10～T-12 | `cases`, `turns`, `warnings`, `review.requested` | 案件、對話、警示、下一問與結案 |
+| 行員工作台 | T-01～T-09、T-13～T-16 | T-10～T-12 | `cases`, `turns`, `warnings`, `review.requested` | 案件、對話、警示、下一問與結案 |
 | 客戶安全介面 | C-01～C-07、C-11 | C-08～C-10、C-12 | `customer.prompt.created`, `customer.response` | 官方查證、明確回覆、交易 Demo 狀態 |
 | 後台管理 | A-01～A-07 | A-08～A-12 | `reviews`, `knowledge`, `audit`, `evaluations` | 覆核、知識治理、稽核、指標 |
 | Agent／平台 | S-01～S-08、S-12、S-14 | S-09～S-11、S-13 | `transaction.*`, `transcript.*`, `evidence.*`, `warning.*` | 可信、即時、可重播的推理與事件流 |

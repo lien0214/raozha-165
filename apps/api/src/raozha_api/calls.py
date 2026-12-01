@@ -27,6 +27,7 @@ from .asr import ASRUnavailable, can_record, pump
 
 log = logging.getLogger("raozha.calls")
 RETRY_S = 3.0
+RECONNECT_S = 20.0  # 接聽中的 App 斷線：等這麼久讓它重連（網路斷一下不該直接掛斷，E-35）
 # 逐字稿狀態（給行員畫面）：off 未接通／consent 等客戶同意錄音／connecting／on 記錄中／down ASR 離線（重試中）
 ASR_RANK = {"on": 4, "connecting": 3, "down": 2, "consent": 1, "off": 0}
 
@@ -44,6 +45,7 @@ class Call:
     queues: dict[str, asyncio.Queue] = field(default_factory=dict)
     tasks: list[asyncio.Task] = field(default_factory=list)
     asr_role: dict[str, str] = field(default_factory=dict)  # role → 逐字稿狀態
+    reconnecting: bool = False  # App 斷線、等重連中
     desk: str = "none"  # 165 席位：none → inviting → joined → left
     desk_ws: WebSocket | None = None
     mixers: dict[str, Mixer] = field(default_factory=dict)  # 三方時：收聽的一方 → 混音器
@@ -65,6 +67,7 @@ class Call:
             "ended_by": self.ended_by,
             "asr": self.asr,
             "desk": self.desk,
+            "reconnecting": self.reconnecting,
         }
 
 
@@ -185,6 +188,9 @@ class Calls:
         socks = self.apps.setdefault(customer_id, set())
         socks.add(ws)
         call = self.of_customer(customer_id)
+        if call and call.reconnecting and call.state == "connected":  # 斷線的手機重連回來：接回原本的通話
+            call.app, call.reconnecting = ws, False
+            await self._status(call)
         await _send(ws, call.info() if call else {"type": "call", "state": "none"})
         try:
             while True:
@@ -204,8 +210,16 @@ class Calls:
         finally:
             socks.discard(ws)
             call = self.of_customer(customer_id)
-            if call and call.app is ws:  # 接聽中的手機斷線
-                await self.end(call, "customer")
+            if call and call.app is ws and call.state == "connected":  # 接聽中的手機斷線：先等重連
+                call.app, call.reconnecting = None, True
+                await self._status(call)
+                asyncio.create_task(self._give_up(call))
+
+    async def _give_up(self, call: Call) -> None:
+        await asyncio.sleep(RECONNECT_S)
+        if call.reconnecting and call.state == "connected":
+            call.reconnecting = False
+            await self.end(call, "customer")
 
     async def teller_ws(self, code: str, ws: WebSocket) -> None:
         """行員端：文字 {"type":"hangup"}；二進位 = 麥克風音訊；收到的二進位 = 客戶的聲音。"""
@@ -226,15 +240,34 @@ class Calls:
                         await self._relay(call, "teller", m["bytes"])
                 elif m.get("text") and _kind(m["text"]) == "hangup":
                     await self.end(call, "teller")
+                elif m.get("text") and _kind(m["text"]) == "redial" and call.state == "ended":
+                    await self.redial(code)
         finally:
             socks.discard(ws)  # 行員重新整理頁面不掛斷
 
     # ------------------------------------------------------------ 165 三方通話（模擬席位）
 
-    async def invite_desk(self, code: str) -> None:
-        """行員核准「邀 165 加入」：通知所有 165 席位。"""
+    async def redial(self, code: str) -> bool:
+        """客戶拒接、掛斷或斷線後重撥（服務還沒結案才行；E-33、E-36、E-37）。"""
         call = self.by_code.get(code)
-        if not call or call.state != "connected" or call.desk == "joined":
+        c = self.hub.counters.get(code) if self.hub else None
+        S = c.session.S if c and c.session else None
+        if not call or call.state != "ended" or not S or S.phase == "closed" or S.id != call.session_id:
+            return False
+        await self.ring(code, call.customer_id, call.session_id, call.customer_name)
+        return True
+
+    async def invite_desk(self, code: str) -> None:
+        """行員核准「邀 165 加入」：通知所有 165 席位。客戶不在通話中就告訴行員（E-50）。"""
+        call = self.by_code.get(code)
+        if not call or call.state != "connected":
+            if self.hub:
+                await self.hub.broadcast(
+                    await self.hub.counter(code),
+                    [{"msg": "客戶目前不在通話中，165 無法加入：請先重撥，或按「165 沒接通」取消", "code": "desk.unavailable"}],
+                )
+            return
+        if call.desk == "joined":
             return
         call.desk = "inviting"
         await self._status(call)

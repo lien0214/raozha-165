@@ -52,6 +52,8 @@ export interface Txn {
   times: number;
   signals: { code: string; label: string }[];
   baseline: { max: number; p95: number; count: number };
+  ref?: string; // 手機銀行轉帳編號（被暫停後交給電話服務）
+  patterns?: string[];
 }
 export interface Turn {
   id: string;

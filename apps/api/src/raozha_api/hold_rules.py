@@ -71,6 +71,13 @@ RULES: dict[str, Rule] = {
             SRC_MOI_STATS,
         ),
         Rule(
+            "PENDING_REVIEW",
+            "已有一筆轉帳在等行員確認",
+            "第一筆被暫停後，詐團常叫被害人換一個帳戶、換一個金額再轉一次。同一位客戶還有暫停中的轉帳時，"
+            "後面的轉帳一律先暫停，等行員一起確認（E-27）。",
+            SRC_DESIGN,
+        ),
+        Rule(
             "ON_CALL_TRANSFER",
             "轉帳時正在通話",
             "客戶操作手機銀行轉帳的當下，手機正在通話中：常見於詐團在電話上一步一步指示被害人操作。"
@@ -82,9 +89,13 @@ RULES: dict[str, Rule] = {
 }
 
 
-def evaluate(customer: dict, txn: dict, risk: dict | None, watch: dict | None, app: dict | None = None) -> list[dict]:
+def evaluate(
+    customer: dict, txn: dict, risk: dict | None, watch: dict | None, app: dict | None = None, pending: int = 0
+) -> list[dict]:
     """回傳符合的規則（空 list = 放行）。txn 是 repo.assess 的結果；app 是手機銀行回報的操作訊號（選用）。"""
     hits: list[tuple[str, str]] = []
+    if pending:  # 還有暫停中的轉帳（E-27）
+        hits.append(("PENDING_REVIEW", f"還有 {pending} 筆暫停中的轉帳"))
     if app and app.get("on_call"):  # 其他操作訊號（貼上帳號、猶豫）只當佐證，不單獨暫停
         hits.append(("ON_CALL_TRANSFER", "App 回報：轉帳當下手機正在通話"))
     payee = txn.get("payee") or {}

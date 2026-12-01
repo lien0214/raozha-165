@@ -5,7 +5,7 @@ import itertools
 import pytest
 
 from raozha_api import rules as R
-from raozha_api.session import CommandError, Session, customer_view, replay, teller_view
+from raozha_api.session import CommandError, Session, customer_view, replay, supervisor_view, teller_view
 
 CUSTOMER = {
     "id": "C0001",
@@ -495,3 +495,112 @@ def test_teller_turns_never_get_affect():
     s = listening()
     say(s, "T：您不要怕，我們慢慢來。")
     assert affect_cue(s) is None
+
+
+# ---------------------------------------------------------------- 操作錯誤與例外情境（docs/60-quality/edge-cases.md）
+
+
+def test_failed_command_changes_nothing():
+    """E-67：指令出錯時，狀態與 events 都不能留下一半。"""
+    s = gathered()
+    before_events, before_new, before_view = len(s.S.events), len(s.new), teller_view(s.S)
+    with pytest.raises(CommandError):
+        s.command("teller", "close", {"outcome": "safe", "reason": "x"})  # 有疑點：被擋
+    assert len(s.S.events) == before_events and len(s.new) == before_new
+    assert teller_view(s.S) == before_view
+    with pytest.raises(CommandError):  # 執行到一半才出錯：已經 emit 的也要撤回
+        s.command("teller", "decide", {"decision": "nope"})
+    assert len(s.S.events) == before_events and teller_view(s.S) == before_view
+
+
+def test_cannot_close_safe_with_doubts_or_during_review():
+    s = gathered()
+    with pytest.raises(CommandError, match="有疑點"):  # E-02
+        s.command("teller", "close", {"outcome": "safe", "reason": "照常"})
+    s.command("teller", "request_review")
+    with pytest.raises(CommandError, match="主管覆核中"):  # E-03
+        s.command("teller", "close", {"outcome": "unresolved", "reason": "x"})
+    s.command("supervisor", "review", {"result": "hold"})
+    s.command("teller", "close", {"outcome": "unresolved", "reason": "主管暫緩"})
+    assert s.S.txn_status == "held"
+
+
+def test_supervisor_view_clears_after_close():
+    s = gathered()
+    s.command("teller", "request_review")
+    assert supervisor_view(s.S)["pending"]
+    s.S.phase = "closed"  # 模擬結案後（E-58）
+    assert not supervisor_view(s.S)["pending"]
+
+
+def test_review_done_before_decision_follows_supervisor():
+    """E-16：先請主管覆核、主管同意，行員才選「仍要辦理」→ 依主管決定入帳。"""
+    s = gathered()
+    s.command("teller", "request_review")
+    s.command("supervisor", "review", {"result": "proceed"})
+    s.command("teller", "decide", {"decision": "review"})
+    assert s.S.txn_status == "posted"
+
+
+def test_teller_reset_slot_sticks_until_new_answer():
+    """E-06：行員把 AI 打勾的用途改回「還不知道」，同一句不能馬上又被勾回去。"""
+    s = listening(payee=GRANDSON, source="savings", amount=20_000)
+    say(s, "T：請問這筆錢要做什麼用的？", "C：給外孫繳學費。")
+    assert s.S.slots["purpose"]["st"] == "known"
+    s.command("teller", "slot", {"slot": "purpose", "st": "todo"})
+    assert slot_state(s, "purpose") == "todo"
+    say(s, "C：好。")  # 沒有新的用途說法
+    assert slot_state(s, "purpose") == "todo"
+    say(s, "T：請問這筆錢要做什麼用的？", "C：其實是要付房子頭期款。")
+    assert slot_state(s, "purpose") == "known"
+
+
+def slot_state(s, sid):
+    return next(x["st"] for x in teller_view(s.S)["slots"] if x["id"] == sid)
+
+
+def test_push_and_retract():
+    s = gathered()
+    s.command("teller", "push_safety")
+    assert customer_view(s.S)["screen"] == "safety"
+    s.command("teller", "retract_push")  # E-11：客戶一直不按看完
+    assert customer_view(s.S)["screen"] == "serving"
+    with pytest.raises(CommandError):
+        s.command("teller", "retract_push")
+
+
+def test_phone_cannot_push_screens_or_consent_from_customer_screen():
+    s = phone_session()
+    with pytest.raises(CommandError):  # E-10
+        s.command("teller", "push_safety")
+    assert customer_view(s.S)["screen"] == "standby"  # E-31
+    clock = itertools.count(1000, 5)
+    s2 = Session.start("SES-05-abcd", "05", "S0001", CUSTOMER, txn(), [], clock=lambda: next(clock), channel="phone")
+    with pytest.raises(CommandError, match="verbal"):
+        s2.command("customer", "consent", {"yes": True})
+
+
+def test_phone_no_answer_keeps_mobile_transfer_held():
+    """E-38：電話沒接通，不能照常完成被暫停的手機轉帳。"""
+    clock = itertools.count(1000, 5)
+    t = {**txn(source="savings", amount=40_000), "ref": "MT-1234"}
+    s = Session.start("SES-06-abcd", "06", "S0001", CUSTOMER, t, [], clock=lambda: next(clock), channel="phone")
+    d = teller_view(s.S)["close_draft"]
+    assert d["outcome"] == "no_answer"
+    with pytest.raises(CommandError):
+        s.command("teller", "close", {"outcome": "nc_done", "reason": "x"})
+    s.command("teller", "close", {"outcome": "no_answer", "reason": d["reason"]})
+    assert s.S.txn_status == "held" and s.S.phase == "closed"
+
+
+def test_cancel_165_when_not_connected():
+    s = phone_session()
+    say(s, "T：跟您確認一下匯款的原因？", "C：要給外孫買房子。", "C：不能跟他講，檢察官說案子還在查。")
+    s.command("teller", "skip_rest")
+    s.command("teller", "approve_tool", {"tool_id": teller_view(s.S)["pending_tool"]["id"]})  # 念案例
+    s.command("teller", "step", {"step": "family", "result": "declined"})
+    s.command("teller", "approve_tool", {"tool_id": teller_view(s.S)["pending_tool"]["id"]})  # 邀 165
+    assert s.S.call == "calling"
+    s.command("teller", "cancel_165")
+    v = teller_view(s.S)
+    assert s.S.call is None and s.S.steps["call165"]["st"] == "skipped" and v["stage"] == "decide"

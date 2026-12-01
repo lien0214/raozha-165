@@ -11,7 +11,7 @@ import { counterCode, getJSON, hhmm, hhmmss, money, postJSON, type Presence, use
 import type { CustomerDetail, CustomerRow, Match, Meta, Offer, Payee, TellerView } from "@/lib/types";
 
 type Send = (cmd: string, args?: Record<string, unknown>) => void;
-type ModalKind = "decline" | "case" | "compare" | "tools" | "note" | "review" | "safety" | null;
+type ModalKind = "case" | "compare" | "tools" | "note" | "review" | "safety" | null;
 interface UI {
   modal: ModalKind;
   caseId: string | null;
@@ -291,11 +291,6 @@ function FindPanel() {
         <i />
         {V.status[1]}
       </div>
-      {V.declines.length > 0 && !V.case_id && V.phase === "listening" && (
-        <button type="button" className="btn btn-outline" style={{ height: 34, fontSize: 13, justifySelf: "start" }} onClick={() => send("accept_case")}>
-          改為開案
-        </button>
-      )}
       <p className="summary">{V.summary}</p>
       {V.phase === "sop" && <SlotList />}
       <dl className="facts2">
@@ -539,7 +534,19 @@ function DoNow() {
       現在做<span className="eg">{goal}</span>
     </>
   );
-  if (V.push?.state === "sent") return <Hero title="等客戶看完畫面" body={<Waiting t={`客戶正在看${V.push.label}`} />} eyebrow={eb} />;
+  if (V.push?.state === "sent")
+    return (
+      <Hero
+        title="等客戶看完畫面"
+        body={<Waiting t={`客戶正在看${V.push.label}`} />}
+        eyebrow={eb}
+        foot={
+          <button type="button" className="btn btn-ghost" onClick={() => send("retract_push")}>
+            客戶已看完／收回畫面
+          </button>
+        }
+      />
+    );
   if (V.decision) {
     const fin = {
       withdraw: "交易已撤回",
@@ -552,7 +559,13 @@ function DoNow() {
         eyebrow={eb}
         body={V.review === "pending" ? <Waiting t="等待主管回覆（主管開 /admin 覆核）" /> : null}
         foot={
-          <button type="button" className="btn btn-primary" onClick={() => set({ closing: { ...V.close_draft } })}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={V.review === "pending"}
+            title={V.review === "pending" ? "主管覆核中，等主管回覆再結案" : undefined}
+            onClick={() => set({ closing: { ...V.close_draft } })}
+          >
             前往結案 →
           </button>
         }
@@ -580,6 +593,9 @@ function DoNow() {
                 <b>165：查無相關通報</b>
               </button>
             </div>
+            <button type="button" className="link" style={{ marginTop: 10 }} onClick={() => send("cancel_165")}>
+              165 沒接通、或專員已離開？取消這一步 ›
+            </button>
           </>
         }
       />
@@ -858,7 +874,7 @@ function Signals() {
 }
 
 function VConsent() {
-  const { V, send } = useT();
+  const { V, send, set } = useT();
   const phone = V.channel === "phone";
   return (
     <main className="main center">
@@ -886,6 +902,11 @@ function VConsent() {
               </button>
             </div>
           )}
+          {phone && (
+            <button type="button" className="link" style={{ marginTop: 10 }} onClick={() => set({ closing: { ...V.close_draft } })}>
+              客戶沒接、或通話中斷？先結束（交易維持暫停，待回撥）›
+            </button>
+          )}
         </section>
         <Signals />
       </div>
@@ -903,7 +924,7 @@ function VDeclined() {
           <p className="lead">AI 不會聆聽，請依一般流程關懷與辦理。客戶改變心意時可以重新詢問。</p>
           <h5 className="h5">辦理結果</h5>
           <div className="opts">
-            {["nc_done", "nc_hold", "nc_sup"].map((o) => (
+            {["nc_done", "nc_hold", "nc_sup"].filter((o) => !(V.txn.ref && o === "nc_done")).map((o) => (
               <button type="button" key={o} className="opt" onClick={() => set({ closing: { ...V.close_draft, outcome: o } })}>
                 <b>{meta?.outcomes[o]}</b>
               </button>
@@ -940,7 +961,11 @@ function VClose() {
   const { V, send, set, ui, meta } = useT();
   const f = ui.closing;
   if (!f) return null;
-  const outs = V.case_id ? ["withdrew", "held", "escalated", "safe", "unresolved"] : ["nc_done", "nc_hold", "nc_sup"];
+  const base = V.case_id ? ["withdrew", "held", "escalated", "safe", "unresolved"] : ["nc_done", "nc_hold", "nc_sup"];
+  // 有疑點不能安全結案／照常完成；手機銀行暫停的轉帳不能照常完成；電話可以選「未接通」（E-02、E-38）
+  const outs = [...base, ...(V.channel === "phone" ? ["no_answer"] : [])].filter(
+    (o) => !(V.doubts.length && (o === "safe" || o === "nc_done")) && !(V.txn.ref && o === "nc_done"),
+  );
   const upd = (p: Partial<NonNullable<UI["closing"]>>) => set({ closing: { ...f, ...p } });
   return (
     <main className="main center">
@@ -1116,35 +1141,6 @@ function Modal() {
   const { V, send, ui, set, meta } = useT();
   const close = () => set({ modal: null, speak: false });
   let h: ReactNode = null;
-  if (ui.modal === "decline")
-    h = (
-      <>
-        <h2>不開案的理由</h2>
-        <div className="chipset">
-          {meta?.decline_reasons.map((r) => (
-            <button type="button" key={r} className={`chipbtn ${ui.declineReason === r ? "on" : ""}`} onClick={() => set({ declineReason: r })}>
-              {r}
-            </button>
-          ))}
-        </div>
-        <div className="foot">
-          <button type="button" className="btn btn-ghost" onClick={close}>
-            返回
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!ui.declineReason}
-            onClick={() => {
-              send("decline_case", { reason: ui.declineReason });
-              close();
-            }}
-          >
-            確認不開案
-          </button>
-        </div>
-      </>
-    );
   if (ui.modal === "case") {
     const c: Match | undefined = V.matches.find((x) => x.id === ui.caseId);
     const reading = V.push?.state === "sent";
@@ -1433,7 +1429,7 @@ const ASR_LABEL: Record<string, string> = {
 };
 
 function CallBar({ call }: { call: ReturnType<typeof useCall> }) {
-  const { info, muted, setMuted, level, peer, hangup } = call;
+  const { info, muted, setMuted, level, peer, hangup, redial } = call;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -1445,7 +1441,9 @@ function CallBar({ call }: { call: ReturnType<typeof useCall> }) {
     info.state === "ringing"
       ? "撥號中…等客戶在手機上接聽"
       : info.state === "connected"
-        ? `通話中 ${clock}`
+        ? info.reconnecting
+          ? "客戶連線中斷，等待重新連線（最多 20 秒）…"
+          : `通話中 ${clock}`
         : info.state === "ended"
           ? info.ended_by === "customer"
             ? "客戶已掛斷"
@@ -1480,6 +1478,11 @@ function CallBar({ call }: { call: ReturnType<typeof useCall> }) {
       {(info.state === "ringing" || info.state === "connected") && (
         <button type="button" className="btn btn-primary" onClick={hangup}>
           掛斷
+        </button>
+      )}
+      {info.state === "ended" && (
+        <button type="button" className="btn btn-outline" onClick={redial}>
+          重撥
         </button>
       )}
     </div>
@@ -1588,13 +1591,21 @@ export default function TellerApp() {
               <button type="button" className="btn btn-outline" disabled={!!V.review} onClick={() => set({ modal: "review" })}>
                 請求主管覆核
               </button>
-              <button type="button" className="btn btn-outline" disabled={V.push?.state === "sent"} onClick={() => set({ modal: "safety" })}>
-                推送安全提醒給客戶
-              </button>
+              {V.channel === "counter" && (
+                <button type="button" className="btn btn-outline" disabled={V.push?.state === "sent"} onClick={() => set({ modal: "safety" })}>
+                  推送安全提醒給客戶
+                </button>
+              )}
             </>
           }
           right={
-            <button type="button" className="btn btn-ghost" onClick={() => set({ closing: { ...V.close_draft } })}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={V.review === "pending"}
+              title={V.review === "pending" ? "主管覆核中，等主管回覆再結案" : undefined}
+              onClick={() => set({ closing: { ...V.close_draft } })}
+            >
               直接結案
             </button>
           }

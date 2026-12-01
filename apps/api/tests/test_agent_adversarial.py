@@ -50,7 +50,7 @@ def test_observe_unknown_turn_and_after_close():
     with pytest.raises(CommandError):
         s.command("system", "observe", {"observation": {"turn_id": "u99"}})
     s.command("customer", "say", {"text": "要給孫子"})
-    s.command("teller", "close", {"outcome": "safe", "reason": "x"})
+    s.command("teller", "close", {"outcome": "unresolved", "reason": "x"})  # 有疑點（收款人不符）不能安全結案
     with pytest.raises(CommandError):  # hub 會吃掉這個錯誤（晚到的結果直接丟）
         s.command("system", "observe", {"observation": {"turn_id": "u1"}})
 

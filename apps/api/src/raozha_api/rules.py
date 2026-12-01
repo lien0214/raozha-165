@@ -181,6 +181,7 @@ OUTCOMES = {
     "nc_done": "交易照常完成",
     "nc_hold": "交易暫緩",
     "nc_sup": "轉主管處理",
+    "no_answer": "未接通／中途斷線（交易暫緩，待回撥）",
 }
 FOLLOWS = {
     "followup": ("schedule_followup", "3 天後由行員電話關懷"),

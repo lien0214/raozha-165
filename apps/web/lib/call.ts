@@ -13,6 +13,7 @@ export interface CallInfo {
   ended_by?: string | null;
   customer_name?: string;
   asr?: "off" | "consent" | "connecting" | "on" | "down";
+  reconnecting?: boolean; // 客戶 App 斷線、等重連
   desk?: "none" | "inviting" | "joined" | "left"; // 165 三方通話
 }
 
@@ -108,5 +109,9 @@ export function useCall(code: string, active: boolean, onError?: (msg: string) =
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ type: "hangup" }));
   }, []);
 
-  return { info, muted, setMuted, level, peer, hangup };
+  const redial = useCallback(() => {
+    if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ type: "redial" }));
+  }, []);
+
+  return { info, muted, setMuted, level, peer, hangup, redial };
 }

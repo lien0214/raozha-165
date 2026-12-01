@@ -148,7 +148,12 @@ def submit_transfer(customer_id: str, payee_id: str, amount: float, memo: str, a
         raise LookupError("unknown customer")
     txn, _ = repo.assess(cust, {"type": "transfer", "amount": amount, "source": "savings", "payee_id": payee_id})
     payee = txn["payee"]
-    hits = hold_rules.evaluate(cust, txn, get_risk(customer_id), get_watch(payee_id), app)
+    pending = _one(
+        "select count(*) as n from mobile_transfers where user_id = %s and status = 'review'", (customer_id,)
+    )
+    hits = hold_rules.evaluate(
+        cust, txn, get_risk(customer_id), get_watch(payee_id), app, pending=(pending or {}).get("n", 0)
+    )
     tid = f"MT-{uuid.uuid4().hex[:8]}"
     events = [
         _ev(

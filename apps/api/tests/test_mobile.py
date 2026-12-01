@@ -359,3 +359,66 @@ def test_transfer_while_on_call_is_held_and_teller_sees_app_signals(client, code
     labels = [s["label"] for s in v["txn"]["signals"]]
     assert "手機銀行操作：轉帳時正在通話" in labels and "手機銀行操作：收款帳號是貼上的" in labels
     assert {"ON_CALL", "APP_COACHED"} <= set(v["txn"]["patterns"])
+
+
+@pytest.mark.usefixtures("need_db")
+def test_second_transfer_while_first_is_held_is_also_held(client):
+    """E-27：第一筆被暫停後，第二筆（換成平常會直接入帳的小額轉家人）也要先暫停。"""
+    cust = next(c for c in calm_customers(client, min_age=65) if any(p["relation"] for p in c["payees"]))
+    mule = next(p for p in cust["payees"] if p["kind"] == "counterparty" and p["status"] == "alert")
+    fam = next(p for p in cust["payees"] if p["relation"])
+    first = client.post(f"/api/mobile/{cust['id']}/transfers", json={"payee_id": mule["id"], "amount": 20_000}).json()
+    assert first["status"] == "review"
+    second = client.post(f"/api/mobile/{cust['id']}/transfers", json={"payee_id": fam["id"], "amount": 800}).json()
+    assert second["status"] == "review"
+    task = next(
+        x for x in client.get("/api/phone-tasks?status=open").json() if x["transfer_id"] == second["transfer_id"]
+    )
+    assert "PENDING_REVIEW" in codes_of(task["rules"])
+
+
+def start_phone_call(client, cust, code, amount=20_000):
+    mule = next(p for p in cust["payees"] if p["kind"] == "counterparty" and p["status"] == "alert")
+    t = client.post(f"/api/mobile/{cust['id']}/transfers", json={"payee_id": mule["id"], "amount": amount}).json()
+    task = next(x for x in client.get("/api/phone-tasks?status=open").json() if x["transfer_id"] == t["transfer_id"])
+    assert client.post(f"/api/phone-tasks/{task['task_id']}/accept", json={"counter": code}).status_code == 201
+    return t
+
+
+@pytest.mark.usefixtures("need_db")
+def test_app_drop_reconnects_into_same_call_and_teller_can_redial(client, code, monkeypatch):
+    """E-35：接聽中網路斷一下，重連回來接回原本的通話。E-33：拒接後行員可以重撥。"""
+    from raozha_api import calls as callsmod
+
+    monkeypatch.setattr(callsmod, "RECONNECT_S", 5.0)
+    # 通話狀態在記憶體裡、測試之間共用：挑一位現在沒有任何通話的客戶
+    cust = next(c for c in calm_customers(client, min_age=65) if callsmod.calls.of_customer(c["id"]) is None)
+    with client.websocket_connect(f"/api/mobile/{cust['id']}/ws") as phone:
+        assert phone.receive_json()["state"] == "none"
+        start_phone_call(client, cust, code)
+        with client.websocket_connect(f"/api/counters/{code}/call") as line:
+            assert phone.receive_json()["state"] == "ringing"
+            line.receive_json()
+            phone.send_json({"type": "answer"})
+            assert phone.receive_json()["state"] == "connected"
+            while (m := line.receive_json())["state"] != "connected":
+                pass
+    # App 斷線 → 行員看到「重新連線中」，通話沒有結束
+    with client.websocket_connect(f"/api/counters/{code}/call") as line:
+        m = line.receive_json()
+        assert m["state"] == "connected" and m["reconnecting"] is True
+        with client.websocket_connect(f"/api/mobile/{cust['id']}/ws") as phone2:  # 重連回來
+            m2 = phone2.receive_json()
+            assert m2["state"] == "connected" and m2["reconnecting"] is False
+            phone2.send_bytes(b"\x05\x00" * 160)
+            while (x := line.receive())["type"] != "websocket.send" or x.get("bytes") is None:
+                pass
+            assert x["bytes"] == b"\x05\x00" * 160  # 音訊又接通了
+            phone2.send_json({"type": "decline"})  # 客戶掛斷
+            while (m := phone2.receive_json())["state"] != "ended":
+                pass
+            line.send_json({"type": "redial"})  # 行員重撥
+            while (m := phone2.receive_json())["state"] != "ringing":
+                pass
+            assert m["session_id"] == m2["session_id"]  # 同一個服務
+            line.send_json({"type": "hangup"})

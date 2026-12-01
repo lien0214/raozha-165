@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import copy
 import re
 import time
 from dataclasses import dataclass, field
@@ -86,6 +87,7 @@ class State:
     asked: dict[str, str] = field(default_factory=dict)  # v2 以前：已經問過的題目 probe_id → turn_id
     slots: dict[str, dict] = field(default_factory=dict)  # 前半段資訊 slot_id → {st, ev, by, turn_id}
     steps: dict[str, dict] = field(default_factory=dict)  # 後半段處置 step_id → {st: done|skipped, res}
+    slot_veto: dict[str, list[str]] = field(default_factory=dict)  # 行員改回「還不知道」時否決的依據句 slot → turn_ids
     affects: list[dict] = field(default_factory=list)  # 客戶情緒 {turn_id, state, by, audio}（只給行員應對提示）
     events: list[dict] = field(default_factory=list)
 
@@ -157,6 +159,13 @@ def apply(S: State, e: dict) -> None:
         S.slots[p["slot"]] = {"st": "skip", "ev": p.get("reason", ""), "by": p["by"], "turn_id": None}
     elif k == "slot.reset":
         S.slots.pop(p["slot"], None)
+        if p.get("veto"):
+            S.slot_veto.setdefault(p["slot"], []).append(p["veto"])
+    elif k == "customer.prompt.retracted":
+        if S.push:
+            S.push["state"] = "read"
+    elif k == "call.cancelled":
+        S.call = None
     elif k == "affect.detected":
         S.affects.append({"turn_id": p["turn_id"], "state": p["state"], "by": p["by"], "audio": p.get("audio")})
     elif k == "step.done":
@@ -366,11 +375,11 @@ def _recipient(text: str, rel: str) -> bool:
     )
 
 
-def _said_recipient(S: State) -> dict | None:
-    """客戶有沒有說錢是給誰的（說了收款人的名字，或「給我兒子」這種說法）。"""
+def _said_recipient(S: State, skip: set | None = None) -> dict | None:
+    """客戶有沒有說錢是給誰的（說了收款人的名字，或「給我兒子」這種說法）。skip：行員否決過的句子。"""
     name = (S.txn.get("payee") or {}).get("name")
     for t in S.turns:
-        if t["sp"] != "C":
+        if t["sp"] != "C" or (skip and t["id"] in skip):
             continue
         if (name and name in t["text"]) or any(_recipient(t["text"], r) for r in S.relations):
             return t
@@ -452,7 +461,15 @@ class Session:
             raise CommandError(f"unknown command {role}.{name}")
         if self.S.phase == "closed" and name != "noop":
             raise CommandError("session closed")
-        fn(**args)
+        # 指令要嘛全部成功、要嘛什麼都沒變（E-67）：出錯就換回原本的狀態、丟掉這次的 events
+        snap, n_new, n_toast = copy.deepcopy(self.S), len(self.new), len(self.toasts)
+        try:
+            fn(**args)
+        except Exception:
+            self.S = snap
+            del self.new[n_new:]
+            del self.toasts[n_toast:]
+            raise
 
     def _need(self, cond: bool, msg: str) -> None:
         if not cond:
@@ -493,6 +510,7 @@ class Session:
     # ---- 客戶
     def customer_consent(self, yes: bool) -> None:
         self._need(self.S.phase == "consent", "not asking consent")
+        self._need(self.S.channel == "counter", "phone consent is verbal")  # E-31：電話服務要行員念告知
         if yes:
             self.emit("consent.granted", "customer", notice_version="demo-1.0")
             self.toast("客戶已同意錄音，開始關懷提問", "consent.granted")
@@ -517,6 +535,7 @@ class Session:
         self._say("C", text, source, emotion)
 
     def customer_read(self) -> None:
+        self._need(self.S.channel == "counter", "no customer screen on phone")
         self._need(bool(self.S.push and self.S.push["state"] == "sent"), "nothing on screen")
         self.emit("customer.acknowledged", "customer", label=self.S.push["label"])  # type: ignore[index]
         self.toast("客戶已閱讀", "customer.acknowledged")
@@ -733,20 +752,22 @@ class Session:
         for sl in applicable_slots(S):
             if slot_st(S, sl.id) in ("known", "skip"):
                 continue
-            code = next((c for c in sl.fills if has(S, c)), None)
-            ev, tid = "", None
-            if code:
-                tid = next((x for x in S.patterns[code] if x), None)
-                ev = R.PATTERNS[code][0] + (f"：「{_turn(S, tid)['text'][:40]}」" if tid else "")
-            elif sl.id == "purpose" and S.purposes:
-                ev, tid = f"客戶說：{S.purposes[0]['label']}", S.purposes[0]["turn_id"]
-            elif sl.id == "payee" and (said := _said_recipient(S)):
-                ev, tid = f"客戶說：「{said['text'][:40]}」", said["id"]
-            elif slot_st(S, sl.id) == "asked":
+            veto = set(S.slot_veto.get(sl.id, []))  # 行員否決過的依據句（E-06）：要有新的客戶回答才再打勾
+            cands: list[tuple[str, str | None]] = []
+            for code in sl.fills:
+                for tid in S.patterns.get(code, []):
+                    if tid:
+                        cands.append((R.PATTERNS[code][0] + f"：「{_turn(S, tid)['text'][:40]}」", tid))
+            if sl.id == "purpose":
+                cands += [(f"客戶說：{p['label']}", p["turn_id"]) for p in S.purposes]
+            if sl.id == "payee" and (said := _said_recipient(S, veto)):
+                cands.append((f"客戶說：「{said['text'][:40]}」", said["id"]))
+            if slot_st(S, sl.id) == "asked":
                 asked_at = _turn_index(S, S.slots[sl.id]["turn_id"])
-                reply = next((x for x in S.turns[asked_at + 1 :] if x["sp"] == "C"), None)
+                reply = next((x for x in S.turns[asked_at + 1 :] if x["sp"] == "C" and x["id"] not in veto), None)
                 if reply:
-                    ev, tid = f"客戶回答：「{reply['text'][:40]}」", reply["id"]
+                    cands.append((f"客戶回答：「{reply['text'][:40]}」", reply["id"]))
+            ev, tid = next(((e, t) for e, t in cands if t not in veto), ("", None))
             if ev:
                 self.emit("slot.known", "ai", slot=sl.id, ev=ev, by="AI", turn_id=tid)
 
@@ -850,7 +871,8 @@ class Session:
         elif st == "skip":
             self.emit("slot.skipped", "teller", slot=slot, reason="行員判斷不適用", by="teller")
         else:
-            self.emit("slot.reset", "teller", slot=slot)
+            veto = S.slots.get(slot, {}).get("turn_id")
+            self.emit("slot.reset", "teller", slot=slot, **({"veto": veto} if veto else {}))
         self._react()
 
     def teller_skip_rest(self) -> None:
@@ -920,6 +942,7 @@ class Session:
         self._react()
 
     def teller_show_case(self, case_id: str, speak: bool = False) -> None:
+        self._need(self.S.channel == "counter", "電話服務沒有客戶螢幕")  # E-10
         self._need(R.case_for_customer(case_id) is not None and self.S.phase in ("listening", "sop"), "bad case")
         self._need(not (self.S.push and self.S.push["state"] == "sent"), "customer is reading")
         pending = next((t for t in pending_tools(self.S) if t.get("case_id") == case_id), None)
@@ -931,7 +954,25 @@ class Session:
         )
         self._push("case", f"相似案例 {case_id}", speak, case_id=case_id)
 
+    def teller_retract_push(self) -> None:
+        """客戶一直沒按「我看完了」（或螢幕斷線）：行員確認看完或已口頭說明，收回畫面（E-11）。"""
+        self._need(bool(self.S.push and self.S.push["state"] == "sent"), "nothing on screen")
+        self.emit("customer.prompt.retracted", "teller", label=self.S.push["label"])  # type: ignore[index]
+        self.toast("已收回客戶畫面", "customer.prompt.retracted")
+        self._react()
+
+    def teller_cancel_165(self) -> None:
+        """165 沒接通、席位沒人接、專員已離開：取消這一步，回到客戶決定（E-50～52）。"""
+        self._need(self.S.call == "calling", "no 165 call")
+        self.emit("call.cancelled", "teller", line="165")
+        for t in self.S.tools:
+            if t["name"] in ("dial_165_speaker", "conference_165") and "call165" not in self.S.steps:
+                self.emit("step.skipped", "teller", step="call165", reason="165 沒有接通")
+                break
+        self._react()
+
     def teller_push_safety(self, speak: bool = False) -> None:
+        self._need(self.S.channel == "counter", "電話服務沒有客戶螢幕")  # E-10
         self._need(self.S.phase in ("listening", "sop"), "not in service")
         self._need(not (self.S.push and self.S.push["state"] == "sent"), "customer is reading")
         self._push("safety", "安全提醒", speak)
@@ -971,6 +1012,12 @@ class Session:
         elif decision == "hold":
             self._settle("held", "teller", "客戶回家與家人討論")
         else:
+            if S.review == "done":  # 主管已經先覆核過（E-16）：直接照主管的決定處理交易
+                ok = S.review_result == "proceed"
+                self._settle(
+                    "posted" if ok else "held", "supervisor", "主管覆核後依客戶意願辦理" if ok else "主管覆核暫緩"
+                )
+                return
             if not S.review:
                 self._exec("draft_review_packet", f"case={S.case_id}", "已整理覆核摘要", by="ai")
                 self.emit("review.requested", "teller", reason="客戶仍要辦理")
@@ -1034,10 +1081,17 @@ class Session:
         allowed = (
             {"withdrew", "held", "escalated", "safe", "unresolved"} if S.case_id else {"nc_done", "nc_hold", "nc_sup"}
         )
+        if S.channel == "phone":
+            allowed.add("no_answer")  # 電話沒接通／中途斷線（E-33、E-38）
         self._need(outcome in allowed, "bad outcome")
+        self._need(S.review != "pending", "主管覆核中，等主管回覆再結案")  # E-03
+        self._need(not (doubts(S) and outcome in ("safe", "nc_done")), "有疑點：不能選安全結案或照常完成")  # E-02
+        self._need(not (S.txn.get("ref") and outcome == "nc_done"), "手機銀行暫停的轉帳：不能照常完成")  # E-38
         follows = [f for f in (follows or []) if f in R.FOLLOWS] if S.case_id else []
         if S.txn_status == "pending":  # 還沒有人決定交易：依結案結果
-            status = {"nc_done": "posted", "safe": "posted", "withdrew": "cancelled"}.get(outcome, "held")
+            status = {"nc_done": "posted", "safe": "posted", "withdrew": "cancelled"}.get(
+                outcome, "held"
+            )  # no_answer → 暫緩
             self._settle(status, "teller", R.OUTCOMES[outcome])
         if S.txn.get("amount", 0) >= 30_000:  # 與 seed 相同：臨櫃 3 萬以上留一筆關懷提問記錄
             self.emit(
@@ -1559,7 +1613,10 @@ def close_draft(S: State) -> dict:
             )
         else:
             reason = f"AI 提議開案 {len(S.declines)} 次，行員判斷不開案（理由：{'、'.join(S.declines)}）。"
-        return {"outcome": "nc_done", "reason": reason, "follows": []}
+        if S.channel == "phone" and S.phase == "consent":  # 還沒接通就要結束（E-38）
+            return {"outcome": "no_answer", "reason": "電話未接通，交易暫緩，待回撥。", "follows": []}
+        risky = bool(S.txn.get("ref")) or bool(doubts(S))  # 手機銀行暫停的轉帳、或有疑點：不能預設照常完成
+        return {"outcome": "nc_hold" if risky else "nc_done", "reason": reason, "follows": []}
     parts = [summary(S)]
     if has(S, "PAYEE_MISMATCH"):
         parts.append("收款人不是客戶所說的家人。")
@@ -1697,6 +1754,8 @@ def customer_view(S: State | None) -> dict:
     if S is None or S.phase in ("none", "closed"):
         return {"screen": "standby", "can_speak": False}
     can_speak = S.phase in ("listening", "sop") and S.recording
+    if S.channel == "phone":  # 電話服務：客戶不在櫃台，櫃台螢幕維持待機（E-31）
+        return {"screen": "standby", "can_speak": can_speak}
     base = {"can_speak": can_speak, "customer_name": S.customer.get("name", "")[:1] + "○○"}
     if S.phase == "consent":
         return {**base, "screen": "consent"}
@@ -1716,7 +1775,7 @@ def customer_view(S: State | None) -> dict:
 
 
 def supervisor_view(S: State | None) -> dict:
-    if S is None or S.review != "pending":
+    if S is None or S.review != "pending" or S.phase == "closed":  # E-58
         return {"pending": False}
     return {
         "pending": True,

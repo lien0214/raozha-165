@@ -83,6 +83,14 @@ aws s3 ls
 
 把結果貼給大家（**不要貼憑證**）。任何一項被拒絕（AccessDenied），代表活動帳號不給這個權限，後面的步驟要跟著調整。
 
+## 實測結果（2026-12-02，us-west-2，`infra/aws/check-account.sh`）
+
+- 身分：Workshop 的 `WSParticipantRole`；IAM role、EC2、Security Group、SSM、SageMaker endpoint、Bedrock、S3、Lambda、API Gateway 的權限模擬都是 allowed。
+- **Bedrock**：us-west-2 有 Anthropic（Haiku／Sonnet／Opus 4.x–5.5、Fable 5.x）、Amazon Nova、Meta Llama、OpenAI、Mistral 等；多數 Claude 要用 `us.`／`global.` 開頭的推論設定檔 ID。
+- **EC2**：一般機型配額 256 vCPU；**GPU（G／VT）配額 0**（dry-run 只檢查權限，真的開 g5／g6 會因為配額失敗）。
+- **SageMaker GPU**：endpoint 可用 `ml.g5.xlarge` ×2、`ml.g6.xlarge` ×1、`ml.g4dn.xlarge` ×2；notebook／Studio 也有 g5／g6 各 1。→ **ASR／情緒模型要上 AWS GPU，走 SageMaker endpoint**，不是 EC2。
+- 殘留資源：只有預設的 DHCP options（帳號預設，不需要通報）。
+
 ## 步驟 3：Bedrock 模型存取（只開 1 個）
 
 1. 主控台 → Amazon Bedrock → **Model access** → 只申請我們決定要用的那 1 個模型（**模型由團隊決定，不要全部打勾**）。

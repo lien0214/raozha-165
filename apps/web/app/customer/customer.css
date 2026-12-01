@@ -134,3 +134,5 @@ body { font-family: var(--font); color: var(--ink-900); background: var(--bg); -
 .micbtn.on { border-color: var(--brand-600); color: var(--brand-600); background: var(--brand-050); }
 .micdot { width: 10px; height: 10px; border-radius: 50%; background: var(--ink-400); transition: transform .08s linear; }
 .micbtn.on .micdot { background: var(--brand-600); }
+
+.story .case-img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 16px; margin: 8px 0 12px; }

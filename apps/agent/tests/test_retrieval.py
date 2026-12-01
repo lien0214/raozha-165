@@ -70,5 +70,28 @@ def test_news_shows_only_summary(tmp_path):
     assert h["id"] == "n1" and h["body"] == ["群組老師保證獲利，行員識破"] and "新聞摘要" in h["src"]
 
 
-def test_missing_corpus_returns_none():
-    assert CaseIndex.load("/nope/articles.jsonl") is None and CaseIndex.load("") is None
+def test_missing_corpus_falls_back_to_fictional():
+    for path in ("/nope/articles.jsonl", ""):
+        idx = CaseIndex.load(path)
+        assert idx is not None and idx.docs[0].source == "虛構示範案例"
+
+
+def test_falls_back_to_fictional_cases_when_no_news(tmp_path):
+    idx = CaseIndex.load(str(tmp_path / "missing.jsonl"))
+    assert idx is not None and len(idx.docs) >= 40
+    assert all(d.source == "虛構示範案例" and d.redistribute for d in idx.docs)
+    hits = idx.search(
+        "檢察官說錢要先放到監管帳戶，不能跟家人講", ["AUTHORITY_CLAIM", "SAFE_ACCOUNT", "SECRECY_REQUEST"]
+    )
+    assert hits and hits[0]["hit"] and "虛構示範案例" in hits[0]["src"]
+    assert hits[0]["image"].startswith("/cases/F-")
+    assert len(hits[0]["body"]) >= 2  # 自己寫的內容：客戶看得到完整段落
+
+
+def test_fictional_cases_cover_every_conversation_pattern():
+    from raozha_common.catalog import CONVERSATION_CODES
+
+    idx = CaseIndex.load("")
+    covered = {p for d in idx.docs for p in d.patterns}
+    assert set(CONVERSATION_CODES) <= covered | {"COVER_STORY", "PAYEE_MISMATCH"}
+    assert {"PAYEE_MISMATCH", "COVER_STORY", "ON_CALL"} <= covered

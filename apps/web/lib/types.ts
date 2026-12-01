@@ -106,6 +106,7 @@ export interface Match {
   src?: string; // 真實案例：出處（官方案例／新聞摘要）
   url?: string;
   counter_intercept?: boolean; // 行員臨櫃攔阻的案例
+  image?: string; // 虛構案例的插圖（public/cases/<id>.png）
 }
 export interface TellerView {
   session_id: string;
@@ -175,7 +176,7 @@ export interface CustomerView {
   screen: "standby" | "consent" | "serving" | "safety" | "case" | "compare" | "calling" | "withdrawn" | "held";
   can_speak: boolean;
   customer_name?: string;
-  case?: { id: string; type: string; title: string; body: string[]; src: string };
+  case?: { id: string; type: string; title: string; body: string[]; src: string; image?: string };
   rows?: [string, string][];
 }
 export interface SupervisorView {

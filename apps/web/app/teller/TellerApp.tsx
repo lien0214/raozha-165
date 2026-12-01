@@ -1159,6 +1159,7 @@ function Modal() {
               {c.date}
             </div>
             <h4>{c.title}</h4>
+            {c.image && <img className="case-img" src={c.image} alt="" onError={(e) => (e.currentTarget.style.display = "none")} />}
             {c.body.map((x) => (
               <p key={x}>{x}</p>
             ))}

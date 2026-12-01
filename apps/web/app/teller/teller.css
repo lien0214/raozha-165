@@ -632,3 +632,4 @@ blockquote.script { margin: 8px 0 0; }
 .g .say small { font-size: 11px; font-weight: 700; color: var(--ink-500); }
 .g .src { display: block; margin-top: 4px; font-size: 11px; color: var(--ink-500); }
 .emotag { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 600; color: var(--info-700); background: var(--info-100); border-radius: 999px; padding: 1px 8px; }
+.news .case-img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin: 6px 0; }

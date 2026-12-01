@@ -154,7 +154,14 @@ def case_for_customer(case_id: str) -> dict | None:
         return {"id": c.id, "type": c.type, "title": c.title, "body": list(c.body), "src": NEWS_SRC}
     d = CASE_INDEX.get(case_id) if CASE_INDEX else None
     if d:
-        return {"id": d.id, "type": d.scam_types[0], "title": d.title, "body": d.body_for_customer(), "src": d.credit()}
+        return {
+            "id": d.id,
+            "type": d.scam_types[0],
+            "title": d.title,
+            "body": d.body_for_customer(),
+            "src": d.credit(),
+            "image": d.image,  # 虛構案例的插圖（沒有圖檔時前端會隱藏）
+        }
     return None
 
 

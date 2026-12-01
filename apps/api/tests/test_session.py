@@ -58,6 +58,12 @@ def txn(payee=MULE, amount=800_000, source="time_deposit", first=True):
     }
 
 
+@pytest.fixture(autouse=True)
+def demo_cases(monkeypatch):
+    """這個檔案的測試用內建的 7 則示範案例（R.CASES），不受其他測試建立 Hub 時載入的案例庫影響。"""
+    monkeypatch.setattr(R, "CASE_INDEX", None)
+
+
 def new(payee=MULE, **kw):
     clock = itertools.count(1000, 5)
     return Session.start("SES-03-abcd", "03", "S0001", CUSTOMER, txn(payee, **kw), [], clock=lambda: next(clock))

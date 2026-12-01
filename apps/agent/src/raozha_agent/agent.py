@@ -108,8 +108,10 @@ class Agent:
         s = s or AgentSettings()
         a = cls(s.mode, make_provider(s), load_sop(version=s.sop_version), s.timeout_s)
         a.cases = CaseIndex.load(s.news_path)
-        if s.news_path:
-            log.info("case index: %s", f"{len(a.cases.docs)} docs" if a.cases else f"not found at {s.news_path}")
+        log.info(
+            "case index: %s",
+            f"{len(a.cases.docs)} docs ({a.cases.docs[0].source if a.cases else ''})" if a.cases else "none",
+        )
         return a
 
     # 規則：同步、即時；rules／hybrid／shadow 都先用它

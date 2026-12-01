@@ -145,6 +145,9 @@ function Screen({ v, send }: { v: CustomerView; send: Send }) {
             <article className="story">
               <span className="kicker">別人也遇過・{v.case.type}</span>
               <h1>{v.case.title}</h1>
+              {v.case.image && (
+                <img className="case-img" src={v.case.image} alt="" onError={(e) => (e.currentTarget.style.display = "none")} />
+              )}
               {v.case.body.map((p) => (
                 <p key={p}>{p}</p>
               ))}

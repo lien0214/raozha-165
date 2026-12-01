@@ -1,6 +1,7 @@
 """相似案例檢索（RAG 的 R）：從真實的 165 案例與新聞裡，找跟眼前這段對話最像的。
 
-語料：data/news/articles.jsonl（apps/agent/crawler 產生，不進 git）。
+語料：data/news/articles.jsonl（apps/agent/crawler 產生，不進 git）；沒有的話用內建的虛構案例庫
+     cases/fictional-cases.jsonl（S-13：依 165 公開手法撰寫、可自由使用，AWS 與簡報都用這份）。
 方法：BM25（中文雙字切詞，不需要額外套件）＋ 話術特徵重疊加權 ＋ 臨櫃攔阻／長輩案例加權。
      搜尋引擎就能取代向量資料庫——重點不是檢索技術，而是「用什麼查、查到怎麼用」。
 
@@ -20,7 +21,8 @@ from functools import lru_cache
 from raozha_common.catalog import PATTERNS
 
 # 適合給長輩看的「案例」來源；常見問答、下載專區、圖卡這類不當案例用
-CASE_SOURCES = ("詐騙案例", "縣市案例摘要", "最新消息", "中央社", "公視", "金管會")
+CASE_SOURCES = ("詐騙案例", "縣市案例摘要", "最新消息", "中央社", "公視", "金管會", "虛構示範案例")
+FICTIONAL = os.path.join(os.path.dirname(__file__), "cases", "fictional-cases.jsonl")
 _CJK = re.compile(r"[一-鿿]+|[A-Za-z0-9]+")
 
 
@@ -50,17 +52,20 @@ class Doc:
     elder: bool
     redistribute: bool
     poster_images: list[str] = field(default_factory=list)
+    image: str = ""  # 虛構案例的插圖（apps/web/public/cases/<id>.png；用 image_prompt 生成）
 
     def body_for_customer(self, max_paras: int = 4, max_chars: int = 110) -> list[str]:
         """客戶螢幕：官方內容照原文前幾段（太長就截斷、不改寫）；新聞只用摘要。"""
-        if not self.redistribute and not self.source.startswith(("165", "金管會")):
+        if not self.redistribute and not self.source.startswith(("165", "金管會", "虛構")):
             return [self.summary]
         paras = [p.strip() for p in self.text.split("\n") if len(p.strip()) > 8]
         return [p if len(p) <= max_chars else p[:max_chars] + "……" for p in paras[:max_paras]] or [self.summary]
 
     def credit(self) -> str:
+        if self.source == "虛構示範案例":
+            return "虛構示範案例・依 165 公開宣導手法撰寫，非真實事件"
         kind = "新聞摘要" if not self.source.startswith(("165", "金管會")) else "官方案例"
-        return f"{kind}・來源：{self.source}（{self.date}）"
+        return f"{kind}・來源：{self.source}" + (f"（{self.date}）" if self.date else "")
 
 
 class CaseIndex:
@@ -82,7 +87,10 @@ class CaseIndex:
 
     @classmethod
     def load(cls, path: str) -> CaseIndex | None:
+        """有新聞語料就用新聞；沒有（或路徑不存在）就用內建的虛構案例庫。"""
         if not path or not os.path.exists(path):
+            path = FICTIONAL
+        if not os.path.exists(path):
             return None
         docs = []
         for line in open(path, encoding="utf-8"):
@@ -104,6 +112,7 @@ class CaseIndex:
                     elder=bool(a.get("elder")),
                     redistribute=bool(a.get("redistribute")),
                     poster_images=a.get("images", []),
+                    image=f"/cases/{a['id']}.png" if a.get("source") == "虛構示範案例" else "",
                 )
             )
         return cls(docs) if docs else None
@@ -150,6 +159,7 @@ class CaseIndex:
                     "total": len(d.patterns),
                     "score": round(score, 3),
                     "counter_intercept": d.counter_intercept,
+                    "image": d.image,
                 }
             )
         return tuple(out)

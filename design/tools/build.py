@@ -1,14 +1,17 @@
-"""把 snapshots.json（真的產品畫面）＋一個風格資料夾，產生可逐步播放的 mockup（index.html）。
+"""把 snapshots.json（真的產品畫面）＋一個風格，產生可逐步播放的 mockup（index.html）。
 
-風格資料夾：
-  theme.css   疊在產品 CSS 之上（class 名稱跟 apps/web 一樣 → 選中的風格可以直接搬回產品）
-              body 有 class="teller" 或 "customer"，兩邊同名的 class（.card、.lead、.wrap）用它區分
-  patch.js    （選用）在畫面裡改 DOM，示範版面／文字的改動；選中後要在 apps/web 實作
-  meta.json   {"name", "category", "summary", "fonts": [Google Fonts URL], "palette": {...}, "type": "...", "refs": [...]}
-沒有 theme.css 的資料夾（design/current）＝目前產品的樣子。
+每個風格只有一個檔案：<類別>/<風格>/index.html。可以手改的部分在檔案最上面三個區塊：
+  <script type="application/json" id="meta">  {"name", "category", "summary", "fonts": [Google Fonts URL],
+                                               "palette": {...}, "type": "...", "refs": [...], "ux": [...]}
+  <script type="text/css" id="theme">          疊在產品 CSS 之上（class 名稱跟 apps/web 一樣 → 選中的風格可以直接搬回產品）
+                                               body 有 class="teller" 或 "customer"，兩邊同名的 class 用它區分
+  <script type="text/plain" id="patch">        （選用）在畫面裡改 DOM，示範版面／文字的改動；選中後要在 apps/web 實作
+改完後跑 build.py 重新產生（設計說明、標題跟著 meta 更新；畫面換成最新的 snapshots.json）。
+design/current/index.html 沒有 theme＝目前產品的樣子。
 
-用法：python3 design/tools/build.py design/current design/civic/gov-plain ...
-      python3 design/tools/build.py --all      # 所有有 meta.json 的資料夾，外加 design/index.html 總覽
+用法：python3 design/tools/build.py design/current design/civic/plain-gov ...
+      python3 design/tools/build.py --all      # design/ 底下所有含 id="meta" 的 index.html
+      python3 design/tools/build.py --new design/<類別>/<風格>   # 開一個空白風格
 """
 
 from __future__ import annotations
@@ -25,6 +28,16 @@ SNAP = ROOT / "current" / "snapshots.json"
 PLAYER = """<!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
+<!-- 可手改的區塊：meta／theme／patch（改完跑 python3 design/tools/build.py 重新產生） -->
+<script type="application/json" id="meta">
+{meta}
+</script>
+<script type="text/css" id="theme">
+{theme}
+</script>
+<script type="text/plain" id="patch">
+{patch}
+</script>
 <style>
 *{{box-sizing:border-box}}
 body{{margin:0;font:14px/1.5 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;background:#e9ebef;color:#1b2230}}
@@ -60,6 +73,7 @@ body{{margin:0;font:14px/1.5 -apple-system,"PingFang TC","Noto Sans TC",sans-ser
 <script>
 {{
 const D={data};
+const src=id=>document.getElementById(id).textContent;D.theme=src("theme");D.patch=src("patch");
 const SIZE={{teller:[1440,900],customer:[1280,800]}};
 let i=0,who="teller";
 const f=document.getElementById("f"),frame=document.getElementById("frame");
@@ -107,19 +121,32 @@ def info_html(meta: dict) -> str:
 
 def strip_toasts(h: str) -> str:
     """擷取時剛好浮在畫面上的通知（toast）不放進 mockup。"""
-    return re.sub(r'<div class="toasts"[^>]*>.*?</div></div>|<div class="toasts"[^>]*></div>', '<div class="toasts"></div>', h, flags=re.S)
+    return re.sub(r'<div class="toasts"[^>]*>.*?</div></div>|<div class="toasts"[^>]*></div>', '<div class="toasts"></div>', h, flags=re.DOTALL)
 
 
-def build(folder: Path, snap: dict) -> Path:
-    meta_p = folder / "meta.json"
-    meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.exists() else {}
-    theme_p = folder / "theme.css"
-    theme = theme_p.read_text(encoding="utf-8") if theme_p.exists() else ""
+BLOCK = r'<script type="{t}" id="{i}">\n?(.*?)\n?</script>'
+
+
+def read_source(folder: Path) -> tuple[dict, str, str]:
+    """從現有的 index.html 讀回 meta／theme／patch。"""
+    h = (folder / "index.html").read_text(encoding="utf-8")
+
+    def block(t: str, i: str) -> str:
+        m = re.search(BLOCK.format(t=re.escape(t), i=i), h, flags=re.DOTALL)
+        if not m:
+            raise SystemExit(f"{folder}/index.html 找不到 id={i} 區塊")
+        return m.group(1).replace("<\\/", "</")
+
+    return json.loads(block("application/json", "meta")), block("text/css", "theme"), block("text/plain", "patch")
+
+
+def build(folder: Path, snap: dict, meta: dict, theme: str, patch: str) -> Path:
+    for name, text in (("theme", theme), ("patch", patch)):
+        if "</script" in text.lower():
+            raise SystemExit(f"{folder}: {name} 裡不能出現 </script")
     fonts = "".join(f'<link rel="stylesheet" href="{html.escape(u)}">' for u in meta.get("fonts", []))
     steps = [{**s, "teller": strip_toasts(s["teller"]), "customer": strip_toasts(s["customer"])} for s in snap["steps"]]
-    patch_p = folder / "patch.js"  # 版面／文字的改動（選中後要在 apps/web 改）
-    patch = patch_p.read_text(encoding="utf-8") if patch_p.exists() else ""
-    data = {"css": snap["css"], "steps": steps, "theme": theme, "fonts": fonts, "patch": patch}
+    data = {"css": snap["css"], "steps": steps, "fonts": fonts}
     # </script> 不能出現在內嵌 JSON 裡
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     name = meta.get("name", folder.name)
@@ -130,6 +157,9 @@ def build(folder: Path, snap: dict) -> Path:
             name=html.escape(name),
             category=html.escape(meta.get("category", "")),
             info=info_html(meta),
+            meta=json.dumps(meta, ensure_ascii=False, indent=2).replace("</", "<\\/"),
+            theme=theme.strip("\n"),
+            patch=patch.strip("\n"),
             data=blob,
         ),
         encoding="utf-8",
@@ -139,13 +169,20 @@ def build(folder: Path, snap: dict) -> Path:
 
 def main(argv: list[str]) -> None:
     snap = json.loads(SNAP.read_text(encoding="utf-8"))
+    if argv[:1] == ["--new"]:
+        for a in argv[1:]:
+            f = Path(a).resolve()
+            f.mkdir(parents=True, exist_ok=True)
+            meta = {"name": f.name, "category": f.parent.name, "summary": "", "fonts": [], "palette": {}, "ux": []}
+            print("new", build(f, snap, meta, "/* 風格 CSS */", "").relative_to(ROOT.parent))
+        return
     folders = (
-        sorted({p.parent for p in ROOT.rglob("meta.json")} | {ROOT / "current"})
+        sorted(p.parent for p in ROOT.rglob("index.html") if 'id="meta"' in p.read_text(encoding="utf-8"))
         if argv == ["--all"]
         else [Path(a).resolve() for a in argv]
     )
     for f in folders:
-        print("built", build(f, snap).relative_to(ROOT.parent))
+        print("built", build(f, snap, *read_source(f)).relative_to(ROOT.parent))
 
 
 if __name__ == "__main__":

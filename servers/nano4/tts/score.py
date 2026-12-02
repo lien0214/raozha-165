@@ -59,7 +59,9 @@ for mdir in sorted(p for p in out.iterdir() if p.is_dir()):
         cand = [r for r in rows if r["line"] == lid]
         if not cand:
             continue
-        b = min(cand, key=lambda r: (r["cer"], r["take"]))
+        # 先比 CER；平手時挑長度最接近各版中位數的（避開忽快忽慢、亂停頓的版本）
+        med = sorted(r["audio_s"] for r in cand)[len(cand) // 2]
+        b = min(cand, key=lambda r: (r["cer"], abs(r["audio_s"] - med), r["take"]))
         shutil.copy(mdir / b["file"], best_dir / f"{lid}.wav")
         bests.append(b)
         per_line.setdefault(lid, {})[mdir.name] = b
@@ -76,7 +78,7 @@ for mdir in sorted(p for p in out.iterdir() if p.is_dir()):
 
 md = ["# 華語 TTS 比較", "",
       "CER：Breeze-ASR-26 反向辨識跟原句的字元錯誤率（越低越好；只代表念得準不準，好不好聽要人聽）。",
-      "「挑過的 CER」＝每句從 N 版裡挑 CER 最低的一版。挑出來的音檔在 `<模型>/best/`。", "",
+      "「挑過的 CER」＝每句從 N 版裡挑 CER 最低的一版（平手時挑長度最接近中位數的）。挑出來的音檔在 `<模型>/best/`。", "",
       "| 模型 | GPU | 載入秒數 | VRAM 峰值 GB | 平均 RTF | 每句秒數 | 全部 CER | 挑過的 CER | 完全正確句數 |",
       "|---|---|---|---|---|---|---|---|---|"]
 for s in summary:

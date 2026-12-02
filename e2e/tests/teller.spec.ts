@@ -67,7 +67,7 @@ test("兩個瀏覽器：問清楚 → 看案例 → 家人（略過）→ 撥 16
   await expect(customer.locator(".story")).toBeVisible();
   await customer.getByRole("button", { name: "我看完了" }).click();
   // ② 家人（客戶不想讓家人知道：略過）
-  await expect(teller.locator(".donow h1")).toContainText("打給家人");
+  await expect(teller.locator(".donow h1")).toContainText("撥給客戶登記的家人");
   await teller.getByRole("button", { name: /客戶不願意/ }).click();
   // ③ 165（最後手段）
   await expect(teller.locator(".donow h1")).toHaveText("用櫃台電話撥 165，開擴音陪客戶一起聽");
@@ -101,18 +101,14 @@ test("客戶仍要辦 → 主管在第三個瀏覽器覆核 → 暫緩", async (
   await teller.getByRole("button", { name: "資訊夠了 ›" }).click();
   await expect(teller.locator(".donow h1")).toHaveText("讓客戶看一則相似案例");
   await teller.getByRole("button", { name: "不要" }).click();
-  await expect(teller.locator(".donow h1")).toContainText("打給家人");
+  await expect(teller.locator(".donow h1")).toContainText("撥給客戶登記的家人");
   await teller.getByRole("button", { name: /客戶已經決定了/ }).click();
   await teller.getByRole("button", { name: "客戶仍要辦理 → 主管覆核" }).click();
   await expect(boss.getByText(/待覆核：CARE-/)).toBeVisible();
   await boss.getByRole("button", { name: "暫緩交易，等家人到場" }).click();
   await expect(customer.getByRole("heading", { name: "這筆交易先暫停" })).toBeVisible();
   await expect(boss.getByRole("heading", { name: /沒有待覆核/ })).toBeVisible();
-  // 客戶有指定聯絡人：AI 提議通知 → 行員核准 → 再送主管 → 主管核准
-  await expect(teller.locator(".donow h1")).toHaveText("通知客戶登記的指定聯絡人");
-  await teller.getByRole("button", { name: "核准，送主管" }).click();
-  await expect(boss.getByText(/待覆核：CARE-/)).toBeVisible();
-  await boss.getByRole("button", { name: "暫緩交易，等家人到場" }).click();
+  // 不再提議 LINE／簡訊通知家人（家人改在處置步驟由行員撥出）
   await expect(teller.locator(".donow h1")).toHaveText("主管已暫緩交易");
 });
 

@@ -84,9 +84,9 @@ test("電話關懷 → 165 三方通話（真的送音訊）→ 165 說明 → �
 
     // 處置由輕到重；電話上沒有「推畫面」「櫃台撥 165」
     const h1 = teller.locator(".donow h1");
-    await expect(h1).toHaveText(/唸一則相似案例|打給家人/);
+    await expect(h1).toHaveText(/唸一則相似案例|家人加入這通電話/);
     if ((await h1.textContent())?.includes("唸一則相似案例")) await teller.getByRole("button", { name: "我唸完了" }).click();
-    await expect(h1).toContainText("打給家人");
+    await expect(h1).toContainText("家人加入這通電話"); // 跟 165 一樣：邀家人加入通話
     await teller.getByRole("button", { name: /客戶不願意/ }).click();
     await expect(h1).toHaveText("邀 165 專員加入這通電話（三方通話）");
     await expect(teller.getByRole("button", { name: "我撥了，開始記錄" })).toHaveCount(0);

@@ -498,7 +498,7 @@ function DoNow() {
   // 客戶「還是要辦」不算：處置照常（由輕到重），堅持到最後才送主管覆核。
   const deferTool =
     tc && V.decision_signal && V.decision_signal !== "insist" && !V.decision && (tc.name === "show_customer_case" || tc.name === "show_customer_comparison");
-  if (tc && !deferTool) {
+  if (tc && !deferTool && !ui.showDecide) {
     const preview = tc.name === "show_customer_case" || tc.name === "show_customer_comparison";
     return (
       <section className="panel donow ask">
@@ -518,10 +518,19 @@ function DoNow() {
           >
             {tc.btn}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={() => send("reject_tool", { tool_id: tc.id })}>
-            不要
-          </button>
+          {tc.name === "dial_family_speaker" || tc.name === "conference_family" ? (
+            <button type="button" className="btn btn-ghost" onClick={() => send("step", { step: "family", result: "declined" })}>
+              客戶不願意（跳過這一步）
+            </button>
+          ) : (
+            <button type="button" className="btn btn-ghost" onClick={() => send("reject_tool", { tool_id: tc.id })}>
+              不要
+            </button>
+          )}
         </div>
+        <button type="button" className="link" style={{ marginTop: 10 }} onClick={() => set({ showDecide: true })}>
+          客戶已經決定了？直接處理交易 ›
+        </button>
       </section>
     );
   }

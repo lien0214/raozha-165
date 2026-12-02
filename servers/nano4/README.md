@@ -14,14 +14,12 @@
 
 ## 怎麼把程式帶過去
 
-這個 repo 沒有遠端，用 git bundle：
-
 ```bash
-# 在自己電腦
-git bundle create raozha-nano4.bundle server-nano4
-# 把 raozha-nano4.bundle 傳到 nano4，然後在 nano4：
-git clone -b server-nano4 raozha-nano4.bundle raozha && cd raozha
+git clone -b server-nano4 https://github.com/lien0214/raozha-165.git raozha && cd raozha
+# repo 是私有的話：用有權限的 GitHub token（https://<token>@github.com/...）或在 nano4 設 SSH key
 ```
+
+沒有網路可以連 GitHub 的話，改用 bundle：在自己電腦 `git bundle create raozha-nano4.bundle server-nano4`，傳過去後 `git clone -b server-nano4 raozha-nano4.bundle raozha`。
 
 ## 在 nano4 上怎麼跑
 

@@ -41,8 +41,9 @@ def test_classic_fake_prosecutor_ends_in_withdraw():
     run(s, p.opening(), said)
     run(s, p.consent_reply("好，可以"), said)
     assert s.S.phase == "sop"
+    run(s, p.first_question(s.S), said)
+    assert said[-1] == "ask.purpose.1"
     customer = [  # 依 AI 提問的順序：用途 → 收款人 → 期限 → 保密 → 正在通話 → 聽完案例
-        "好",
         "地檢署的檢察官說我的帳戶被拿去洗錢，要我把錢轉到監管帳戶",
         "收款的人我不認識，是檢察官給我的帳號",
         "他說今天下午三點以前一定要匯",
@@ -68,3 +69,18 @@ def test_consent_declined_hands_off():
     plan = p.consent_reply("不要，我不想錄音")
     run(s, plan, said)
     assert plan.hangup and "open.record.3" in said
+
+
+def test_demo_mode_asks_few_slots_then_tells_case():
+    s, p, said = phone(), Planner(max_slots=2), []
+    run(s, p.opening(), said)
+    run(s, p.consent_reply("好"), said)
+    run(s, p.first_question(s.S), said)
+    for text in ["地檢署的檢察官說我的帳戶被拿去洗錢，要我把錢轉到監管帳戶", "收款的人我不認識"]:
+        s.command("customer", "say", {"text": text, "source": "phone"})
+        run(s, p.next(s.S, text), said)
+    assert "case.authority.lesson" in said  # 問了兩項就說案例
+    for text in ["真的跟我遇到的一樣，那我不要轉了", "對"]:
+        s.command("customer", "say", {"text": text, "source": "phone"})
+        run(s, p.next(s.S, text), said)
+    assert s.S.phase == "closed" and s.S.txn_status == "cancelled"

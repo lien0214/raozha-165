@@ -22,5 +22,9 @@ class Settings(BaseSettings):
     line_channel_token: str = ""
     line_to: str = ""  # 收訊者的 LINE userId（demo 用，對方要先加官方帳號為好友）
 
+    # 第三層 AI 語音 agent：句庫音檔（16 kHz mono wav，檔名 = 句子 id；data/ 不進 git）
+    voicebank_dir: str = "/data/voicebank/v1"
+    agent_demo_slots: int = 3  # demo 模式：問完幾項資訊就進到案例說明（0 = 照 SOP 全部問完）
+
 
 settings = Settings()

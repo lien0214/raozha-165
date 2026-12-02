@@ -47,7 +47,9 @@ services:
       RAOZHA_RECORDINGS_DIR: /recordings
       RAOZHA_RECORDINGS_S3_BUCKET: ${RAOZHA_RECORDINGS_S3_BUCKET:-}
       RAOZHA_RECORDINGS_S3_AUDIO: ${RAOZHA_RECORDINGS_S3_AUDIO:-false}
-    volumes: ["../data/news:/data/news:ro", "recordings:/recordings"]
+      # AI 語音 agent 的句庫音檔（data/voicebank/v1/*.wav，不進 git）
+      RAOZHA_VOICEBANK_DIR: ${RAOZHA_VOICEBANK_DIR:-/data/voicebank/v1}
+    volumes: ["../data/news:/data/news:ro", "../data/voicebank:/data/voicebank:ro", "recordings:/recordings"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:8000:8000"]
     depends_on: { migrate: { condition: service_completed_successfully } }

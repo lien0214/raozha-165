@@ -56,10 +56,13 @@ async def pump(
     on_final: Callable[[dict], Awaitable[None]] | None = None,
     source: str = "mic",
     on_open: Callable[[], Awaitable[None]] | None = None,
+    listen_only: bool = False,
 ) -> None:
     """16 kHz PCM16 音訊 → ASR → 暫定字幕／定稿發言。瀏覽器麥克風與電話共用。
 
     只有在可以錄音時（客戶已同意、錄音中、服務進行中）才轉送；其他時候丟掉。
+    listen_only：AI 電話在同意錄音之前，只用來聽客戶回答「好／不要」——不存錄音、不進逐字稿，
+    定稿只交給 on_final；一旦可以錄音就結束（改走一般路徑）。
     """
     try:
         asr = await _connect(f"{settings.asr_url}/ws/stream", open_timeout=5, max_size=None)
@@ -73,8 +76,13 @@ async def pump(
         async for raw in asr:
             m = json.loads(raw)
             if m.get("type") == "partial":
-                await hub.live(code, role, m["text"])
+                if not listen_only:
+                    await hub.live(code, role, m["text"])
             elif m.get("type") == "final":
+                if listen_only:
+                    if on_final:
+                        await on_final(m)
+                    continue
                 await hub.live(code, role, "")
                 try:
                     args = {"text": m["text"], "source": source}
@@ -91,6 +99,11 @@ async def pump(
     reader = asyncio.create_task(from_asr())
     try:
         async for pcm in chunks:
+            if listen_only:
+                if can_record(hub, code):
+                    break
+                await asr.send(pcm)
+                continue
             if can_record(hub, code):
                 recordings.write(_session_id(hub, code), role, pcm)  # 同意錄音後才存（跟送 ASR 同一個條件）
                 await asr.send(pcm)

@@ -20,6 +20,7 @@ import sys
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from typing import Any
 
 from fastapi import WebSocket
 
@@ -49,6 +50,7 @@ class Call:
     desk: str = "none"  # 165 席位：none → inviting → joined → left
     desk_ws: WebSocket | None = None
     mixers: dict[str, Mixer] = field(default_factory=dict)  # 三方時：收聽的一方 → 混音器
+    agent: Any = None  # 第三層：AI 語音 agent 扮演行員那一端（voice_agent.VoiceAgent）
 
     @property
     def asr(self) -> str:
@@ -159,6 +161,23 @@ class Calls:
             call.queues[role] = q
             call.tasks.append(asyncio.create_task(self._asr(call, role, q)))
         await self._status(call)
+        if call.agent:  # AI 電話：客戶一接聽就開場
+            call.tasks.append(asyncio.create_task(call.agent.start()))
+
+    async def inject(self, call: Call, pcm: bytes) -> None:
+        """AI 說話：音訊直接送給客戶（行員畫面也聽得到），不進行員那一路的 ASR（逐字稿由 agent 自己記）。"""
+        targets = ([call.app] if call.app else []) + list(self.tellers.get(call.code, ()))
+        for t in targets:
+            try:
+                await t.send_bytes(pcm)
+            except Exception as e:  # noqa: BLE001
+                log.debug("inject failed: %s", e)
+
+    async def customer_turn(self, code: str, text: str) -> None:
+        """客戶說完一句（已進 session）：交給 AI agent 決定下一句。"""
+        call = self.by_code.get(code)
+        if call and call.agent and call.state == "connected":
+            await call.agent.customer_turn(text)
 
     async def end(self, call: Call, by: str) -> None:
         if call.state == "ended":
@@ -397,7 +416,9 @@ class Calls:
             except Exception as e:  # noqa: BLE001 — 斷線的那端由它自己的迴圈收尾
                 log.debug("relay failed: %s", e)
         q = call.queues.get(role)
-        if q:
+        if q and not (
+            role == "customer" and call.agent and call.agent.speaking
+        ):  # AI 說話時不收（避免回音被當成客戶說話）
             _put(q, pcm)
 
     async def _asr(self, call: Call, role: str, q: asyncio.Queue) -> None:
@@ -413,6 +434,18 @@ class Calls:
         while not done.is_set() and call.state == "connected":
             if not can_record(self.hub, call.code):
                 await self._asr_state(call, role, "consent")
+                agent = call.agent
+                if role == "customer" and agent and agent.plan.awaiting == "consent":
+                    # AI 電話：同意之前只聽「好／不要」（不存、不進逐字稿）
+                    async def heard(m: dict, agent=agent) -> None:
+                        await agent.heard_before_consent(m.get("text", ""))
+
+                    try:
+                        await pump(self.hub, call.code, role, chunks(), on_final=heard, listen_only=True)
+                    except ASRUnavailable:
+                        if await _drain(q, RETRY_S):
+                            return
+                    continue
                 if await _drain(q, RETRY_S / 6):
                     return
                 continue

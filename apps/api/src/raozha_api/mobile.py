@@ -375,6 +375,33 @@ async def accept_phone_task(task_id: str, body: OfferIn) -> dict:
         raise HTTPException(422, str(e)) from e
 
 
+_bank = None
+
+
+@router.post("/api/phone-tasks/{task_id}/ai", status_code=201)
+async def ai_phone_task(task_id: str, body: OfferIn) -> dict:
+    """第三層：交給 AI 語音 agent 打（掛在 body.counter 這個櫃台代號上，行員可以開同一個代號旁聽、看畫面）。"""
+    global _bank
+    from .config import settings
+    from .voice_agent import VoiceAgent, VoiceBankAudio
+
+    if _bank is None:
+        _bank = VoiceBankAudio(settings.voicebank_dir)
+    if not _bank.pcm:
+        raise HTTPException(503, "voice bank not loaded")
+    try:
+        async with dispatcher.lock:
+            res = await start_task(task_id, body.counter)
+        await dispatcher.refresh()
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except Conflict as e:
+        raise HTTPException(409, str(e)) from e
+    call = calls.by_code[body.counter]
+    call.agent = VoiceAgent(calls.hub or hub, calls, call, _bank)
+    return {**res, "agent": True}
+
+
 @router.post("/api/phone-tasks/{task_id}/skip")
 async def skip_phone_task(task_id: str, body: OfferIn) -> dict:
     """這個櫃台先不接（只對自己隱藏，其他櫃台照樣看得到）。"""

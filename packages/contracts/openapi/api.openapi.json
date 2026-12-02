@@ -5,6 +5,571 @@
     "version": "0.2.0"
   },
   "paths": {
+    "/api/mobile/customers": {
+      "get": {
+        "summary": "Mobile Customers",
+        "description": "模擬登入：選一位客戶（只有模擬資料）。",
+        "operationId": "mobile_customers_api_mobile_customers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Mobile Customers Api Mobile Customers Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/demo-accounts": {
+      "get": {
+        "summary": "Mobile Demo Accounts",
+        "description": "示範用帳號（只有模擬資料）：手機 demo 時不用自己記帳號。",
+        "operationId": "mobile_demo_accounts_api_mobile_demo_accounts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Mobile Demo Accounts Api Mobile Demo Accounts Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/{customer_id}/home": {
+      "get": {
+        "summary": "Mobile Home",
+        "operationId": "mobile_home_api_mobile__customer_id__home_get",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Mobile Home Api Mobile  Customer Id  Home Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/{customer_id}/payees/lookup": {
+      "get": {
+        "summary": "Mobile Lookup",
+        "operationId": "mobile_lookup_api_mobile__customer_id__payees_lookup_get",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Customer Id"
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Account"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Mobile Lookup Api Mobile  Customer Id  Payees Lookup Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/{customer_id}/transfers": {
+      "post": {
+        "summary": "Mobile Transfer",
+        "operationId": "mobile_transfer_api_mobile__customer_id__transfers_post",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Mobile Transfer Api Mobile  Customer Id  Transfers Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mobile/{customer_id}/transfers/{transfer_id}": {
+      "get": {
+        "summary": "Mobile Transfer Status",
+        "operationId": "mobile_transfer_status_api_mobile__customer_id__transfers__transfer_id__get",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Customer Id"
+            }
+          },
+          {
+            "name": "transfer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Transfer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Mobile Transfer Status Api Mobile  Customer Id  Transfers  Transfer Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone-tasks": {
+      "get": {
+        "summary": "Phone Tasks",
+        "operationId": "phone_tasks_api_phone_tasks_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Phone Tasks Api Phone Tasks Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hold-rules": {
+      "get": {
+        "summary": "Hold Rule List",
+        "description": "暫停規則與依據（報告、管理頁用）。",
+        "operationId": "hold_rule_list_api_hold_rules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Hold Rule List Api Hold Rules Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone-tasks/{task_id}/accept": {
+      "post": {
+        "summary": "Accept Phone Task",
+        "description": "櫃台接單（像叫車：通知同時送到所有閒置櫃台，先接先得）。",
+        "operationId": "accept_phone_task_api_phone_tasks__task_id__accept_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Accept Phone Task Api Phone Tasks  Task Id  Accept Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone-tasks/{task_id}/ai": {
+      "post": {
+        "summary": "Ai Phone Task",
+        "description": "第三層：交給 AI 語音 agent 打（掛在 body.counter 這個櫃台代號上，行員可以開同一個代號旁聽、看畫面）。",
+        "operationId": "ai_phone_task_api_phone_tasks__task_id__ai_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Ai Phone Task Api Phone Tasks  Task Id  Ai Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/phone-tasks/{task_id}/skip": {
+      "post": {
+        "summary": "Skip Phone Task",
+        "description": "這個櫃台先不接（只對自己隱藏，其他櫃台照樣看得到）。",
+        "operationId": "skip_phone_task_api_phone_tasks__task_id__skip_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Skip Phone Task Api Phone Tasks  Task Id  Skip Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customers/{customer_id}/risk": {
+      "get": {
+        "summary": "Customer Risk",
+        "description": "其他通路查詢有效標記：只回等級、理由代碼、到期時間（不給逐字稿）。",
+        "operationId": "customer_risk_api_customers__customer_id__risk_get",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Customer Risk Api Customers  Customer Id  Risk Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customers/{customer_id}/risk/clear": {
+      "post": {
+        "summary": "Clear Risk",
+        "description": "主管解除標記（需要理由）。",
+        "operationId": "clear_risk_api_customers__customer_id__risk_clear_post",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Clear Risk Api Customers  Customer Id  Risk Clear Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "summary": "Health",
@@ -233,6 +798,55 @@
                   "additionalProperties": true,
                   "title": "Response Counter State Api Counters  Code  Get"
                 }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{session_id}/transcript": {
+      "get": {
+        "summary": "Session Transcript",
+        "description": "逐字稿匯出：每句的說話者、文字、聲音情緒、客戶情緒判斷（txt 版每句前面加情緒標記）。",
+        "operationId": "session_transcript_api_sessions__session_id__transcript_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(json|txt)$",
+              "default": "json",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -507,7 +1121,7 @@
     "/api/notifications": {
       "get": {
         "summary": "Notifications",
-        "description": "通知紀錄（「模擬家人手機」頁讀這裡）。",
+        "description": "通知記錄（「模擬家人手機」頁讀這裡）。",
         "operationId": "notifications_api_notifications_get",
         "parameters": [
           {
@@ -593,6 +1207,59 @@
   },
   "components": {
     "schemas": {
+      "AppSignals": {
+        "properties": {
+          "on_call": {
+            "type": "boolean",
+            "title": "On Call",
+            "default": false
+          },
+          "pasted_account": {
+            "type": "boolean",
+            "title": "Pasted Account",
+            "default": false
+          },
+          "confirm_ms": {
+            "type": "integer",
+            "maximum": 3600000.0,
+            "minimum": 0.0,
+            "title": "Confirm Ms",
+            "default": 0
+          },
+          "app_switches": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "App Switches",
+            "default": 0
+          },
+          "amount_edits": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Amount Edits",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "AppSignals",
+        "description": "手機銀行回報的操作訊號（C-12）：只有彙總後的特徵，不收原始觸控／打字紀錄或通話對象。"
+      },
+      "ClearIn": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "ClearIn"
+      },
       "FollowupDoneIn": {
         "properties": {
           "result": {
@@ -625,6 +1292,20 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "OfferIn": {
+        "properties": {
+          "counter": {
+            "type": "string",
+            "pattern": "^[0-9A-Za-z]{2,12}$",
+            "title": "Counter"
+          }
+        },
+        "type": "object",
+        "required": [
+          "counter"
+        ],
+        "title": "OfferIn"
       },
       "ReportSubmitIn": {
         "properties": {
@@ -663,6 +1344,42 @@
           "txn"
         ],
         "title": "StartIn"
+      },
+      "TransferIn": {
+        "properties": {
+          "payee_id": {
+            "type": "string",
+            "title": "Payee Id"
+          },
+          "amount": {
+            "type": "number",
+            "maximum": 10000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount"
+          },
+          "memo": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Memo",
+            "default": ""
+          },
+          "signals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppSignals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "payee_id",
+          "amount"
+        ],
+        "title": "TransferIn"
       },
       "TxnIn": {
         "properties": {

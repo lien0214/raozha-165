@@ -24,6 +24,7 @@ def wire(h) -> None:
     calls.calls.hub = h
     h.offer_for = dispatcher.offer_for
     h.on_conference = calls.calls.invite_desk
+    h.on_turn = calls.calls.customer_turn
 
     async def on_closed(code: str) -> None:
         await calls.calls.session_closed(code)  # 掛斷電話

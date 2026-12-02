@@ -12,6 +12,7 @@ AI 扮演通話裡「行員」那一端：
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import re
 import wave
@@ -99,6 +100,7 @@ class Planner:
     case_told: bool = False
     awaiting: str | None = None  # consent／cancel_confirm
     acks: int = 0
+    max_slots: int = 0  # demo 模式：AI 問完幾項資訊就進到案例說明（0 = 照 SOP 全部問完）
 
     def _pick(self, prefix: str) -> str | None:
         """同一個前綴的句子依序用，用過的跳過；都用過就回第一句。"""
@@ -114,7 +116,8 @@ class Planner:
     # ---- 開場（還沒同意錄音）
     def opening(self) -> Plan:
         p = Plan()
-        self._say(p, "open.greet.1", "open.ai.1", "open.why.1", "open.record.1", "open.record.2")
+        # 開場第一句就說了是 AI 助理；告知錄音、可以隨時轉真人（open.record.3 在客戶不同意時說）
+        self._say(p, "open.greet.1", "open.why.1", "open.record.1", "open.record.2")
         self.awaiting = "consent"
         return p
 
@@ -131,6 +134,13 @@ class Planner:
         else:
             self._say(p, "open.record.3", "step.handoff.go.1")
             p.hangup = True
+        return p
+
+    def first_question(self, S: SS.State) -> Plan:
+        """同意錄音之後：直接問第一題（不用等客戶先開口）。"""
+        p = Plan()
+        if S.phase == "sop":
+            self._advance(S, p)
         return p
 
     # ---- 同意之後：每次客戶說完一句
@@ -176,6 +186,9 @@ class Planner:
 
     def _advance(self, S: SS.State, p: Plan) -> None:
         i = SS.instr(S)
+        if i["stage"] == "gather" and self.max_slots and len(self.asked) >= self.max_slots:
+            p.cmds.append(("teller", "skip_rest", {}))  # demo：其餘資訊記為不適用（行員畫面看得到）
+            return self._advance_after_skip(S, p)
         if i["stage"] == "gather":
             slot = i["slot"]
             n = self.asked.get(slot, 0)
@@ -228,6 +241,15 @@ class Planner:
         else:
             self._say(p, "close.decide.1")
 
+    def _advance_after_skip(self, S: SS.State, p: Plan) -> None:
+        """skip_rest 還沒套用到 S：先在副本上套用，再決定下一句。"""
+        s2 = SS.Session(copy.deepcopy(S))
+        try:
+            s2.command("teller", "skip_rest", {})
+        except SS.CommandError:
+            return
+        self._advance(s2.S, p)
+
     def _withdraw(self, p: Plan) -> Plan:
         p.cmds.append(("teller", "decide", {"decision": "withdraw"}))
         self._say(p, "close.summary.cancel", "close.tips.1", "close.tips.2", "close.thanks.1")
@@ -268,7 +290,9 @@ class VoiceAgent:
 
     def __init__(self, hub, calls, call, audio: VoiceBankAudio) -> None:
         self.hub, self.calls, self.call, self.audio = hub, calls, call, audio
-        self.plan = Planner()
+        from .config import settings
+
+        self.plan = Planner(max_slots=settings.agent_demo_slots)
         self.speaking = False
         self.lock = asyncio.Lock()
         self.task: asyncio.Task | None = None
@@ -288,6 +312,9 @@ class VoiceAgent:
         """同意錄音之前：只用來聽「好／不要」（不記錄、不進逐字稿）。"""
         if self.plan.awaiting == "consent" and not self.speaking:
             await self._run(self.plan.consent_reply(text))
+            S = self.state()
+            if S is not None and S.phase == "sop" and self.call.state == "connected":
+                await self._run(self.plan.first_question(S))
 
     async def customer_turn(self, text: str) -> None:
         S = self.state()

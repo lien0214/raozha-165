@@ -32,6 +32,13 @@ REF_WAV=/path/to/ref.wav REF_TEXT="錄音裡說的話（逐字稿）" bash run.s
 
 10 秒左右、口語、語氣溫和的錄音效果最好。
 
+## 已知結果（ryan5080，RTX 5080，12/02）
+
+IndexTTS-2、12 句 × 5 版：每句約 2 秒（RTF 約 0.5）、VRAM 峰值 7.3 GB、載入 11 秒；挑過的 CER 0.005（12 句 10 句完全正確）。
+用組員口語錄音當參考，比用朗讀稿當參考更自然。H100／H200 應該更快，主要想看其他模型能不能比它更好聽。
+
+**踩過的坑**：torch／torchaudio ≥ 2.9 存檔需要 `torchcodec`（`uv pip install torchcodec`）；`setup.sh` 預設的 torch 2.8 不需要。
+
 ## 目前有的模型
 
 | 名稱 | 模型 | 備註 |

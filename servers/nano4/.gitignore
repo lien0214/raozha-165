@@ -1,0 +1,6 @@
+.venv/
+results/
+results-gpu.txt
+logs/
+data/
+*.tgz

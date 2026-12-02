@@ -1,0 +1,15 @@
+# name	hf_id	bedrock_id	min_gpu_gb	vllm_args	extra_body
+# 只放「Bedrock 上也有」的開源模型：nano4 上選出來的，正式上線直接用 Bedrock（不用自己架）。
+# min_gpu_gb：單卡需要的顯示卡記憶體（H100 80、H200 141）。HF 名稱標 ? 的請先到 huggingface.co 確認，404 就搜尋後改這裡。
+qwen3-32b	Qwen/Qwen3-32B	qwen.qwen3-32b-v1:0	80	--max-model-len 8192	{"chat_template_kwargs":{"enable_thinking":false}}
+gemma-3-27b	google/gemma-3-27b-it	google.gemma-3-27b-it	80	--max-model-len 8192	{}
+gpt-oss-20b	openai/gpt-oss-20b	openai.gpt-oss-20b-1:0	40	--max-model-len 8192	{}
+gpt-oss-120b	openai/gpt-oss-120b	openai.gpt-oss-120b-1:0	80	--max-model-len 8192	{}
+ministral-3-14b	mistralai/Ministral-3-14B-Instruct-2512?	mistral.ministral-3-14b-instruct	40	--max-model-len 8192	{}
+nemotron-3-nano-30b	nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16?	nvidia.nemotron-nano-3-30b	80	--max-model-len 8192 --trust-remote-code	{}
+glm-4.7-flash	zai-org/GLM-4.7-Flash?	zai.glm-4.7-flash	80	--max-model-len 8192	{}
+qwen3-next-80b	Qwen/Qwen3-Next-80B-A3B-Instruct-FP8	qwen.qwen3-next-80b-a3b	120	--max-model-len 8192	{}
+llama4-scout	meta-llama/Llama-4-Scout-17B-16E-Instruct	meta.llama4-scout-17b-instruct-v1:0	140	--max-model-len 8192 --quantization fp8	{}
+# 對照組（Bedrock 沒有；台語特別好的話，再評估 Bedrock Custom Model Import，需實測帳號權限）
+breeze2-8b	MediaTek-Research/Llama-Breeze2-8B-Instruct?	-	40	--max-model-len 8192 --trust-remote-code	{}
+taide-8b	taide/Llama-3.1-TAIDE-LX-8B-Chat?	-	40	--max-model-len 8192	{}

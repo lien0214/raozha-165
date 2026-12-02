@@ -9,6 +9,7 @@ import {
   tearDown,
   toggleRecording,
 } from "./audio";
+import { Platform } from "react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "./api";
 
@@ -75,7 +76,11 @@ export function useCall(cid: string | null) {
     setErr("");
     const p = await requestMicrophonePermissionsAsync();
     if (!p.granted) {
-      setErr("需要麥克風權限才能接聽：請到「設定 → 示範銀行」打開麥克風");
+      setErr(
+        Platform.OS === "web"
+          ? "需要麥克風權限才能接聽：請在瀏覽器網址列允許麥克風（網址要是 https 或 localhost）"
+          : "需要麥克風權限才能接聽：請到「設定 → 示範銀行」打開麥克風",
+      );
       return;
     }
     await initialize();

@@ -11,10 +11,12 @@ AI 扮演通話裡「行員」那一端：
 
 from __future__ import annotations
 
+import array
 import asyncio
 import copy
 import logging
 import re
+import time
 import wave
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -296,6 +298,9 @@ class VoiceAgent:
         self.speaking = False
         self.lock = asyncio.Lock()
         self.task: asyncio.Task | None = None
+        self.nudge: asyncio.Task | None = None  # 客戶太久沒回應 → 請他再說一次
+        self.nudges = 0
+        self.last_voice = 0.0  # 客戶最後一次有聲音（monotonic 秒）
 
     @property
     def code(self) -> str:
@@ -320,6 +325,8 @@ class VoiceAgent:
         S = self.state()
         if S is None or self.speaking:
             return
+        self._cancel_nudge()
+        self.nudges = 0
         await asyncio.sleep(0.3)  # 等同一輪的規則理解、自動打勾都做完
         S = self.state()
         if S is not None:
@@ -344,6 +351,40 @@ class VoiceAgent:
             if p.hangup and self.call.state == "connected":
                 await asyncio.sleep(0.5)
                 await self.calls.end(self.call, "teller")
+            elif p.lines and self.call.state == "connected":
+                self._arm_nudge()
+
+    SILENCE_S = 8.0  # AI 說完、客戶這麼久沒有一句定稿：可能沒聽清楚或 ASR 漏掉
+
+    def _cancel_nudge(self) -> None:
+        if self.nudge and not self.nudge.done() and self.nudge is not asyncio.current_task():
+            self.nudge.cancel()
+        self.nudge = None
+
+    def _arm_nudge(self) -> None:
+        self._cancel_nudge()
+        if self.nudges < 2:
+            self.nudge = asyncio.create_task(self._nudge_later())
+
+    def heard_audio(self, pcm: bytes) -> None:
+        """客戶那一路的音訊（calls._relay 呼叫）：有人在講話就重新計算沉默時間。"""
+        if self.speaking or len(pcm) < 2:
+            return
+        a = array.array("h", pcm[: len(pcm) // 2 * 2])
+        if a and max(abs(min(a)), abs(max(a))) > 1500:  # 約 -27 dBFS：比背景噪音大
+            self.last_voice = time.monotonic()
+
+    async def _nudge_later(self) -> None:
+        start = time.monotonic()
+        while True:
+            await asyncio.sleep(0.5)
+            if self.call.state != "connected" or self.speaking:
+                return
+            if time.monotonic() - max(start, self.last_voice) >= self.SILENCE_S:
+                break
+        self.nudges += 1
+        ids = ["repair.again.1"] if self.nudges == 1 else ["repair.silence.2"]
+        await self._run(Plan(lines=ids))
 
     async def _speak(self, ids: list[str]) -> None:
         if not ids:

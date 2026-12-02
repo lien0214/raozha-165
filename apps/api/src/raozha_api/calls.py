@@ -415,6 +415,8 @@ class Calls:
                 await t.send_bytes(pcm)
             except Exception as e:  # noqa: BLE001 — 斷線的那端由它自己的迴圈收尾
                 log.debug("relay failed: %s", e)
+        if role == "customer" and call.agent:
+            call.agent.heard_audio(pcm)  # 有人在講話：AI 的沉默提醒重新計時
         q = call.queues.get(role)
         if q and not (
             role == "customer" and call.agent and call.agent.speaking

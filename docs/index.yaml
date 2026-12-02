@@ -69,6 +69,7 @@ documents:
   - { id: arch.deployment-options,     path: 50-architecture/deployment-options.md,     title: 部署方案與 infra 資源需求, nature: draft }
   - { id: arch.aws-setup,              path: 50-architecture/aws-setup.md,              title: 黑客松 AWS 開發環境設定（step by step）, nature: draft }
   - { id: arch.voice-agent,            path: 50-architecture/voice-agent.md,            title: 第三階段架構：AI 語音關懷 agent, nature: draft }
+  - { id: arch.voice-bank,             path: 50-architecture/voice-bank.md,             title: 語音 agent 句庫（預錄句子的分類、格式與製作流程）, nature: draft }
   - { id: decisions.adr-002,           path: 90-decisions/ADR-002-asr-taiwan-tongues.md, title: ADR-002 語音辨識採用 Taiwan-Tongues-ASR-CE, status: deprecated }
   - { id: decisions.adr-003,           path: 90-decisions/ADR-003-asr-breeze-26.md,     title: ADR-003 語音辨識改用 Breeze-ASR-26（取代 ADR-002）, status: approved }
   - { id: decisions.open-questions,    path: 90-decisions/open-questions.md,            title: 待決策問題 }

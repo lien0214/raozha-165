@@ -1,20 +1,20 @@
 ---
 id: arch.voice-agent
 title: 第三階段架構：AI 語音關懷 agent（SOP 驅動＋技能＋定期反思話術）
-version: 0.1
+version: 0.2
 status: draft
 last_updated: 2026-12-02
 source: 2026-12-02 討論（B 方案：AI 取代電話，做成會講話的 agent；SOP＋skill set；用逐字稿定期 reflect 出更好的話術）
 audience: [engineering, product, pitch]
 tags: [agent, voice, sop, reflection, llm]
-related: [30-stories/voice-agent.md, 50-architecture/guided-care.md, 50-architecture/agent-design.md, 70-research/voice-emotion-stress.md, 30-stories/platform.md]
+related: [50-architecture/voice-bank.md, 30-stories/voice-agent.md, 50-architecture/guided-care.md, 50-architecture/agent-design.md, 70-research/voice-emotion-stress.md, 30-stories/platform.md]
 ---
 
 # 第三階段架構：AI 語音關懷 agent
 
 ## 一句話
 
-**流程交給 harness（SOP），說話交給 LLM，動作只能透過技能（工具）。** 前兩階段的引擎（slots、疑點、處置、情緒、錄音）原封不動，第三階段把「行員」換成「agent」，再加上一個定期反思話術的迴圈。
+**流程交給 harness（SOP），選句交給 LLM，動作只能透過技能（工具）；說出口的每一句都來自事先審過、預錄好的句庫（[voice-bank.md](voice-bank.md)）。** 前兩階段的引擎（slots、疑點、處置、情緒、錄音）原封不動，第三階段把「行員」換成「agent」，再加上一個定期反思話術的迴圈。
 
 ## 架構
 
@@ -27,9 +27,10 @@ related: [30-stories/voice-agent.md, 50-architecture/guided-care.md, 50-architec
 │        → 理解（規則＋LLM → Observation）           │  ← 跟前兩階段同一套
 │        → harness 更新狀態：slots／疑點／處置／決定  │
 │        → 本輪「該做什麼」（instr）＋可用技能        │
-│        → LLM 產生要說的話（只能用本輪允許的技能）   │
-│        → 輸出驗證（禁用語、不要密碼、不承諾放行…）  │
-│        → 語音合成（固定句：預錄台語／華語；改寫句：華語 TTS）│
+│        → 規則能決定就直接選句；否則 LLM 選句        │
+│          （回傳 line_id＋slot，只能選本輪候選句）   │
+│        → 播放預錄音檔（華語／台語），延遲 ≈ 0       │
+│        → 句庫找不到：通用句 → 即時 TTS → 轉真人      │
 └──────────────────────────────────────────────────┘
         │ 結束：摘要＋交接（V-09）、逐字稿封存（S-14）
         ▼
@@ -54,7 +55,8 @@ related: [30-stories/voice-agent.md, 50-architecture/guided-care.md, 50-architec
 
 | 技能 | 作用 | 限制 |
 |---|---|---|
-| `say(text, lang)` | 說一句話 | 先過輸出驗證；台語固定句播預錄檔 |
+| `say(line_id, slots)` | 說句庫裡的一句（播預錄檔，依客戶語言選華語／台語） | 只能選本輪候選句；slot 只能填句子定義裡列出的值 |
+| `say_free(text)` | 句庫沒有合適的句子時，說一句自由生成的話（即時 TTS） | 只在 fallback 用；先過輸出驗證；每次都記下來，之後補進句庫 |
 | `mark_slot(slot, quote)` | 記下一項資訊 | quote 必須是客戶真的說過的話（跟現在 LLM 理解的證據檢查一樣） |
 | `tell_case(case_id)` | 口頭說一則虛構案例的重點 | 只能從虛構案例庫挑（S-13） |
 | `suggest_family()`／`suggest_165()` | 建議客戶問家人／掛斷後自己撥 165 | 只能建議，不能代撥 |
@@ -73,20 +75,25 @@ related: [30-stories/voice-agent.md, 50-architecture/guided-care.md, 50-architec
 | 對話（說什麼） | Qwen 約 27B（自架）或 Bedrock 上的模型 | 27B 4-bit 約 15–16 GB：**ryan5080 的 GPU 1 放不下**（ASR＋情緒已用約 5 GB、總共 16 GB）；可放 SageMaker `ml.g6.xlarge`（L4 24 GB）或 `ml.g5.xlarge`（A10G 24 GB）——帳號有這兩種 endpoint 配額 |
 | 理解（說了什麼） | 沿用現在的規則＋LLM（Observation） | 不變 |
 | 語音辨識 | Breeze-ASR-26 | 不換 |
-| 語音合成 | 華語：聯發科 BreezyVoice（開源；12/02 在 ryan5080 RTX 5080 量測：顯示卡記憶體峰值約 3.2 GB、載入 7.6 秒，**但合成一句 5–8 秒的話要 15 秒（RTF 約 3）**，太慢不能即時用 → 固定句一律事先合成成音檔，即時改寫句才現場合成）；台語：固定句預錄（組員錄或事先合成後人工確認） | 聯發科 BreezyVoice-Taigi 論文未說明有公開模型；GPT-SoVITS 台語版（MIT，只吃白話字）可當備案 |
+| 語音合成 | **預錄為主**：句庫約 500 句事先批次合成、人工挑版本（見 [voice-bank.md](voice-bank.md)）。候選：華語 IndexTTS-2（12/02 測試中，每句 5 版挑最好的）；台語 OmniVoice-Taigi＋字典轉台羅（12/02 實測 RTF 約 0.1、反向 ASR 相似度 0.65）；即時 fallback 用 Breeze2-VITS（CPU 即可、口語感不錯）。CosyVoice3 台語品質不足，不採用。以下為先前量測：華語聯發科 BreezyVoice（開源；12/02 在 ryan5080 RTX 5080 量測：顯示卡記憶體峰值約 3.2 GB、載入 7.6 秒，**但合成一句 5–8 秒的話要 15 秒（RTF 約 3）**，太慢不能即時用 → 固定句一律事先合成成音檔，即時改寫句才現場合成）；台語：固定句預錄（組員錄或事先合成後人工確認） | 聯發科 BreezyVoice-Taigi 論文未說明有公開模型；GPT-SoVITS 台語版（MIT，只吃白話字）可當備案 |
 
 ### 延遲預算（每一輪）
 
-ASR 0.5–0.9 秒 ＋ 理解（規則先跑，幾乎 0）＋ LLM 2–3 秒（Bedrock 實測）＋ 合成。BreezyVoice 現場合成太慢，所以設計成 **快路徑優先**：
+VAD 判斷講完 0.3–0.7 秒 ＋ ASR 0.5–0.9 秒 ＋ 決定說哪一句（規則 ≈ 0；LLM 1–3 秒）＋ 播放預錄檔（≈ 0，整個句庫開機時讀進記憶體）。瓶頸是「決定說什麼」，不是音檔，所以：
 
-1. **快路徑**：harness 已知下一步（例如還缺「用途」）→ 直接播 SOP 裡事先合成好的固定句（台語／華語），不叫 LLM，延遲約 1 秒。
-2. **分支路徑**：客戶的回答要判斷走哪條（同意／不同意、要轉真人、堅持要匯）→ 小模型或規則做分類，選分支後一樣播固定句。
-3. **慢路徑**：答非所問、需要改寫或安撫 → LLM 產生句子 → 現場合成；等待時先播短的「嗯，我了解」墊檔。
+1. **墊句**：客戶一講完立刻播短回應（「嗯，好」「我了解」），LLM 在背後選下一句。體感延遲壓到 0.5–1 秒。
+2. **快路徑**：harness 已知下一步（例如還缺「用途」）→ 規則直接選句，不叫 LLM。預估一半以上的輪次走這條。
+3. **選句路徑**：要判斷客戶的回答（同意／不同意、要轉真人、堅持要匯、反駁）→ LLM 從本輪候選句（約 30–60 句）選一個 id；輸出只有幾個 token，可用小模型＋prompt caching。
+4. **fallback**（句庫沒有合適的句子）：通用句（「我確認一下，您是說…」類）→ `say_free` 即時 TTS（聲音會跟預錄不同，少用）→ 轉真人。每次 fallback 都記下來，之後補進句庫。
+5. 之後可加：用 ASR 部分結果（partial）提前預測，約再省 0.5 秒。
+
+以上除 ASR 與 Bedrock LLM 外都是估算；agent 迴圈做好後每輪記錄各段耗時。
 
 （全系統每秒 ≤ 1 次）；一輪最多 1 次 LLM 呼叫（說話＋技能一起輸出），理解用規則先跑。
 
 ## 安全（每一句說出口之前）
 
+0. **句庫每一句都事先經過法遵審核才合成**——這是預錄路線最大的賣點：AI 不會說出沒審過的話。以下檢查只針對 fallback 的 `say_free`。
 1. 不含禁用語（詐騙、被騙）、不指控。
 2. 不要求密碼、驗證碼、卡號、任何 App 操作。
 3. 不承諾放行、不說「沒問題可以轉」。

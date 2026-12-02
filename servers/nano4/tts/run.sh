@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 華語 TTS 比較：每個模型、每句合成 N 版 → Breeze-ASR-26 反向辨識自動挑最好的一版 → report.md
 # 用法：bash run.sh indextts2 [N]        （N 預設 5）
-#       bash run.sh all [N]              （models/ 底下全部）
+#       bash run.sh all [N]              （engines/ 底下全部）
 # 參考聲音：預設用 BreezyVoice 附的台灣腔範例（Apache-2.0）；要換成組員錄音就設
 #   REF_WAV=/path/to/ref.wav REF_TEXT="錄音內容的逐字稿"
 set -euo pipefail
@@ -21,15 +21,15 @@ fi
 export REF_WAV REF_TEXT
 
 models=("$1")
-[[ "$1" == all ]] && models=($(ls models))
+[[ "$1" == all ]] && models=($(ls engines))
 
 for m in "${models[@]}"; do
   echo "=== $m"
-  [[ -f envs/$m/.ok ]] || { bash models/$m/setup.sh "$PWD/envs/$m" "$PWD/src" && touch envs/$m/.ok; } \
+  [[ -f envs/$m/.ok ]] || { bash engines/$m/setup.sh "$PWD/envs/$m" "$PWD/src" && touch envs/$m/.ok; } \
     || { echo "$m setup 失敗" | tee -a out/failed.txt; continue; }
   # 每個模型在自己的環境、自己的工作目錄裡合成（synth.py 統一介面：lines ref_wav ref_text out_dir N）
   wd=$(cat "envs/$m/workdir" 2>/dev/null || echo "$PWD")
-  if ! ( cd "$wd" && "$HERE/envs/$m/.venv/bin/python" "$HERE/models/$m/synth.py" \
+  if ! ( cd "$wd" && "$HERE/envs/$m/.venv/bin/python" "$HERE/engines/$m/synth.py" \
       "$HERE/lines.json" "$REF_WAV" "$REF_TEXT" "$HERE/out/$m" "$N" ) 2>&1 | tee "out/$m.log"; then
     echo "$m synth 失敗" | tee -a out/failed.txt
   fi

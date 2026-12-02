@@ -15,7 +15,7 @@ Breeze（BreezyVoice、Breeze2-VITS）品質不夠，CosyVoice 不採用，所�
 git clone -b experiment/nano-tts https://github.com/lien0214/raozha-165.git raozha && cd raozha/servers/nano4/tts
 export CUDA_VISIBLE_DEVICES=0          # 用哪張卡（跟管理者確認）
 bash run.sh indextts2                  # 先跑一個：安裝（約 10 分鐘、5.5 GB 模型）＋ 12 句 × 5 版 ＋ 打分 ＋ 打包 zip
-bash run.sh all                        # models/ 底下全部
+bash run.sh all                        # engines/ 底下全部
 bash run.sh indextts2 3                # 每句只要 3 版
 ```
 
@@ -41,7 +41,7 @@ REF_WAV=/path/to/ref.wav REF_TEXT="錄音裡說的話（逐字稿）" bash run.s
 
 ## 加別的模型（Qwen3-TTS、Fish Speech、F5-TTS…）
 
-在 `models/<名稱>/` 放兩個檔案，照 `models/indextts2/` 抄：
+在 `engines/<名稱>/` 放兩個檔案，照 `engines/indextts2/` 抄：
 
 1. `setup.sh <env_dir> <src_dir>`：在 `<env_dir>/.venv` 建環境（裝模型套件＋`soundfile`），需要的話 clone 到 `<src_dir>`；
    如果模型要在某個資料夾裡跑，把那個路徑寫進 `<env_dir>/workdir`。

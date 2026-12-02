@@ -79,7 +79,9 @@ def problems(lines: list[Line]) -> list[str]:
 def main(argv: list[str]) -> int:
     lines = load()
     if argv[:1] == ["export"]:
-        json.dump([[ln.id, ln.zh] for ln in lines], open(argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+        # 給 TTS 的文字：有 tts 欄位就用它（例如「一 六 五」，避免念成「一百六十五」）
+        rows = [[ln.id, ln.meta.get("tts", ln.zh)] for ln in lines]
+        json.dump(rows, open(argv[1], "w", encoding="utf-8"), ensure_ascii=False, indent=0)
         print(f"{len(lines)} 句 → {argv[1]}")
         return 0
     counts: dict[str, int] = {}

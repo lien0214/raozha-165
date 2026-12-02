@@ -19,13 +19,13 @@ lines:
   - {id: step.family.noanswer.1, step: family, zh: 家人沒有接，沒關係，我們先不急著辦。}
   - {id: step.family.noanswer.2, step: family, zh: 家人晚一點可能會回電，轉帳會先保持暫停。}
   - {id: step.family.done.1, step: family, zh: 謝謝您的家人幫忙確認。}
-  - {id: step.165.offer.1, step: call165, zh: 我們可以請一六五的專員加入，一起幫您確認，好嗎？}
-  - {id: step.165.offer.2, step: call165, zh: 一六五是警政署的專線，專門處理這類案件。}
-  - {id: step.165.consent.1, step: call165, zh: 好，我幫您接一六五，請不要掛斷。}
-  - {id: step.165.joined.1, step: call165, zh: 一六五的專員已經在線上了。}
+  - {id: step.165.offer.1, step: call165, zh: 我們可以請一六五的專員加入，一起幫您確認，好嗎？, tts: 我們可以請一 六 五的專員加入，一起幫您確認，好嗎？}
+  - {id: step.165.offer.2, step: call165, zh: 一六五是警政署的專線，專門處理這類案件。, tts: 一 六 五是警政署的專線，專門處理這類案件。}
+  - {id: step.165.consent.1, step: call165, zh: 好，我幫您接一六五，請不要掛斷。, tts: 好，我幫您接一 六 五，請不要掛斷。}
+  - {id: step.165.joined.1, step: call165, zh: 一六五的專員已經在線上了。, tts: 一 六 五的專員已經在線上了。}
   - {id: step.165.joined.2, step: call165, zh: 您可以把剛剛跟我說的，再跟專員說一次。}
-  - {id: step.165.decline.1, step: call165, zh: 沒關係，您也可以晚一點自己打一六五問問看。}
-  - {id: step.165.self.1, step: call165, zh: 掛掉之後，您可以自己撥一六五，問同樣的問題。}
+  - {id: step.165.decline.1, step: call165, zh: 沒關係，您也可以晚一點自己打一六五問問看。, tts: 沒關係，您也可以晚一點自己打一 六 五問問看。}
+  - {id: step.165.self.1, step: call165, zh: 掛掉之後，您可以自己撥一六五，問同樣的問題。, tts: 掛掉之後，您可以自己撥一 六 五，問同樣的問題。}
   - {id: step.cancel.ask.1, step: cancel, zh: 要不要先取消這筆轉帳，等確認清楚再說？}
   - {id: step.cancel.confirm.1, step: cancel, zh: 我確認一下，您要取消這筆轉帳，對嗎？}
   - {id: step.cancel.confirm.2, step: cancel, zh: 請您說「取消」或「不取消」。}

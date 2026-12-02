@@ -13,7 +13,7 @@ lines:
   - {id: close.summary.hold, zh: 這筆轉帳目前先暫停，錢都在您的帳戶。}
   - {id: close.summary.cancel, zh: 這筆轉帳已經取消，錢都在您的帳戶。}
   - {id: close.summary.callback, zh: 行員會再打給您，確認之後怎麼處理。}
-  - {id: close.tips.1, zh: 以後接到要您轉帳的電話，可以先掛掉，打一六五問問看。}
+  - {id: close.tips.1, zh: 以後接到要您轉帳的電話，可以先掛掉，打一六五問問看。, tts: 以後接到要您轉帳的電話，可以先掛掉，打一 六 五問問看。}
   - {id: close.tips.2, zh: 任何人跟您要密碼或驗證碼，都不要給。}
   - {id: close.tips.3, zh: 有疑問的時候，先找家人商量。}
   - {id: close.tips.4, zh: 真正的機關，不會叫您轉帳、交現金或買點數。}

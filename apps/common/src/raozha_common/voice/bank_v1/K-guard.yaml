@@ -15,10 +15,10 @@ lines:
   - {id: guard.offtopic.2, zh: 謝謝您跟我分享，我們先把轉帳的事確認完。}
   - {id: guard.offtopic.3, zh: 這部分我請行員跟您說明，比較清楚。}
   - {id: guard.threat.1, zh: 您說有人威脅您，這很重要，我請行員馬上來。}
-  - {id: guard.threat.2, zh: 如果您覺得不安全，可以先撥一一零報警。}
+  - {id: guard.threat.2, zh: 如果您覺得不安全，可以先撥一一零報警。, tts: 如果您覺得不安全，可以先撥依依零報警。}
   - {id: guard.threat.3, zh: 您現在安全嗎？旁邊有人在逼您嗎？}
   - {id: guard.selfharm.1, zh: 聽起來您現在很難受，我請人馬上來陪您。}
-  - {id: guard.selfharm.2, zh: 如果您覺得撐不下去，可以撥一九二五安心專線。, tts: 如果您覺得撐不下去，可以撥一 九 二 五安心專線。}
+  - {id: guard.selfharm.2, zh: 如果您覺得撐不下去，可以撥一九二五安心專線。, tts: 如果您覺得撐不下去，可以撥依酒二舞安心專線。}
   - {id: guard.selfharm.3, zh: 您很重要，我們一起想辦法。}
   - {id: guard.coached.1, zh: 如果旁邊有人教您怎麼回答，您說「是」或「不是」就好。}
   - {id: guard.coached.2, zh: 如果現在不方便說，您可以說「我再打給你」，我們會懂。}

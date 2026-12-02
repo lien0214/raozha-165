@@ -5,7 +5,7 @@ lines:
   - {id: signal.authority.2, signal: AUTHORITY_CLAIM, zh: 對方是怎麼跟您聯絡的呢？}
   - {id: signal.authority.3, signal: AUTHORITY_CLAIM, zh: 對方有給您公文或案號嗎？}
   - {id: signal.authority.4, signal: AUTHORITY_CLAIM, zh: 法院跟檢察署，不會用電話或通訊軟體辦案子。}
-  - {id: signal.authority.5, signal: AUTHORITY_CLAIM, zh: 您可以掛掉之後，自己打一六五問問看。, tts: 您可以掛掉之後，自己打一 六 五問問看。}
+  - {id: signal.authority.5, signal: AUTHORITY_CLAIM, zh: 您可以掛掉之後，自己打一六五問問看。, tts: 您可以掛掉之後，自己打依遛舞問問看。}
   - {id: signal.safe.1, signal: SAFE_ACCOUNT, zh: 政府沒有所謂的監管帳戶或安全帳戶。}
   - {id: signal.safe.2, signal: SAFE_ACCOUNT, zh: 法院的帳戶，戶名不會是個人。}
   - {id: signal.safe.3, signal: SAFE_ACCOUNT, zh: 對方說查完會還您，有給您什麼證明嗎？}

@@ -199,11 +199,11 @@ FAMILY = {r for r in RELATIONS if r not in ("朋友", "同事", "老師")}
 CHANNELS: dict[str, dict] = {
     "counter": {
         "label": "臨櫃",
-        "tools": ["show_customer_case", "show_customer_comparison", "dial_165_speaker", "notify_trusted_contact"],
+        "tools": ["show_customer_case", "show_customer_comparison", "dial_family_speaker", "dial_165_speaker"],
     },
     "phone": {
         "label": "電話",
-        "tools": ["read_case_aloud", "conference_165", "notify_trusted_contact"],
+        "tools": ["read_case_aloud", "conference_family", "conference_165"],
     },
 }
 # 客戶的情緒狀態（給行員的應對提示；不是詐騙判斷）。聲音模型（emotion2vec+）的標籤對應到這四種

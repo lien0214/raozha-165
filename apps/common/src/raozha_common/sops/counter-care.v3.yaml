@@ -42,12 +42,12 @@ steps:
     tools: {counter: [show_customer_case, show_customer_comparison], phone: [read_case_aloud]}
   - id: family
     label: 問家人
-    description: 請客戶用原本存的號碼打給家人確認（很多長輩會瞞著家人，客戶不願意可以跳過）
+    description: 撥給銀行系統登記的家人一起確認（跟 165 同一種做法；很多長輩會瞞著家人，客戶不願意可以跳過）
     optional: true
     ask:
-      counter: 請客戶用自己手機、原本存的號碼打給家人確認
-      phone: 請客戶用原本存的號碼打給家人確認；交易會先暫停，等一下再回撥
-    tools: {counter: [], phone: []}
+      counter: 用櫃台電話撥給客戶登記的家人，開擴音一起確認
+      phone: 邀客戶登記的家人加入這通電話，一起確認
+    tools: {counter: [dial_family_speaker], phone: [conference_family]}
   - id: call165
     label: 165 查證
     description: 最後手段：請 165 專員說明
@@ -127,4 +127,7 @@ tools:
   read_case_aloud: {title: 唸一則相似案例給客戶聽, button: 我唸完了}
   dial_165_speaker: {title: 用櫃台電話撥 165，開擴音陪客戶一起聽, button: 我撥了，開始記錄}
   conference_165: {title: 邀 165 專員加入這通電話（三方通話）, button: 邀請 165 加入}
+  dial_family_speaker: {title: 用櫃台電話撥給客戶登記的家人，開擴音一起確認, button: 我撥了，開始記錄}
+  conference_family: {title: 邀客戶登記的家人加入這通電話（三方通話）, button: 邀請家人加入}
+  # 舊版：主管覆核後通知指定聯絡人（LINE／簡訊）。12/02 起改成處置步驟「問家人」由行員撥出，不再提議；保留定義給舊事件重播
   notify_trusted_contact: {title: 通知客戶登記的指定聯絡人, button: 核准，送主管, needs_supervisor: true}

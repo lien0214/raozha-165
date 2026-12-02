@@ -653,6 +653,9 @@ function StepHero({ eyebrow }: { eyebrow: ReactNode }) {
               <button type="button" className="opt" onClick={() => send("step", { step: "family", result: "confirmed" })}>
                 <b>家人知道、也同意</b>
               </button>
+              <button type="button" className="opt" onClick={() => send("step", { step: "family", result: "unreachable" })}>
+                <b>家人沒接（跳過）</b>
+              </button>
               <button type="button" className="opt" onClick={() => send("step", { step: "family", result: "declined" })}>
                 <b>客戶不願意（跳過這一步）</b>
               </button>

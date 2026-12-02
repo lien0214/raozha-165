@@ -31,7 +31,9 @@ ASK_TOOL = {
     "read_case_aloud": ("唸一則相似案例給客戶聽", "我唸完了"),
     "dial_165_speaker": ("用櫃台電話撥 165，開擴音陪客戶一起聽", "我撥了，開始記錄"),
     "conference_165": ("邀 165 專員加入這通電話（三方通話）", "邀請 165 加入"),
-    "notify_trusted_contact": ("通知客戶登記的指定聯絡人", "核准，送主管"),
+    "notify_trusted_contact": ("通知客戶登記的指定聯絡人", "核准，送主管"),  # 舊版事件重播用；不再提議
+    "dial_family_speaker": ("用櫃台電話撥給客戶登記的家人，開擴音一起確認", "我撥了，開始記錄"),
+    "conference_family": ("邀客戶登記的家人加入這通電話（三方通話）", "邀請家人加入"),
 }
 SLOT_ST = {"todo": "還不知道", "asked": "問了，等客戶回答", "known": "已知道", "skip": "不適用"}
 
@@ -69,6 +71,7 @@ class State:
     goals: dict[str, dict] = field(default_factory=dict)
     push: dict | None = None
     call: str | None = None  # None | calling | done
+    fam_call: dict | None = None  # 正在跟家人通話（行員撥出／轉接）：{relation, name, mode}
     call_result: str | None = None
     decision_signal: str | None = None
     decision: str | None = None
@@ -170,8 +173,14 @@ def apply(S: State, e: dict) -> None:
         S.affects.append({"turn_id": p["turn_id"], "state": p["state"], "by": p["by"], "audio": p.get("audio")})
     elif k == "step.done":
         S.steps[p["step"]] = {"st": "done", "res": p.get("res", "")}
+        if p["step"] == "family":
+            S.fam_call = None
     elif k == "step.skipped":
         S.steps[p["step"]] = {"st": "skipped", "res": p.get("reason", "")}
+        if p["step"] == "family":
+            S.fam_call = None
+    elif k == "family.call.started":
+        S.fam_call = {"relation": p["relation"], "name": p["name"], "mode": p.get("mode", "speaker")}
     elif k == "guidance.suggested":
         S.suggestion = {"goal": p["goal"], "text": p["text"], "turn_id": p["turn_id"]}
     elif k == "pattern.confirmed":
@@ -785,6 +794,8 @@ class Session:
                 "read_case_aloud": "case",
                 "dial_165_speaker": "call165",
                 "conference_165": "call165",
+                "dial_family_speaker": "family",
+                "conference_family": "family",
             }.get(t["name"])
             if not step or step in S.steps or t.get("auto"):
                 continue
@@ -833,6 +844,18 @@ class Session:
                     case_id=top["id"],
                     script=_case_script(top),
                 )
+                return
+            if name in ("dial_family_speaker", "conference_family"):
+                fc = family_contact(S) or {}
+                who = f"{fc.get('relation', '')} {fc.get('name', '')}（{mask_phone(fc.get('phone', ''))}）"
+                why = (
+                    f"銀行系統登記的家人：{who}。由行員用櫃台電話撥出並開擴音，客戶不用自己找號碼"
+                    if name == "dial_family_speaker"
+                    else f"銀行系統登記的家人：{who}。邀家人加入這通電話，客戶不用掛斷（demo 為模擬轉接）"
+                )
+                if has(S, "SECRECY_REQUEST"):
+                    why += "；客戶被交代保密，可能不願意，不要勉強"
+                self._propose(name, f"contact={fc.get('relation', '')} {fc.get('name', '')}", why)
                 return
             if name in ("dial_165_speaker", "conference_165"):
                 why = (
@@ -894,15 +917,19 @@ class Session:
             self.emit(
                 "step.done", "teller", step="family", res="家人表示不知情" if result == "denied" else "家人知道這件事"
             )
-        elif result in ("declined", "skip"):
-            self.emit(
-                "step.skipped",
-                "teller",
-                step=step,
-                reason="客戶不願意讓家人知道" if result == "declined" else "行員略過",
-            )
+        elif result in ("declined", "skip", "unreachable"):
+            reason = {"declined": "客戶不願意讓家人知道", "unreachable": "家人沒有接", "skip": "行員略過"}[result]
+            self.emit("step.skipped", "teller", step=step, reason=reason)
         else:
             raise CommandError("bad result")
+        # 這一步已經有結果：還沒按的提議（例如撥給家人）跟著失效
+        STEP_TOOLS = {
+            "family": ("dial_family_speaker", "conference_family"),
+            "call165": ("dial_165_speaker", "conference_165"),
+        }
+        for t in pending_tools(S):
+            if t["name"] in STEP_TOOLS.get(step, ()):
+                self.emit("tool.rejected", "teller", tool_id=t["id"])
         self._react()
 
     # ---- 行員：核准／拒絕 AI 的提議
@@ -928,6 +955,23 @@ class Session:
             self.emit("tool.approved", "teller", tool_id=tool_id, res="已邀請 165 專員加入通話（模擬席位）")
             self.emit("call.started", "teller", line="165", dialed_by="teller", mode="conference")
             self.toast("已邀請 165 專員加入通話", "call.started")
+        elif name in ("dial_family_speaker", "conference_family"):
+            fc = family_contact(S) or {}
+            conf = name == "conference_family"
+            self.emit(
+                "tool.approved",
+                "teller",
+                tool_id=tool_id,
+                res="已邀請家人加入通話（模擬轉接）" if conf else "行員以櫃台電話撥給家人（系統記錄撥打時間）",
+            )
+            self.emit(
+                "family.call.started",
+                "teller",
+                relation=fc.get("relation", ""),
+                name=fc.get("name", ""),
+                mode="conference" if conf else "speaker",
+            )
+            self.toast("已邀請家人加入通話" if conf else "已記錄：撥給家人", "family.call.started")
         elif name == "notify_trusted_contact":
             self.emit("tool.waiting_supervisor", "teller", tool_id=tool_id, res="行員已核准，等待主管覆核後發送")
             if S.review != "pending":  # 還沒送過、或主管已經覆核完：再送一次
@@ -1022,13 +1066,6 @@ class Session:
                 self._exec("draft_review_packet", f"case={S.case_id}", "已整理覆核摘要", by="ai")
                 self.emit("review.requested", "teller", reason="客戶仍要辦理")
             self.toast("已請求主管覆核", "review.requested")
-            dc = S.customer.get("designated")
-            if dc:
-                self._propose(
-                    "notify_trusted_contact",
-                    f"contact={dc['relation']} {dc['name']}, channel=sms",
-                    f"客戶仍堅持辦理。客戶登記的指定聯絡人是{dc['relation']}（{dc['name']}）。需行員與主管雙重核准。",
-                )
 
     def teller_request_review(self) -> None:
         self._need(self.S.phase == "sop" and not self.S.review, "cannot request review")
@@ -1290,12 +1327,25 @@ def channel_tools(S: State, step) -> list[str]:
     return [t for t in step.tools.get(S.channel, []) if t in allowed]
 
 
+def family_contact(S: State) -> dict | None:
+    """銀行系統登記的家人：指定聯絡人優先，否則第一位有電話的親屬。"""
+    dc = S.customer.get("designated")
+    if dc:
+        return dc
+    return next((r for r in S.customer.get("relatives", []) if r.get("phone")), None)
+
+
+def mask_phone(p: str) -> str:
+    d = "".join(c for c in (p or "") if c.isdigit())
+    return f"{d[:4]}-***-{d[-3:]}" if len(d) >= 7 else "—"
+
+
 def step_available(S: State, step) -> bool:
     """這一步現在做得到嗎（做不到就直接往下一步，不顯示）。"""
     if step.id == "case":
         return bool(matches(S)) or (has(S, "AUTHORITY_CLAIM") and S.channel == "counter")
     if step.id == "family":
-        return bool(S.customer.get("relatives"))
+        return family_contact(S) is not None
     return True
 
 
@@ -1348,7 +1398,11 @@ def instr(S: State) -> dict:
         "stage": "intervene",
         "goal": step.id,
         "step": step.id,
-        "title": step.ask.get(S.channel) or step.label,
+        "title": (
+            f"{S.fam_call['relation']}在線上：請客戶跟家人確認，聽完記下結果"
+            if step.id == "family" and S.fam_call
+            else step.ask.get(S.channel) or step.label
+        ),
         "mode": "step",
         "optional": step.optional,
         "why": doubts(S)[:3],
@@ -1546,6 +1600,11 @@ EVENT_TEXT = {
     "customer.acknowledged": lambda p: f"客戶看完 {p['label']}",
     "call.started": lambda p: (
         "邀請 165 專員加入電話（三方通話）" if p.get("mode") == "conference" else "櫃台電話撥打 165（擴音）"
+    ),
+    "family.call.started": lambda p: (
+        f"邀請家人（{p['relation']}）加入電話（模擬轉接）"
+        if p.get("mode") == "conference"
+        else f"櫃台電話撥給家人（{p['relation']}，擴音）"
     ),
     "call.result": lambda p: "165 說明：" + ("常見詐騙手法" if p["result"] == "fraud" else "查無相關通報"),
     "transaction.decided": lambda p: {"withdraw": "交易撤回", "hold": "交易暫緩", "review": "送主管覆核"}[
@@ -1767,6 +1826,8 @@ def customer_view(S: State | None) -> dict:
         return {**base, "screen": "safety"}
     if S.call == "calling":
         return {**base, "screen": "calling"}
+    if S.fam_call:
+        return {**base, "screen": "family_call", "relation": S.fam_call["relation"]}
     if S.decision == "withdraw":
         return {**base, "screen": "withdrawn"}
     if S.decision == "hold" or (S.decision == "review" and S.review_result == "hold"):

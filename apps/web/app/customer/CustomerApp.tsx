@@ -199,6 +199,21 @@ function Screen({ v, send }: { v: CustomerView; send: Send }) {
           }
         />
       );
+    case "family_call":
+      return (
+        <Calm
+          title={
+            <>
+              正在幫您打給<em>{v.relation ?? "家人"}</em>
+            </>
+          }
+          sub={
+            <>
+              號碼是您在銀行登記的，行員<b>開擴音</b>陪您一起跟家人確認。
+            </>
+          }
+        />
+      );
     case "withdrawn":
       return (
         <Calm

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from raozha_api import asr as asrmod
 from raozha_api import hub as hubmod
-from raozha_api import main, notify, telephony
+from raozha_api import main, telephony
 from raozha_api.config import settings
 
 codes = itertools.count(1)
@@ -147,37 +147,3 @@ def test_phone_stream_bad_token_closed(client):
         call.send_json({"event": "start", "start": {"customParameters": {"counter": "08", "token": "nope"}}})
         with pytest.raises(Exception):  # noqa: B017 — 伺服器關閉連線
             call.receive_json()
-
-
-@pytest.mark.usefixtures("need_db")
-def test_supervisor_approval_sends_notification(client, monkeypatch):
-    sent = []
-    monkeypatch.setitem(notify.SENDERS, "line", lambda text: sent.append(text))
-    monkeypatch.setattr(settings, "line_channel_token", "t")
-    monkeypatch.setattr(settings, "line_to", "U123")
-    code = f"P{next(codes)}"
-    cust = start_phone(client, code)
-    with client.websocket_connect(f"/api/counters/{code}/ws?role=teller") as teller:
-        state(teller)
-        teller.send_json({"cmd": "verbal_consent", "args": {"yes": True}})
-        teller.send_json({"cmd": "say", "args": {"text": "請問這筆錢要做什麼用？"}})
-        # 客戶（電話那頭）說出話術 → 開案 → 客戶堅持 → 主管覆核（行員核准通知）
-        teller.send_json({"cmd": "say", "args": {"text": "請問是誰叫您領錢的？"}})
-        with client.websocket_connect(f"/api/counters/{code}/ws?role=customer") as c:
-            state(c)
-            c.send_json({"cmd": "say", "args": {"text": "檢察官打電話來，說要保密，錢先放到監管帳戶。"}})
-            while not (v := state(teller))["doubts"]:
-                pass
-            c.send_json({"cmd": "say", "args": {"text": "我還是要領。"}})
-        teller.send_json({"cmd": "decide", "args": {"decision": "review"}})
-        while not (v := state(teller))["pending_tool"] or v["pending_tool"]["name"] != "notify_trusted_contact":
-            pass
-        teller.send_json({"cmd": "approve_tool", "args": {"tool_id": v["pending_tool"]["id"]}})
-        with client.websocket_connect(f"/api/counters/{code}/ws?role=supervisor") as boss:
-            state(boss)
-            boss.send_json({"cmd": "review", "args": {"result": "hold"}})
-            while not any(t["code"] == "notification.sent" for t in boss.receive_json().get("toasts", [])):
-                pass
-    n = next(x for x in client.get("/api/notifications").json() if x["customer_name"] == cust["name"])
-    assert {d["channel"] for d in n["deliveries"]} == {"inbox", "line"}
-    assert cust["designated"]["name"] in n["text"] and sent and sent[0] == n["text"]

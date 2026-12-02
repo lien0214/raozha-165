@@ -259,7 +259,8 @@ def test_ladder_case_family_then_165_and_withdraw():
     assert tc["name"] == "show_customer_case"
     s.command("teller", "reject_tool", {"tool_id": tc["id"]})  # 行員略過案例
     v = teller_view(s.S)
-    assert v["instr"]["step"] == "family" and v["instr"]["optional"] and v["pending_tool"] is None
+    assert v["instr"]["step"] == "family" and v["instr"]["optional"]
+    assert v["pending_tool"]["name"] == "dial_family_speaker"  # 跟 165 一樣：行員撥出，不是請客戶自己打
     s.command("teller", "step", {"step": "family", "result": "declined"})  # 客戶不想讓家人知道
     v = teller_view(s.S)
     assert v["instr"]["step"] == "call165" and v["pending_tool"]["name"] == "dial_165_speaker"
@@ -279,6 +280,22 @@ def test_ladder_case_family_then_165_and_withdraw():
     types = [e["type"] for e in s.S.events]
     assert {"followup.scheduled", "report.drafted", "case_pattern.submitted", "transaction.cancelled"} <= set(types)
     assert not [e for e in s.S.events if "direction" in e["payload"]]  # 撤回：沒有任何金流
+
+
+def test_family_call_like_165():
+    """問家人：銀行系統帶出登記的家人 → 行員撥出（臨櫃擴音）→ 客戶螢幕顯示 → 記下結果後螢幕回到服務中。"""
+    s = gathered()
+    s.command("teller", "reject_tool", {"tool_id": teller_view(s.S)["pending_tool"]["id"]})
+    tc = teller_view(s.S)["pending_tool"]
+    assert tc["name"] == "dial_family_speaker" and "銀行系統登記的家人" in tc["why"]
+    s.command("teller", "approve_tool", {"tool_id": tc["id"]})
+    cv = customer_view(s.S)
+    assert cv["screen"] == "family_call" and cv["relation"]
+    assert "在線上" in teller_view(s.S)["instr"]["title"]
+    s.command("teller", "step", {"step": "family", "result": "unreachable"})
+    assert s.S.steps["family"] == {"st": "skipped", "res": "家人沒有接"}
+    assert customer_view(s.S)["screen"] == "serving" and teller_view(s.S)["instr"]["step"] == "call165"
+    assert not any(t["name"] == "notify_trusted_contact" for t in s.S.tools)
 
 
 def test_family_denies_counts_as_doubt():
@@ -311,7 +328,9 @@ def test_phone_channel_uses_phone_tools_and_165_conference():
     assert v["pending_tool"]["name"] == "read_case_aloud" and v["pending_tool"]["script"]  # 電話上：念給客戶聽
     s.command("teller", "approve_tool", {"tool_id": v["pending_tool"]["id"]})
     assert s.S.steps["case"]["st"] == "done"
-    s.command("teller", "step", {"step": "family", "result": "declined"})
+    v = teller_view(s.S)
+    assert v["pending_tool"]["name"] == "conference_family"  # 電話：邀家人加入通話
+    s.command("teller", "step", {"step": "family", "result": "declined"})  # 提議要跟著失效
     v = teller_view(s.S)
     assert v["pending_tool"]["name"] == "conference_165" and "電話" in v["instr"]["title"]
     s.command("teller", "approve_tool", {"tool_id": v["pending_tool"]["id"]})
@@ -325,18 +344,15 @@ def test_phone_channel_uses_phone_tools_and_165_conference():
     assert not names & {"show_customer_case", "show_customer_comparison", "dial_165_speaker"}
 
 
-def test_insist_supervisor_and_trusted_contact():
+def test_insist_goes_to_supervisor_without_line_notice():
+    """客戶堅持 → 主管覆核；不再提議 LINE／簡訊通知家人（家人改在處置步驟由行員撥出）。"""
     s = opened()
     say(s, "C：可是他說今天不匯帳戶會被凍結，我還是要匯。")
     assert s.S.decision_signal == "insist"
     s.command("teller", "decide", {"decision": "review"})
     assert s.S.review == "pending"
-    tc = teller_view(s.S)["pending_tool"]
-    assert tc["name"] == "notify_trusted_contact" and "林志明" in tc["args"]
-    s.command("teller", "approve_tool", {"tool_id": tc["id"]})
-    assert next(t for t in s.S.tools if t["id"] == tc["id"])["status"] == "waitsup"
+    assert not any(t["name"] == "notify_trusted_contact" for t in s.S.tools)
     s.command("supervisor", "review", {"result": "hold"})
-    assert next(t for t in s.S.tools if t["id"] == tc["id"])["status"] == "ok"
     assert customer_view(s.S)["screen"] == "held"
     assert teller_view(s.S)["close_draft"]["outcome"] == "escalated"
 
@@ -430,20 +446,6 @@ def test_replay_keeps_txn_status():
     s = listening()
     s.command("teller", "close", {"outcome": "safe", "reason": "照常辦理"})
     assert replay(s.S.events).txn_status == "posted"
-
-
-def test_notify_after_review_goes_back_to_supervisor():
-    s = opened(source="savings", amount=100_000)
-    s.command("teller", "decide", {"decision": "review"})
-    s.command("supervisor", "review", {"result": "hold"})
-    tc = next(t for t in s.S.tools if t["name"] == "notify_trusted_contact")
-    s.command("teller", "approve_tool", {"tool_id": tc["id"]})
-    assert s.S.review == "pending"
-    s.command("supervisor", "review", {"result": "hold"})
-    assert next(t for t in s.S.tools if t["id"] == tc["id"])["status"] == "ok"
-
-
-# ---------------------------------------------------------------- 客戶情緒與應對提示（T-14）
 
 
 def affect_cue(s):

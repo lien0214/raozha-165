@@ -264,7 +264,12 @@ class Calls:
             if self.hub:
                 await self.hub.broadcast(
                     await self.hub.counter(code),
-                    [{"msg": "客戶目前不在通話中，165 無法加入：請先重撥，或按「165 沒接通」取消", "code": "desk.unavailable"}],
+                    [
+                        {
+                            "msg": "客戶目前不在通話中，165 無法加入：請先重撥，或按「165 沒接通」取消",
+                            "code": "desk.unavailable",
+                        }
+                    ],
                 )
             return
         if call.desk == "joined":

@@ -175,7 +175,8 @@ export interface Meta {
   news_src: string;
 }
 export interface CustomerView {
-  screen: "standby" | "consent" | "serving" | "safety" | "case" | "compare" | "calling" | "withdrawn" | "held";
+  screen: "standby" | "consent" | "serving" | "safety" | "case" | "compare" | "calling" | "family_call" | "withdrawn" | "held";
+  relation?: string;
   can_speak: boolean;
   customer_name?: string;
   case?: { id: string; type: string; title: string; body: string[]; src: string; image?: string };

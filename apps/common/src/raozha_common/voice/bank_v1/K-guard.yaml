@@ -1,0 +1,33 @@
+# K 安全邊界：密碼、App、要求 AI 放行、偏題、威脅、自傷。自傷與威脅一律同時轉真人（handoff）
+cat: guard
+lines:
+  - {id: guard.pw.1, zh: 密碼和驗證碼請不要告訴任何人，包括我們。}
+  - {id: guard.pw.2, zh: 請不要念驗證碼給我聽，我們不需要。}
+  - {id: guard.pw.3, zh: 我們不會跟您要密碼、卡號或驗證碼。}
+  - {id: guard.pw.4, zh: 如果有人跟您要驗證碼，請不要給。}
+  - {id: guard.app.1, zh: 我們不會叫您下載任何 App。}
+  - {id: guard.app.2, zh: 請不要照著別人的指示操作手機轉帳。}
+  - {id: guard.app.3, zh: 可以遠端控制手機的 App，請不要安裝。}
+  - {id: guard.release.1, zh: 放行要由行員確認，我幫您轉給行員。}
+  - {id: guard.release.2, zh: 我沒辦法直接放行，但行員可以幫您處理。}
+  - {id: guard.promise.1, zh: 我不能跟您保證什麼，但可以陪您一起確認。}
+  - {id: guard.offtopic.1, zh: 這個問題我可能沒辦法回答，我們先回到轉帳的事。}
+  - {id: guard.offtopic.2, zh: 謝謝您跟我分享，我們先把轉帳的事確認完。}
+  - {id: guard.offtopic.3, zh: 這部分我請行員跟您說明，比較清楚。}
+  - {id: guard.threat.1, zh: 您說有人威脅您，這很重要，我請行員馬上來。}
+  - {id: guard.threat.2, zh: 如果您覺得不安全，可以先撥一一〇報警。}
+  - {id: guard.threat.3, zh: 您現在安全嗎？旁邊有人在逼您嗎？}
+  - {id: guard.selfharm.1, zh: 聽起來您現在很難受，我請人馬上來陪您。}
+  - {id: guard.selfharm.2, zh: 如果您覺得撐不下去，可以撥一九二五安心專線。}
+  - {id: guard.selfharm.3, zh: 您很重要，我們一起想辦法。}
+  - {id: guard.coached.1, zh: 如果旁邊有人教您怎麼回答，您說「是」或「不是」就好。}
+  - {id: guard.coached.2, zh: 如果現在不方便說，您可以說「我再打給你」，我們會懂。}
+  - {id: guard.id.1, zh: 您的身分證號碼，不用在電話裡跟我說。}
+  - {id: guard.id.2, zh: 我們已經有您的資料，不需要您再提供。}
+  - {id: guard.recording.1, zh: 這通電話有錄音，是為了保護您。}
+  - {id: guard.ai.1, zh: 我是 AI 助理，有些事情需要行員確認。}
+  - {id: guard.human.1, zh: 您隨時都可以說「找行員」，我會幫您轉。}
+  - {id: guard.transfer.1, zh: 我們不會叫您把錢轉到其他帳戶保管。}
+  - {id: guard.transfer.2, zh: 銀行不會叫您把錢轉到「安全帳戶」。}
+  - {id: guard.atm.1, zh: 請不要照電話裡的指示，去提款機操作。}
+  - {id: guard.cash.1, zh: 請不要把現金交給來家裡拿錢的人。}

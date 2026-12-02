@@ -1,0 +1,18 @@
+# L 一般交易：問完沒有疑點（大部分客戶是正常交易）。AI 不能放行，一律交給行員
+cat: normal
+lines:
+  - {id: normal.ok.1, zh: 謝謝您的耐心，資料都確認好了。}
+  - {id: normal.ok.2, zh: 謝謝您，我都清楚了。}
+  - {id: normal.ok.3, zh: 聽起來沒有問題，謝謝您的說明。}
+  - {id: normal.handoff.1, zh: 我把資料交給行員，很快就會幫您處理。}
+  - {id: normal.handoff.2, zh: 行員確認好，轉帳就會完成。}
+  - {id: normal.handoff.3, zh: 大概再幾分鐘，行員就會幫您處理好。}
+  - {id: normal.sorry.1, zh: 讓您多等了，不好意思。}
+  - {id: normal.sorry.2, zh: 打擾您的時間，謝謝您的配合。}
+  - {id: normal.sorry.3, zh: 這是例行確認，謝謝您的體諒。}
+  - {id: normal.why.1, zh: 轉給新帳戶的大筆金額，我們都會打來確認。}
+  - {id: normal.why.2, zh: 這樣做是為了保護您，也保護其他客戶。}
+  - {id: normal.tip.1, zh: 平常有任何問題，都可以打客服電話。}
+  - {id: normal.done.1, zh: 轉帳完成後，手機會收到通知。}
+  - {id: normal.thanks.1, zh: 謝謝您，祝您順利。}
+  - {id: normal.thanks.2, zh: 謝謝您的配合，再見。}

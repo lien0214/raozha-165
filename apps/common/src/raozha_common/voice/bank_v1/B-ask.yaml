@@ -1,0 +1,63 @@
+# B SOP 提問：前半段把資訊問清楚。slot 對應 counter-care.v3.yaml 的 slots
+cat: ask
+lines:
+  - {id: ask.purpose.1, slot: purpose, zh: 請問這筆錢要做什麼用的呢？}
+  - {id: ask.purpose.2, slot: purpose, zh: 這筆錢，最後是要給誰用的呢？}
+  - {id: ask.purpose.3, slot: purpose, zh: 可以跟我說一下，這筆錢是要付什麼嗎？}
+  - {id: ask.purpose.4, slot: purpose, zh: 是要買東西、還錢，還是要給家人呢？}
+  - {id: ask.purpose.5, slot: purpose, zh: 我想確認一下用途，這筆錢是要做什麼呢？}
+  - {id: ask.payee.1, slot: payee, zh: 收款帳戶是誰的名字呢？跟您是什麼關係？}
+  - {id: ask.payee.2, slot: payee, zh: 這個帳戶的主人，您認識嗎？}
+  - {id: ask.payee.3, slot: payee, zh: 您跟這個人是怎麼認識的呢？}
+  - {id: ask.payee.4, slot: payee, zh: 您有見過這個人本人嗎？}
+  - {id: ask.payee.5, slot: payee, zh: 戶名跟您要給的人，是同一個人嗎？}
+  - {id: ask.cash.1, slot: cash_to_whom, zh: 錢領出來之後，是要交給誰呢？}
+  - {id: ask.cash.2, slot: cash_to_whom, zh: 會有人來跟您拿錢嗎？}
+  - {id: ask.cash.3, slot: cash_to_whom, zh: 對方有說要約在哪裡交錢嗎？}
+  - {id: ask.cash.4, slot: cash_to_whom, zh: 拿錢的人，您以前見過嗎？}
+  - {id: ask.who.1, slot: who_told, zh: 這件事是誰跟您說的？對方怎麼聯絡您的？}
+  - {id: ask.who.2, slot: who_told, zh: 是誰叫您轉這筆錢的呢？}
+  - {id: ask.who.3, slot: who_told, zh: 對方是打電話、傳訊息，還是當面跟您說的？}
+  - {id: ask.who.4, slot: who_told, zh: 對方有說他是哪個單位的人嗎？}
+  - {id: ask.who.5, slot: who_told, zh: 您第一次接到對方聯絡，是什麼時候呢？}
+  - {id: ask.house.1, slot: house_detail, zh: 房子是在哪裡呢？您有去看過嗎？}
+  - {id: ask.house.2, slot: house_detail, zh: 有簽約了嗎？是跟仲介還是屋主簽的呢？}
+  - {id: ask.house.3, slot: house_detail, zh: 訂金是匯給代書，還是個人帳戶呢？}
+  - {id: ask.reno.1, slot: renovation_detail, zh: 是哪一家工程行呢？有報價單或合約嗎？}
+  - {id: ask.reno.2, slot: renovation_detail, zh: 工程開始了嗎？您有看到師傅來做嗎？}
+  - {id: ask.reno.3, slot: renovation_detail, zh: 工程行是您自己找的，還是別人介紹的呢？}
+  - {id: ask.invest.1, slot: invest_detail, zh: 這個投資是誰介紹的？您有見過他本人嗎？}
+  - {id: ask.invest.2, slot: invest_detail, zh: 是在網路群組裡認識的嗎？}
+  - {id: ask.invest.3, slot: invest_detail, zh: 對方有說一個月可以賺多少嗎？}
+  - {id: ask.invest.4, slot: invest_detail, zh: 之前賺的錢，您有真的領出來過嗎？}
+  - {id: ask.invest.5, slot: invest_detail, zh: 這個投資平台，是您自己找的，還是對方給您的連結呢？}
+  - {id: ask.loan.1, slot: loan_detail, zh: 他是怎麼跟您開口的？有打他原本的電話問過嗎？}
+  - {id: ask.loan.2, slot: loan_detail, zh: 他是用原本的電話號碼找您的嗎？}
+  - {id: ask.loan.3, slot: loan_detail, zh: 您有聽到他本人的聲音嗎？}
+  - {id: ask.loan.4, slot: loan_detail, zh: 他有說為什麼這麼急著要用錢嗎？}
+  - {id: ask.deadline.1, slot: deadline, zh: 對方有說今天一定要辦好嗎？}
+  - {id: ask.deadline.2, slot: deadline, zh: 如果今天不匯，對方說會怎麼樣呢？}
+  - {id: ask.deadline.3, slot: deadline, zh: 對方有給您一個時間，要在幾點前辦好嗎？}
+  - {id: ask.deadline.4, slot: deadline, zh: 這筆錢晚幾天再轉，會有影響嗎？}
+  - {id: ask.secret.1, slot: secrecy, zh: 有人交代您不要跟家人或我們說嗎？}
+  - {id: ask.secret.2, slot: secrecy, zh: 這件事，家人知道嗎？}
+  - {id: ask.secret.3, slot: secrecy, zh: 對方有說銀行的人問起來，要怎麼回答嗎？}
+  - {id: ask.secret.4, slot: secrecy, zh: 對方有叫您不要跟別人講嗎？}
+  - {id: ask.secret.5, slot: secrecy, zh: 您有跟誰商量過這件事嗎？}
+  - {id: ask.oncall.1, slot: on_call, zh: 您旁邊現在有另一支電話在跟對方講話嗎？}
+  - {id: ask.oncall.2, slot: on_call, zh: 如果對方還在線上，可以先掛掉，我們慢慢來。}
+  - {id: ask.oncall.3, slot: on_call, zh: 對方有叫您轉帳的時候不要掛電話嗎？}
+  - {id: ask.oncall.4, slot: on_call, zh: 您現在旁邊有其他人嗎？}
+  - {id: ask.gen.1, zh: 我們一件一件來，先問第一個問題。}
+  - {id: ask.gen.2, zh: 您慢慢想，不急。}
+  - {id: ask.gen.3, zh: 這個問題比較私人，您不想回答也可以。}
+  - {id: ask.gen.4, zh: 我再問兩個問題就好。}
+  - {id: ask.gen.5, zh: 還有一件事想跟您確認。}
+  - {id: ask.gen.6, zh: 您還記得對方的名字或電話嗎？}
+  - {id: ask.gen.7, zh: 對方有傳什麼文件或照片給您嗎？}
+  - {id: ask.gen.8, zh: 您之前有轉過錢給同一個帳戶嗎？}
+  - {id: ask.gen.9, zh: 這次是第一次轉給這個帳戶嗎？}
+  - {id: ask.gen.10, zh: 這筆錢是您自己的存款嗎？}
+  - {id: ask.gen.11, zh: 有人教您要怎麼用手機轉帳嗎？}
+  - {id: ask.gen.12, zh: 對方有叫您下載什麼 App 嗎？}
+  - {id: ask.gen.13, zh: 這筆轉完之後，對方還有要您再轉嗎？}

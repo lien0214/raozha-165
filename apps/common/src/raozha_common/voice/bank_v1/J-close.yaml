@@ -1,0 +1,33 @@
+# J 決定與結尾：客戶決定、摘要、提醒、道別
+cat: close
+lines:
+  - {id: close.decide.1, zh: 您想今天辦，還是先回家跟家人討論？}
+  - {id: close.decide.2, zh: 最後決定還是您，您想怎麼做呢？}
+  - {id: close.decide.3, zh: 您可以慢慢考慮，不用現在決定。}
+  - {id: close.decide.4, zh: 不管您怎麼決定，我們都會陪您確認。}
+  - {id: close.keep.1, zh: 好的，那我們先維持暫停，等您決定。}
+  - {id: close.release.1, zh: 好的，我把狀況交給行員，由行員跟您確認後辦理。}
+  - {id: close.release.2, zh: 行員確認好之後，轉帳就會繼續。}
+  - {id: close.release.3, zh: 謝謝您的耐心，讓您多等了。}
+  - {id: close.summary.1, zh: 我簡單說一下今天的結果。}
+  - {id: close.summary.hold, zh: 這筆轉帳目前先暫停，錢都在您的帳戶。}
+  - {id: close.summary.cancel, zh: 這筆轉帳已經取消，錢都在您的帳戶。}
+  - {id: close.summary.callback, zh: 行員會再打給您，確認之後怎麼處理。}
+  - {id: close.tips.1, zh: 以後接到要您轉帳的電話，可以先掛掉，打一六五問問看。}
+  - {id: close.tips.2, zh: 任何人跟您要密碼或驗證碼，都不要給。}
+  - {id: close.tips.3, zh: 有疑問的時候，先找家人商量。}
+  - {id: close.tips.4, zh: 真正的機關，不會叫您轉帳、交現金或買點數。}
+  - {id: close.contact.1, zh: 之後有任何問題，可以打存摺背面的客服電話。}
+  - {id: close.contact.2, zh: 您也可以直接到分行，找行員幫忙。}
+  - {id: close.thanks.1, zh: 謝謝您，再見。}
+  - {id: close.thanks.2, zh: 謝謝您今天的耐心，祝您有美好的一天。}
+  - {id: close.thanks.3, zh: 辛苦您了，謝謝您。}
+  - {id: close.thanks.4, zh: 好的，謝謝您，有需要隨時找我們。}
+  - {id: close.anything.1, zh: 還有其他想問的嗎？}
+  - {id: close.anything.2, zh: 我剛剛說的，有不清楚的地方嗎？}
+  - {id: close.end.1, zh: 那我們今天就先到這裡。}
+  - {id: close.end.2, zh: 我要掛電話囉，謝謝您。}
+  - {id: close.record.1, zh: 今天的通話紀錄會保存起來，保護您的權益。}
+  - {id: close.followup.1, zh: 過幾天我們會再關心一下，看您好不好。}
+  - {id: close.calm.1, zh: 今天辛苦了，您先休息一下。}
+  - {id: close.praise.1, zh: 有您這麼小心，錢一定會很安全。}

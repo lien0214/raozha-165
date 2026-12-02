@@ -1,0 +1,17 @@
+# N 有限值變化句：句子裡的 {slot} 每個值各合成一個音檔，id 為 <id>@<值>（例如 slot.family.dial@兒子）
+cat: slotfill
+values:
+  relation: [兒子, 女兒, 太太, 先生, 孫子, 孫女, 媳婦, 女婿, 兄弟姊妹, 朋友]
+  txn: [轉帳, 匯款, 提款]
+lines:
+  - id: slot.family.dial
+    zh: "我幫您打給{relation}，請稍等。"
+  - id: slot.family.joined
+    zh: "您的{relation}已經在線上了。"
+  - id: slot.family.ask
+    zh: "要不要問問看您的{relation}？"
+  - id: slot.txn.paused
+    zh: "這筆{txn}先幫您暫停了，錢還在您的帳戶。"
+  - id: slot.txn.cancelled
+    zh: "這筆{txn}已經取消了。"
+    only: {txn: [轉帳, 匯款]}

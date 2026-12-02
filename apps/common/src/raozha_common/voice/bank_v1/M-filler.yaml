@@ -1,0 +1,28 @@
+# M 轉場與墊句：換話題、需要時間、提醒進度
+cat: filler
+lines:
+  - {id: filler.wait.1, zh: 我看一下喔，請稍等。}
+  - {id: filler.wait.2, zh: 請稍等一下。}
+  - {id: filler.wait.3, zh: 我查一下資料，請您稍等。}
+  - {id: filler.wait.4, zh: 不好意思，讓您等一下。}
+  - {id: filler.wait.5, zh: 好，我整理一下。}
+  - {id: filler.next.payee, zh: 好，我們接下來確認收款人。}
+  - {id: filler.next.purpose, zh: 好，接下來想問一下用途。}
+  - {id: filler.next.who, zh: 接下來想問，是誰跟您說的。}
+  - {id: filler.next.1, zh: 好，那我們看下一個問題。}
+  - {id: filler.next.2, zh: 好，資料差不多了。}
+  - {id: filler.last.1, zh: 最後一個問題就好。}
+  - {id: filler.last.2, zh: 再一個問題就好了。}
+  - {id: filler.last.3, zh: 快好了，再兩個問題。}
+  - {id: filler.back.1, zh: 好，我們回到剛剛的問題。}
+  - {id: filler.back.2, zh: 剛剛問到一半，我們繼續。}
+  - {id: filler.think.1, zh: 嗯，讓我想一下。}
+  - {id: filler.think.2, zh: 嗯，我了解您的意思，我們這樣好了。}
+  - {id: filler.soft.1, zh: 好，沒問題。}
+  - {id: filler.soft.2, zh: 對，就是這樣。}
+  - {id: filler.soft.3, zh: 好，我們慢慢來。}
+  - {id: filler.turn.1, zh: 謝謝您，接下來想跟您確認另一件事。}
+  - {id: filler.turn.2, zh: 這些都問完了，接下來跟您說明一下。}
+  - {id: filler.turn.3, zh: 我先跟您說明一下，等一下怎麼做。}
+  - {id: filler.turn.4, zh: 跟您說一下目前的狀況。}
+  - {id: filler.turn.5, zh: 好，現在我們來看看怎麼處理。}

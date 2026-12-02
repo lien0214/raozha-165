@@ -1,0 +1,23 @@
+# D 聽不清楚／對話修復：ASR 沒聽懂、客戶沉默、收訊差
+cat: repair
+lines:
+  - {id: repair.again.1, zh: 不好意思，剛剛沒聽清楚，可以再說一次嗎？}
+  - {id: repair.again.2, zh: 抱歉，可以請您說慢一點嗎？}
+  - {id: repair.again.3, zh: 您剛剛說的我沒聽清楚，可以再講一次嗎？}
+  - {id: repair.again.4, zh: 不好意思，我還是沒聽清楚，我換個方式問。}
+  - {id: repair.silence.1, zh: 您還在嗎？}
+  - {id: repair.silence.2, zh: 喂，您還聽得到我嗎？}
+  - {id: repair.silence.3, zh: 不急，您慢慢想。}
+  - {id: repair.silence.4, zh: 如果您需要一點時間，我可以等您。}
+  - {id: repair.line.1, zh: 收訊好像不太好，您聽得到我嗎？}
+  - {id: repair.line.2, zh: 聲音有點斷斷續續，我再說一次。}
+  - {id: repair.line.3, zh: 您那邊比較吵，可以換個安靜一點的地方嗎？}
+  - {id: repair.loud.1, zh: 我說大聲一點，這樣有聽清楚嗎？}
+  - {id: repair.loud.2, zh: 好，我說慢一點。}
+  - {id: repair.confused.1, zh: 我換個簡單的說法。}
+  - {id: repair.confused.2, zh: 我說得太快了，不好意思。}
+  - {id: repair.confused.3, zh: 我的意思是，想確認這筆錢要做什麼用。}
+  - {id: repair.giveup.1, zh: 好像一直聽不清楚，我幫您轉給行員好嗎？}
+  - {id: repair.giveup.2, zh: 我請行員直接打給您，這樣比較清楚。}
+  - {id: repair.lang.1, zh: 您要不要改用台語跟我說？}
+  - {id: repair.yesno.1, zh: 您可以直接說「是」或「不是」就好。}

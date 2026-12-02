@@ -1,0 +1,43 @@
+# I 處置步驟：對應 counter-care.v3.yaml 的 steps（case → family → call165），加上取消轉帳、維持暫停、轉行員
+cat: step
+lines:
+  - {id: step.case.offer.1, step: case, zh: 我跟您分享一個類似的例子，您聽聽看像不像，好嗎？}
+  - {id: step.case.offer.2, step: case, zh: 您聽完覺得哪裡不一樣，可以跟我說。}
+  - {id: step.case.ask.1, step: case, zh: 您覺得剛剛的例子，跟您遇到的像不像呢？}
+  - {id: step.case.ask.2, step: case, zh: 有哪些地方跟您的情況一樣呢？}
+  - {id: step.case.ask.3, step: case, zh: 聽完之後，您覺得呢？}
+  - {id: step.family.offer.1, step: family, zh: 要不要請您登記的家人，一起聽聽看？}
+  - {id: step.family.offer.2, step: family, zh: 我們可以打給您登記的家人，一起確認，好嗎？}
+  - {id: step.family.offer.3, step: family, zh: 家人一起聽，您也會比較放心。}
+  - {id: step.family.consent.1, step: family, zh: 好，那我幫您打給家人，請稍等。}
+  - {id: step.family.decline.1, step: family, zh: 沒關係，不想打給家人也可以。}
+  - {id: step.family.decline.2, step: family, zh: 好，那我們先不打，換一個方式確認。}
+  - {id: step.family.calling.1, step: family, zh: 正在幫您撥給家人，請不要掛斷。}
+  - {id: step.family.joined.1, step: family, zh: 您的家人已經在線上了，您可以直接跟他說。}
+  - {id: step.family.joined.2, step: family, zh: 我先跟您的家人說明一下狀況。}
+  - {id: step.family.joined.3, step: family, zh: 您可以跟家人說說看，剛剛發生的事。}
+  - {id: step.family.noanswer.1, step: family, zh: 家人沒有接，沒關係，我們先不急著辦。}
+  - {id: step.family.noanswer.2, step: family, zh: 家人晚一點可能會回電，轉帳會先保持暫停。}
+  - {id: step.family.done.1, step: family, zh: 謝謝您的家人幫忙確認。}
+  - {id: step.165.offer.1, step: call165, zh: 我們可以請一六五的專員加入，一起幫您確認，好嗎？}
+  - {id: step.165.offer.2, step: call165, zh: 一六五是警政署的專線，專門處理這類案件。}
+  - {id: step.165.consent.1, step: call165, zh: 好，我幫您接一六五，請不要掛斷。}
+  - {id: step.165.joined.1, step: call165, zh: 一六五的專員已經在線上了。}
+  - {id: step.165.joined.2, step: call165, zh: 您可以把剛剛跟我說的，再跟專員說一次。}
+  - {id: step.165.decline.1, step: call165, zh: 沒關係，您也可以晚一點自己打一六五問問看。}
+  - {id: step.165.self.1, step: call165, zh: 掛掉之後，您可以自己撥一六五，問同樣的問題。}
+  - {id: step.cancel.ask.1, step: cancel, zh: 要不要先取消這筆轉帳，等確認清楚再說？}
+  - {id: step.cancel.confirm.1, step: cancel, zh: 我確認一下，您要取消這筆轉帳，對嗎？}
+  - {id: step.cancel.confirm.2, step: cancel, zh: 請您說「取消」或「不取消」。}
+  - {id: step.cancel.done.1, step: cancel, zh: 好的，這筆轉帳已經取消，錢都在您的帳戶。}
+  - {id: step.cancel.done.2, step: cancel, zh: 取消好了，之後想轉，隨時都可以再轉。}
+  - {id: step.hold.1, step: hold, zh: 這筆轉帳我們先維持暫停，等您確認清楚。}
+  - {id: step.hold.2, step: hold, zh: 暫停不會有任何費用，錢一直都在您的帳戶。}
+  - {id: step.hold.3, step: hold, zh: 您確認好之後，可以打客服電話，或到分行辦理。}
+  - {id: step.handoff.offer.1, step: handoff, zh: 我幫您轉給行員，讓行員直接跟您說明，好嗎？}
+  - {id: step.handoff.go.1, step: handoff, zh: 好的，我幫您轉給行員，請稍等。}
+  - {id: step.handoff.go.2, step: handoff, zh: 行員會看到我們剛剛的對話，您不用再說一次。}
+  - {id: step.handoff.wait.1, step: handoff, zh: 行員馬上就來，請不要掛斷。}
+  - {id: step.handoff.busy.1, step: handoff, zh: 行員現在都在忙，十分鐘內會回電給您。}
+  - {id: step.handoff.busy.2, step: handoff, zh: 行員回電之前，這筆轉帳會先保持暫停。}
+  - {id: step.family.calling.2, step: family, zh: 電話接通了，請稍等一下。}

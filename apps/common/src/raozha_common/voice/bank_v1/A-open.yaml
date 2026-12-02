@@ -1,0 +1,28 @@
+# A 開場與身分：撥通後、客戶懷疑 AI 是誰、選語言
+cat: open
+lines:
+  - {id: open.greet.1, zh: 您好，我是示範銀行的 AI 助理，想跟您確認剛才那筆轉帳。}
+  - {id: open.greet.2, zh: 您好，這裡是示範銀行，我是 AI 助理，打來跟您確認一筆轉帳。}
+  - {id: open.greet.3, zh: 請問是本人嗎？我想跟您確認剛才手機上的那筆轉帳。}
+  - {id: open.ai.1, zh: 我是銀行的 AI 助理，不是真人，有需要隨時可以幫您轉給行員。}
+  - {id: open.ai.2, zh: 我是電腦語音助理，講話可能比較慢，請您多包涵。}
+  - {id: open.why.1, zh: 剛才那筆轉帳先幫您暫停了，錢還在您的帳戶，不用擔心。}
+  - {id: open.why.2, zh: 這筆轉帳是給第一次往來的帳戶，所以我們照例打來確認一下。}
+  - {id: open.why.3, zh: 只要幾分鐘，問幾個問題就好。}
+  - {id: open.record.1, zh: 這通電話會錄音，也會分析語氣，是為了保護您的帳戶安全。}
+  - {id: open.record.2, zh: 您同意的話，我們就開始，好嗎？}
+  - {id: open.record.3, zh: 如果您不想錄音也沒關係，我幫您轉給行員處理。}
+  - {id: open.consent.yes, zh: 好的，謝謝您，那我們開始。}
+  - {id: open.consent.no, zh: 沒問題，我幫您轉給行員，請稍等。}
+  - {id: open.busy.1, zh: 您現在方便說話嗎？}
+  - {id: open.busy.2, zh: 不方便的話，我晚一點再打給您，轉帳會先保持暫停。}
+  - {id: open.busy.3, zh: 好的，那我等一下再打給您，錢都還在您的帳戶。}
+  - {id: open.verify.1, zh: 您擔心我是假的很正常，您可以先掛掉，打存摺背面的客服電話找我們。}
+  - {id: open.verify.2, zh: 我們不會問您密碼、驗證碼，也不會叫您操作任何東西。}
+  - {id: open.verify.3, zh: 您也可以直接到分行，請行員幫您確認。}
+  - {id: open.verify.4, zh: 您會這樣小心很好，真的要這樣才對。}
+  - {id: open.who.1, zh: 我是示範銀行的 AI 助理，負責幫客戶確認轉帳。}
+  - {id: open.lang.1, zh: 您比較習慣講國語，還是台語呢？}
+  - {id: open.lang.taigi, zh: 好，那我們用台語講。}
+  - {id: open.lang.mandarin, zh: 好，那我們用國語講。}
+  - {id: open.repeat.1, zh: 我再說一次，我是示範銀行的 AI 助理，想確認剛才的轉帳。}

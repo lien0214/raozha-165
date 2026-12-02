@@ -1,0 +1,44 @@
+# H 案例說明（處置第一步）：口頭說虛構案例讓客戶自己比對。每種類型 5 句：開頭、經過三句、提醒
+# 依 165 公開宣導手法改寫的虛構情節（同 apps/agent/.../fictional-cases.jsonl 的原則），不是真人真事
+cat: case
+lines:
+  - {id: case.authority.intro, scam: 假冒檢警, zh: 之前有一位阿嬤，也接到自稱檢察官的電話。}
+  - {id: case.authority.1, scam: 假冒檢警, zh: 對方說她的帳戶被拿去洗錢，要她把錢轉到監管帳戶。}
+  - {id: case.authority.2, scam: 假冒檢警, zh: 還叫她不要跟家人說，說是偵查不公開。}
+  - {id: case.authority.3, scam: 假冒檢警, zh: 後來她打給家人，才發現檢察官是假的。}
+  - {id: case.authority.lesson, scam: 假冒檢警, zh: 真正的檢察官，不會叫民眾轉帳或交錢。}
+  - {id: case.invest.intro, scam: 假投資, zh: 之前有一位退休老師，在網路群組認識一位投資老師。}
+  - {id: case.invest.1, scam: 假投資, zh: 一開始真的有賺一點，也領得出來。}
+  - {id: case.invest.2, scam: 假投資, zh: 後來投越多，帳面上賺很多，卻領不出來。}
+  - {id: case.invest.3, scam: 假投資, zh: 對方又說要先繳保證金跟稅金，才能把錢領出來。}
+  - {id: case.invest.lesson, scam: 假投資, zh: 保證賺錢、又要匯到個人帳戶的投資，要特別小心。}
+  - {id: case.family.intro, scam: 假親友借錢, zh: 之前有一位阿公，接到「兒子」的電話，說換了新號碼。}
+  - {id: case.family.1, scam: 假親友借錢, zh: 隔天「兒子」說急著用錢，請他先匯過去。}
+  - {id: case.family.2, scam: 假親友借錢, zh: 阿公打兒子原本的電話，才知道兒子根本沒有借錢。}
+  - {id: case.family.3, scam: 假親友借錢, zh: 對方聲音聽起來很像，因為現在可以用電腦模仿聲音。}
+  - {id: case.family.lesson, scam: 假親友借錢, zh: 換了新號碼借錢，一定要打原本的號碼確認。}
+  - {id: case.shop.intro, scam: 假網購客服, zh: 之前有一位太太，接到「網購客服」的電話。}
+  - {id: case.shop.1, scam: 假網購客服, zh: 對方說她的訂單設定錯誤，會一直被扣款。}
+  - {id: case.shop.2, scam: 假網購客服, zh: 要她照著指示操作網路銀行，才能解除設定。}
+  - {id: case.shop.3, scam: 假網購客服, zh: 結果照著做，反而把錢轉了出去。}
+  - {id: case.shop.lesson, scam: 假網購客服, zh: 取消設定或解除分期，不需要您操作轉帳。}
+  - {id: case.romance.intro, scam: 假交友, zh: 之前有一位先生，在網路上認識一位很體貼的朋友。}
+  - {id: case.romance.1, scam: 假交友, zh: 兩個人每天聊天，但對方總是不方便視訊。}
+  - {id: case.romance.2, scam: 假交友, zh: 後來對方說家裡出事，或要寄禮物，需要先付錢。}
+  - {id: case.romance.3, scam: 假交友, zh: 他匯了好幾次，對方卻一直有新的理由。}
+  - {id: case.romance.lesson, scam: 假交友, zh: 只在網路上認識、沒見過面的人要錢，要先停下來。}
+  - {id: case.subsidy.intro, scam: 假補助, zh: 之前有一位阿嬤，接到電話說可以領政府補助。}
+  - {id: case.subsidy.1, scam: 假補助, zh: 對方說要先付手續費，或先轉一筆錢驗證帳戶。}
+  - {id: case.subsidy.2, scam: 假補助, zh: 還教她到提款機或手機上操作。}
+  - {id: case.subsidy.3, scam: 假補助, zh: 結果補助沒有領到，自己的錢反而不見了。}
+  - {id: case.subsidy.lesson, scam: 假補助, zh: 政府發補助，不會要您先付錢。}
+  - {id: case.recover.intro, scam: 假追回損失, zh: 之前有一位太太，投資的錢一直領不回來。}
+  - {id: case.recover.1, scam: 假追回損失, zh: 後來有人自稱律師，說可以幫她把錢追回來。}
+  - {id: case.recover.2, scam: 假追回損失, zh: 只是要先付一筆手續費。}
+  - {id: case.recover.3, scam: 假追回損失, zh: 付了之後，對方就聯絡不到了。}
+  - {id: case.recover.lesson, scam: 假追回損失, zh: 說能幫您追回損失、又要先收錢的，要特別小心。}
+  - {id: case.bank.intro, scam: 假冒銀行, zh: 之前有一位客戶，接到自稱銀行行員的電話。}
+  - {id: case.bank.1, scam: 假冒銀行, zh: 對方說她的帳戶有異常，要她把錢轉到新帳戶保護。}
+  - {id: case.bank.2, scam: 假冒銀行, zh: 對方知道她的名字，聽起來很專業。}
+  - {id: case.bank.3, scam: 假冒銀行, zh: 其實真正的銀行，不會叫客戶把錢轉到別的帳戶。}
+  - {id: case.bank.lesson, scam: 假冒銀行, zh: 銀行不會打電話叫您轉帳，也不會問您密碼。}

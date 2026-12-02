@@ -1,0 +1,43 @@
+# G 客戶反駁：客戶抗拒、或被事先教過怎麼應付銀行（見 docs/70-research/evasion-scripts.md）
+cat: objection
+lines:
+  - {id: obj.mymoney.1, zh: 您說得對，錢是您的，最後一定是您決定。}
+  - {id: obj.mymoney.2, zh: 我們只是想確認，您是在完全清楚的情況下決定。}
+  - {id: obj.mymoney.3, zh: 您決定要轉，我們會尊重，只是想先陪您確認一次。}
+  - {id: obj.toomuch.1, zh: 我知道您覺得麻煩，這是為了保護每一位客戶。}
+  - {id: obj.toomuch.2, zh: 這不是針對您，每位客戶都一樣。}
+  - {id: obj.toomuch.3, zh: 最近這類案件很多，我們不想讓您的錢出事。}
+  - {id: obj.checked.1, zh: 您已經確認過，那很好，我們再一起看一次就好。}
+  - {id: obj.checked.2, zh: 可以跟我說，您是怎麼確認的嗎？}
+  - {id: obj.checked.3, zh: 您是打對方給的電話確認，還是自己查的電話呢？}
+  - {id: obj.toldbank.1, zh: 對方說銀行會擋您，這點要特別注意。}
+  - {id: obj.toldbank.2, zh: 正常的事情，不需要先教您怎麼應付銀行。}
+  - {id: obj.toldbank.3, zh: 我們不會害您，也不會拿您的錢。}
+  - {id: obj.fake.1, zh: 您擔心我是假的很正常，您可以掛掉，打存摺背面的電話找我們。}
+  - {id: obj.fake.2, zh: 我們不會問密碼，也不會叫您轉帳或操作手機。}
+  - {id: obj.fake.3, zh: 您也可以直接到分行，跟行員確認。}
+  - {id: obj.know.1, zh: 您很清楚這些手法，這樣很好。}
+  - {id: obj.know.2, zh: 很多人也覺得自己不會遇到，所以多確認一次比較好。}
+  - {id: obj.know.3, zh: 他們的話術越來越真，連專業的人都會遇到。}
+  - {id: obj.son.1, zh: 是您兒子叫您轉的嗎？我們可以一起打給他確認。}
+  - {id: obj.son.2, zh: 有打他原本的電話確認過嗎？}
+  - {id: obj.urgent.1, zh: 我知道您很急，但錢轉出去就很難拿回來。}
+  - {id: obj.urgent.2, zh: 再幾分鐘就好，確認完您會比較安心。}
+  - {id: obj.already.1, zh: 您之前已經轉過錢給對方了嗎？}
+  - {id: obj.already.2, zh: 之前轉過的錢，我們可以請行員幫您看看怎麼處理。}
+  - {id: obj.already.3, zh: 先不要再轉了，我們先把狀況弄清楚。}
+  - {id: obj.notme.1, zh: 如果這筆轉帳不是您自己操作的，我們會馬上幫您處理。}
+  - {id: obj.notme.2, zh: 請您先不要掛電話，我幫您轉給行員。}
+  - {id: obj.private.1, zh: 這是您的隱私，您不想說也可以。}
+  - {id: obj.private.2, zh: 不說也沒關係，只是我們會先維持暫停，請行員再跟您聯絡。}
+  - {id: obj.angry.1, zh: 我了解，造成您的不便真的很抱歉。}
+  - {id: obj.angry.2, zh: 您要不要直接跟行員說？我馬上幫您轉。}
+  - {id: obj.trust.1, zh: 對方對您很好，這點我了解。}
+  - {id: obj.trust.2, zh: 有些人會花很長的時間跟您培養感情，再開口要錢。}
+  - {id: obj.trust.3, zh: 如果他真的在乎您，也會希望您確認清楚。}
+  - {id: obj.ok.1, zh: 好，那我們照您的意思，我把狀況記下來。}
+  - {id: obj.ok.2, zh: 我把今天的情況交給行員，由行員跟您確認放行。}
+  - {id: obj.hangup.1, zh: 您要掛電話也沒關係，轉帳會先保持暫停。}
+  - {id: obj.hangup.2, zh: 之後想處理，可以打客服電話，或到分行找行員。}
+  - {id: obj.hangup.3, zh: 謝謝您接聽，有任何問題隨時找我們。}
+  - {id: obj.later.1, zh: 晚一點轉也可以，錢放在您的帳戶最安全。}

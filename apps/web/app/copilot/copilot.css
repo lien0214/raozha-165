@@ -1,0 +1,572 @@
+/* 雷神副駕介面原型（組員 Annie 的設計，2026-12-03）的行員端樣式，原樣搬過來、加上 .thorapp 範圍避免影響其他頁面。 */
+.thorapp {
+  --red: #cc2b25;
+  --ink: #151a26;
+  --ink2: #697285;
+  --line: #e6e8ee;
+  --bg: #f3f4f7;
+  --amber: #b96d00;
+  --amberbg: #fff2d6;
+  --ok: #17744a;
+  --okbg: #e2f5ea;
+  --vio: #5b4bd6;
+  --viobg: #efedff;
+}
+.thorapp,
+.thorapp * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+.thorapp {
+  font:
+    14px/1.5 -apple-system,
+    "PingFang TC",
+    "Noto Sans TC",
+    sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+.thorapp button,
+.thorapp input,
+.thorapp textarea {
+  font: inherit;
+  color: inherit;
+}
+.thorapp button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 12px;
+  padding: 9px 16px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.thorapp button.pri {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+.thorapp button.dark {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.thorapp button.link {
+  border: 0;
+  background: none;
+  color: var(--ink2);
+  padding: 4px 6px;
+  text-decoration: underline;
+  font-weight: 400;
+}
+.thorapp button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.thorapp header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  padding: 0 20px;
+  height: 56px;
+}
+.thorapp .brand {
+  font-weight: 900;
+  font-size: 18px;
+}
+.thorapp .brand span {
+  color: var(--red);
+  margin-left: 6px;
+}
+.thorapp header nav {
+  display: flex;
+  gap: 4px;
+  margin-left: 12px;
+}
+.thorapp header nav button {
+  border: 0;
+  background: none;
+  color: var(--ink2);
+}
+.thorapp header nav button.on {
+  background: var(--ink);
+  color: #fff;
+}
+.thorapp .badge {
+  background: var(--red);
+  color: #fff;
+  border-radius: 10px;
+  font-size: 11px;
+  padding: 1px 7px;
+  margin-left: 5px;
+}
+.thorapp header .r {
+  margin-left: auto;
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.thorapp main {
+  padding: 14px 20px;
+  max-width: 1500px;
+  margin: 0 auto;
+}
+.thorapp .card {
+  background: #fff;
+  border-radius: 18px;
+  padding: 16px 18px;
+  box-shadow: 0 2px 12px #151a2608;
+}
+.thorapp .muted {
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.thorapp .row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.thorapp .col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.thorapp .chip {
+  display: inline-block;
+  border-radius: 20px;
+  padding: 3px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: #f0f1f5;
+}
+.thorapp .chip.red {
+  background: #fdecea;
+  color: var(--red);
+}
+.thorapp .chip.amber {
+  background: var(--amberbg);
+  color: var(--amber);
+}
+.thorapp .chip.ok {
+  background: var(--okbg);
+  color: var(--ok);
+}
+.thorapp .chip.solid {
+  background: var(--red);
+  color: #fff;
+}
+.thorapp .case {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 12px 18px;
+}
+.thorapp .case .name {
+  font-size: 20px;
+  font-weight: 800;
+}
+.thorapp .case .amt {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+.thorapp .thor {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.thorapp .bolt {
+  background: var(--ink);
+  color: #ffd34d;
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-weight: 800;
+}
+.thorapp .grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .thorapp .grid {
+    grid-template-columns: 1fr;
+  }
+  .thorapp .thor {
+    margin-left: 0;
+  }
+}
+.thorapp .now {
+  background: linear-gradient(135deg, #efedff, #f8f6ff);
+  border: 1px solid #ded9ff;
+  min-height: 164px;
+}
+.thorapp .now.ok {
+  background: linear-gradient(135deg, #e2f5ea, #f4fbf7);
+  border-color: #bfe8d0;
+}
+.thorapp .now .k {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--vio);
+}
+.thorapp .now.ok .k {
+  color: var(--ok);
+}
+.thorapp .now .q {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.4;
+  margin: 6px 0 12px;
+}
+.thorapp .hint {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  background: #fff;
+  border-radius: 10px;
+  padding: 5px 11px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.thorapp .live {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.thorapp .state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.thorapp .state i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #aab1bf;
+}
+.thorapp .state.on i {
+  background: var(--red);
+  animation: blink 1.2s infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.thorapp canvas {
+  flex: 1;
+  height: 46px;
+  min-width: 0;
+  width: 100%;
+}
+.thorapp .log {
+  height: calc(100vh - 560px);
+  min-height: 180px;
+  overflow: auto;
+  margin-top: 8px;
+}
+.thorapp .ln {
+  display: flex;
+  margin: 9px 0;
+  opacity: 0.55;
+}
+.thorapp .ln:nth-last-child(-n + 2) {
+  opacity: 1;
+}
+.thorapp .ln.new {
+  animation: rise 0.5s ease;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.thorapp .bub {
+  max-width: 80%;
+  border-radius: 16px;
+  padding: 9px 14px;
+  font-size: 17px;
+  background: #f2f3f7;
+}
+.thorapp .ln.me {
+  justify-content: flex-end;
+}
+.thorapp .ln.me .bub {
+  background: var(--viobg);
+  font-size: 15px;
+}
+.thorapp .bub b {
+  display: block;
+  font-size: 11px;
+  color: var(--ink2);
+  cursor: pointer;
+}
+.thorapp mark {
+  background: #ffe08a;
+  border-radius: 4px;
+  padding: 0 3px;
+}
+.thorapp mark.turn {
+  background: #bdecd2;
+}
+.thorapp input,
+.thorapp textarea {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 12px;
+  width: 100%;
+  background: #fff;
+}
+.thorapp .steps {
+  display: flex;
+  margin-top: 6px;
+}
+.thorapp .step {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink2);
+  position: relative;
+}
+.thorapp .step i {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #e4e7ee;
+  margin: 0 auto 5px;
+  position: relative;
+  z-index: 1;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 22px;
+  color: #fff;
+  font-weight: 800;
+}
+.thorapp .step::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: -50%;
+  width: 100%;
+  height: 3px;
+  background: #e4e7ee;
+}
+.thorapp .step:first-child::before {
+  display: none;
+}
+.thorapp .step.on {
+  color: var(--ink);
+  font-weight: 800;
+}
+.thorapp .step.on i,
+.thorapp .step.on::before {
+  background: var(--red);
+}
+.thorapp .step.good.on i,
+.thorapp .step.good.on::before {
+  background: var(--ok);
+}
+.thorapp .meter {
+  display: grid;
+  grid-template-columns: 62px 1fr 44px;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.thorapp .bar {
+  height: 9px;
+  border-radius: 9px;
+  background: #eceef3;
+  overflow: hidden;
+}
+.thorapp .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--red);
+  transition: width 0.6s;
+}
+.thorapp .match {
+  border: 2px solid #ffc861;
+}
+.thorapp .match h2 {
+  font-size: 18px;
+  margin: 8px 0;
+}
+.thorapp summary {
+  cursor: pointer;
+  color: var(--ink2);
+  font-size: 12.5px;
+  margin-top: 8px;
+}
+.thorapp .chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  height: 66px;
+  margin-top: 8px;
+}
+.thorapp .chart div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  font-size: 11px;
+  color: var(--ink2);
+}
+.thorapp .chart i {
+  display: block;
+  width: 100%;
+  background: #d3d8e2;
+  border-radius: 4px;
+}
+.thorapp .chart .cur i {
+  background: var(--red);
+}
+.thorapp .dock {
+  position: sticky;
+  bottom: 10px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 12px;
+  padding: 12px 16px;
+  box-shadow: 0 6px 24px #151a261f;
+}
+.thorapp .dock .sp {
+  flex: 1;
+}
+.thorapp .hero {
+  text-align: center;
+  padding: 44px 20px;
+}
+.thorapp .hero h1 {
+  font-size: 30px;
+  margin: 10px 0 18px;
+}
+.thorapp .facts {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.thorapp .fact {
+  background: #f6f7fa;
+  border-radius: 16px;
+  padding: 16px 24px;
+  min-width: 190px;
+}
+.thorapp .fact b {
+  display: block;
+  font-size: 30px;
+  font-weight: 900;
+  color: var(--red);
+}
+.thorapp .flow {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.thorapp .node {
+  flex: 1;
+  min-width: 210px;
+  text-align: center;
+}
+.thorapp .node b {
+  display: block;
+  font-size: 16px;
+}
+.thorapp .arrow {
+  align-self: center;
+  color: var(--ink2);
+  font-size: 22px;
+}
+.thorapp .intel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+.thorapp .pending {
+  border: 2px solid var(--red);
+}
+.thorapp .quote {
+  font-size: 17px;
+  font-weight: 800;
+  margin: 8px 0;
+}
+.thorapp li {
+  margin-left: 18px;
+}
+.thorapp .toast {
+  background: var(--amberbg);
+  color: var(--amber);
+  border-radius: 14px;
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  font-weight: 700;
+}
+.thorapp dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 10px 0;
+}
+.thorapp dt {
+  color: var(--ink2);
+}
+.thorapp dd {
+  font-weight: 700;
+}
+.thorapp footer {
+  text-align: center;
+  color: var(--ink2);
+  font-size: 11.5px;
+  padding: 6px;
+}
+/* 我們的逐字稿標記（rules.mark）對應到 Annie 的黃／綠 */
+.thorapp mark.risk {
+  background: #ffe08a;
+  border-radius: 4px;
+  padding: 0 3px;
+}
+.thorapp mark.good {
+  background: #bdecd2;
+  border-radius: 4px;
+  padding: 0 3px;
+}
+.thorapp mark.ban {
+  background: #fdecea;
+  color: var(--red);
+  border-radius: 4px;
+  padding: 0 3px;
+}
+.thorapp {
+  min-height: 100vh;
+}
+
+/* 這一頁不要瀏覽器預設的 8px 邊距 */
+body:has(.thorapp) {
+  margin: 0;
+  background: #f3f4f7;
+}

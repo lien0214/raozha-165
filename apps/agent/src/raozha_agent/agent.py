@@ -23,6 +23,7 @@ from raozha_common.sop import load as load_sop
 from .llm import LLMAnalyzer
 from .phrasing import Phraser
 from .providers import Anthropic, Bedrock, LLMError, OpenAICompatible, Provider, RateLimited
+from .rag import load_index
 from .retrieval import CaseIndex
 from .rules import RuleAnalyzer
 
@@ -44,7 +45,10 @@ class AgentSettings(BaseSettings):
     timeout_s: float = 6.0  # hybrid 的開案提議要等 LLM；實測 p95 約 1.5 秒，卡住最多等 6 秒就退回規則
     extra_body: str = '{"chat_template_kwargs": {"enable_thinking": false}}'  # Qwen3 關閉思考；其他模型設成 {}
     sop_version: int = 3  # 要跟 api（rules.SOP）同一版，改寫提問才找得到目前的 slot／step
-    news_path: str = ""  # 相似案例檢索的新聞語料（data/news/articles.jsonl）
+    news_path: str = ""  # 相似案例檢索的新聞語料（data/news/articles.jsonl）；RAG 資料庫沒資料時才用
+    rag_db_url: str = ""  # RAG 資料庫（Postgres＋pgvector 的 case_docs／case_chunks）；空字串＝不用
+    embed_url: str = ""  # 向量服務（apps/embed）；連不上就只用 BM25
+    rag_kinds: str = "official,news,fictional"  # 要檢索的種類；錄影片、上雲端時用 fictional
 
 
 def make_provider(s: AgentSettings) -> Provider | None:
@@ -107,7 +111,7 @@ class Agent:
     def from_settings(cls, s: AgentSettings | None = None) -> Agent:
         s = s or AgentSettings()
         a = cls(s.mode, make_provider(s), load_sop(version=s.sop_version), s.timeout_s)
-        a.cases = CaseIndex.load(s.news_path)
+        a.cases = load_index(s.rag_db_url, s.embed_url, s.news_path, [k for k in s.rag_kinds.split(",") if k])
         log.info(
             "case index: %s",
             f"{len(a.cases.docs)} docs ({a.cases.docs[0].source if a.cases else ''})" if a.cases else "none",

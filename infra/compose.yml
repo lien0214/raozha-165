@@ -3,7 +3,7 @@ name: raozha
 
 services:
   db:
-    image: postgres:16
+    image: pgvector/pgvector:pg16   # Postgres 16＋pgvector（相似案例的 RAG 向量，見 db/migrations/0005_case_docs.sql）
     environment:
       POSTGRES_DB: raozha
       POSTGRES_USER: raozha
@@ -43,6 +43,12 @@ services:
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
       # 相似案例：爬到的 165 案例與新聞（data/ 不進 git；沒有這個檔就用 7 則示範案例）
       RAOZHA_AGENT_NEWS_PATH: ${RAOZHA_AGENT_NEWS_PATH:-/data/news/articles.jsonl}
+      # 相似案例的 RAG 資料庫（pgvector）＋向量服務（apps/embed，ryan5080 經 tunnel 在主機 8102）。
+      # 匯入：cd apps/api && uv run python -m raozha_agent.rag ingest ../../data/news/articles.jsonl（＋ --fictional）
+      # 錄 demo 影片時只用虛構案例：RAOZHA_AGENT_RAG_KINDS=fictional
+      RAOZHA_AGENT_RAG_DB_URL: ${RAOZHA_AGENT_RAG_DB_URL:-postgresql://raozha:raozha-dev@db:5432/raozha}
+      RAOZHA_AGENT_EMBED_URL: ${RAOZHA_AGENT_EMBED_URL:-http://host.docker.internal:8102}
+      RAOZHA_AGENT_RAG_KINDS: ${RAOZHA_AGENT_RAG_KINDS:-official,news,fictional}
       # 錄音與逐字稿（同意錄音後才存）：本機 volume；設 bucket 才上傳 S3，音檔另外要 RAOZHA_RECORDINGS_S3_AUDIO=true
       RAOZHA_RECORDINGS_DIR: /recordings
       RAOZHA_RECORDINGS_S3_BUCKET: ${RAOZHA_RECORDINGS_S3_BUCKET:-}

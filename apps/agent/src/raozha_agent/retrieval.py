@@ -92,29 +92,7 @@ class CaseIndex:
             path = FICTIONAL
         if not os.path.exists(path):
             return None
-        docs = []
-        for line in open(path, encoding="utf-8"):
-            a = json.loads(line)
-            if not any(s in a.get("source", "") for s in CASE_SOURCES) or len(a.get("text", "")) < 60:
-                continue
-            docs.append(
-                Doc(
-                    id=a["id"],
-                    title=a["title"],
-                    source=a["source"],
-                    date=(a.get("published_at") or "")[:10],
-                    url=a["url"],
-                    summary=a.get("summary") or a["text"][:120],
-                    text=a["text"],
-                    patterns=[p for p in a.get("patterns", []) if p in PATTERNS],
-                    scam_types=a.get("scam_types") or ["其他"],
-                    counter_intercept=bool(a.get("counter_intercept")),
-                    elder=bool(a.get("elder")),
-                    redistribute=bool(a.get("redistribute")),
-                    poster_images=a.get("images", []),
-                    image=f"/cases/{a['id']}.png" if a.get("source") == "虛構示範案例" else "",
-                )
-            )
+        docs = read_docs(path)
         return cls(docs) if docs else None
 
     def _bm25(self, q: list[str], i: int) -> float:
@@ -125,6 +103,12 @@ class CaseIndex:
                 s += self.idf.get(t, 0) * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * dl / self.avg))
         return s
 
+    def _base(self, query: str, q: list[str]) -> list[float]:
+        """每篇的文字相關度（0–1）。預設 BM25；RAG 版（rag.RagIndex）改成 BM25＋向量的 RRF 融合。"""
+        raw = [self._bm25(q, i) for i in range(len(self.docs))]
+        top = max(raw, default=0) or 1.0
+        return [x / top for x in raw]
+
     def search(self, query: str, patterns: tuple[str, ...] | list[str], k: int = 3) -> list[dict]:
         return list(self._search(query, tuple(sorted(patterns)), k))
 
@@ -132,37 +116,62 @@ class CaseIndex:
     def _search(self, query: str, patterns: tuple[str, ...], k: int) -> tuple[dict, ...]:
         q = tokens(query) + [t for p in patterns for t in tokens(PATTERNS[p].label)]
         conv = {p for p in patterns if PATTERNS[p].source in ("對話", "行員觀察")}
-        raw = [(self._bm25(q, i), i) for i in range(len(self.docs))]
-        top = max((s for s, _ in raw), default=0) or 1.0
+        base = self._base(query, q)
         scored = []
-        for s, i in raw:
+        for i, s in enumerate(base):
             d = self.docs[i]
             hit = [p for p in patterns if p in d.patterns]
             if conv and not (set(hit) & conv):  # 至少要有一個對話特徵重疊，行員才說得出「哪裡像」
                 continue
-            score = s / top + 0.8 * len(hit) / max(1, len(patterns)) + 0.25 * d.counter_intercept + 0.15 * d.elder
+            score = s + 0.8 * len(hit) / max(1, len(patterns)) + 0.25 * d.counter_intercept + 0.15 * d.elder
             scored.append((score, i, hit))
         scored.sort(key=lambda x: -x[0])
-        out = []
-        for score, i, hit in scored[:k]:
-            d = self.docs[i]
-            out.append(
-                {
-                    "id": d.id,
-                    "type": d.scam_types[0],
-                    "date": d.date,
-                    "title": d.title,
-                    "body": d.body_for_customer(),
-                    "src": d.credit(),
-                    "url": d.url,
-                    "hit": hit,
-                    "total": len(d.patterns),
-                    "score": round(score, 3),
-                    "counter_intercept": d.counter_intercept,
-                    "image": d.image,
-                }
-            )
-        return tuple(out)
+        return tuple(self._out(score, i, hit) for score, i, hit in scored[:k])
+
+    def _out(self, score: float, i: int, hit: list[str]) -> dict:
+        d = self.docs[i]
+        return {
+            "id": d.id,
+            "type": d.scam_types[0],
+            "date": d.date,
+            "title": d.title,
+            "body": d.body_for_customer(),
+            "src": d.credit(),
+            "url": d.url,
+            "hit": hit,
+            "total": len(d.patterns),
+            "score": round(score, 3),
+            "counter_intercept": d.counter_intercept,
+            "image": d.image,
+        }
 
     def get(self, doc_id: str) -> Doc | None:
         return self.by_id.get(doc_id)
+
+
+def read_docs(path: str) -> list[Doc]:
+    """讀語料（jsonl）：只留適合給長輩看的案例來源，太短的不要。"""
+    docs = []
+    for line in open(path, encoding="utf-8"):
+        a = json.loads(line)
+        if not any(s in a.get("source", "") for s in CASE_SOURCES) or len(a.get("text", "")) < 60:
+            continue
+        docs.append(
+            Doc(
+                id=a["id"],
+                title=a["title"],
+                source=a["source"],
+                date=(a.get("published_at") or "")[:10],
+                url=a["url"],
+                summary=a.get("summary") or a["text"][:120],
+                text=a["text"],
+                patterns=[p for p in a.get("patterns", []) if p in PATTERNS],
+                scam_types=a.get("scam_types") or ["其他"],
+                counter_intercept=bool(a.get("counter_intercept")),
+                elder=bool(a.get("elder")),
+                redistribute=bool(a.get("redistribute")),
+                poster_images=a.get("images", []),
+                image=f"/cases/{a['id']}.png" if a.get("source") == "虛構示範案例" else "",
+            )
+        )
+    return docs

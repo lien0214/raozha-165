@@ -736,7 +736,7 @@ function Pipeline({ V }: { V: TellerView }) {
   ];
   const run = t0 > 0 && performance.now() - t0 < 2500;
   return (
-    <div className={`ai ${run ? "run" : ""}`}>
+    <div className={`aiflow ${run ? "run" : ""}`}>
       {steps.map(([k, v, hot], i) => (
         <span
           key={k}

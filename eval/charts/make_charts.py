@@ -74,12 +74,12 @@ def new(note: str, sub: str = ""):
 
 
 def bars(ax, labels, vals, ns, colors, ylabel, ymax=128):
-    """單一數列：x 軸標籤附上 n，柱子上標數值。"""
+    """單一數列：柱子上只標百分比（樣本數寫在下方說明）。ns 保留給說明對照用。"""
     x = np.arange(len(labels))
     b = ax.bar(x, vals, width=0.55, color=colors)
-    ax.bar_label(b, labels=[f"{v:.1f}%\n{n}" for v, n in zip(vals, ns)], padding=8, fontsize=30, color=INK)
+    ax.bar_label(b, labels=[f"{v:.1f}%" for v in vals], padding=8, fontsize=30, color=INK)
     ax.set_xticks(x, labels)
-    ax.set_ylim(0, ymax)
+    ax.set_ylim(0, 112)
     ax.yaxis.set_major_formatter(PercentFormatter(decimals=0))
     ax.set_yticks(range(0, 101, 20))
     ax.set_ylabel(ylabel)
@@ -112,7 +112,7 @@ f.savefig(OUT / "09-asr-to-llm.png"); plt.close(f)
 M3 = ["BM25\n關鍵字", "向量\n語意", "混合\n採用"]
 f, ax = new(sub="相似案例比對：約 2/3 第一名就是正確手法",
             note="216 段詐騙對話，案例庫 467 篇，同一案例不算；話術特徵用資料標註。三種方法差距在誤差內（約 ±6 個百分點）。")
-grouped(ax, M3, [("第一名正確（n=216）", [62.5, 65.7, 65.3], [GREY, GREY, RED]), ("前三名有正確", [74.5, 71.8, 73.1], [LIGHT, LIGHT, SOFT])],
+grouped(ax, M3, [("第一名正確", [62.5, 65.7, 65.3], [GREY, GREY, RED]), ("前三名有正確", [74.5, 71.8, 73.1], [LIGHT, LIGHT, SOFT])],
         216, "比對正確率")
 f.savefig(OUT / "07-case-rag.png"); plt.close(f)
 

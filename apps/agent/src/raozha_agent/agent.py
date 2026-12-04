@@ -20,10 +20,10 @@ from raozha_common.observation import Finding, Observation, TurnContext
 from raozha_common.sop import SOP
 from raozha_common.sop import load as load_sop
 
+from .conv_rag import ConvIndex
 from .llm import LLMAnalyzer
 from .phrasing import Phraser
 from .providers import Anthropic, Bedrock, LLMError, OpenAICompatible, Provider, RateLimited
-from .conv_rag import ConvIndex
 from .rag import load_index
 from .retrieval import CaseIndex
 from .rules import RuleAnalyzer

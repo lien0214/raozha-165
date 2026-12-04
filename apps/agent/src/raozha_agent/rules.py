@@ -12,16 +12,16 @@ from raozha_common.catalog import BANNED_WORDS, RELATIONS
 from raozha_common.observation import Finding, Observation, Purpose, TurnContext
 
 CUSTOMER_DETECT: dict[str, str] = {
-    "AUTHORITY_CLAIM": r"檢察官|地檢署|警察|警官|法官|法院|調查局|書記官|檢警",
+    "AUTHORITY_CLAIM": r"檢察官|檢查官|地檢署|地見署|警察|警官|法官|法院|調查局|書記官|檢警",
     "SECRECY_REQUEST": r"不能(跟|和|告訴|讓)[^，。]{0,6}(講|說|知道)|不能講|不能說|不要(跟|告訴|讓)[^，。]{0,6}(家人|別人|兒子|女兒|孫|知道)|保密|偵查不公開",
-    "SAFE_ACCOUNT": r"監管帳戶|安全帳戶|保管帳戶|公證帳戶|監管",
+    "SAFE_ACCOUNT": r"監管帳戶|安全帳戶|保管帳戶|公證帳戶|監管|監關|監控帳戶|堅管",
     "PRE_WARNED": r"(銀行|行員)[^。]{0,8}(說|講)[^。]{0,6}(被騙|詐騙)|不要理(銀行|行員)",
     "URGENCY": r"今天一定|今天就要|馬上|立刻|三點前|來不及|不然[^。]{0,6}凍結|會被凍結",
     "CASH_HANDOVER": r"領(現金|出來)[^。]{0,10}(交給|拿給)|專人[^。]{0,4}(保管|來拿|來收|收)|派人[^。]{0,4}(來拿|來收)",
     "FAMILY_EMERGENCY": r"住院|出事|車禍|急用|急著用|周轉|週轉|病危",
     "NEW_PHONE": r"換(了)?(新)?(電話|號碼|手機)|新號碼",
     "ONLINE_ONLY": r"(網路|LINE|line|臉書|網上|交友)[^。]{0,6}(認識|朋友)|沒見過面|沒有見過",
-    "HIGH_RETURN": r"保證(獲利|賺)|穩賺|獲利[^。]{0,4}(成|倍)|老師[^。]{0,6}(報|明牌|帶)|內線",
+    "HIGH_RETURN": r"保證[^，。]{0,8}(獲利|賺)|穩賺|獲利[^。]{0,4}(成|倍)|老師[^。]{0,6}(報|明牌|帶)|內線",
 }
 PURPOSE_RX: dict[str, tuple[str, str]] = {
     "housing": ("買房", r"買房|房子|頭期款|購屋"),

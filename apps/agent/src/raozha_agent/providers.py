@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -122,6 +123,10 @@ class Anthropic:
         )
 
 
+_NO_TEMPERATURE = re.compile(r"claude-(haiku|sonnet|opus|fable)-5")  # 這一代不收 temperature（送了就 ValidationException）
+_THINKS = re.compile(r"claude-haiku-5-5")  # 預設會先思考；實測（2026-12-04）關掉後單句 4–5 秒 → 1–2 秒
+
+
 @dataclass
 class Bedrock:
     model_id: str
@@ -141,12 +146,22 @@ class Bedrock:
         client = self._client
         t0 = time.perf_counter()
 
+        cfg: dict = {"maxTokens": max_tokens}
+        if not _NO_TEMPERATURE.search(self.model_id):
+            cfg["temperature"] = 0
+        extra = (
+            {"additionalModelRequestFields": {"thinking": {"type": "disabled"}}}
+            if _THINKS.search(self.model_id)
+            else {}
+        )
+
         def call():
             return client.converse(
                 modelId=self.model_id,
                 system=[{"text": system}],
                 messages=[{"role": "user", "content": [{"text": user}]}],
-                inferenceConfig={"maxTokens": max_tokens, "temperature": 0},
+                inferenceConfig=cfg,
+                **extra,
             )
 
         try:

@@ -65,3 +65,21 @@ def test_bedrock_converse_and_client_reuse(monkeypatch):
     assert out[0].text == '{"ok": true}' and out[0].input_tokens == 12
     assert made == [("bedrock-runtime", "us-west-2")]  # 只建一次 client
     assert calls[0]["modelId"] == "us.anthropic.test" and calls[0]["inferenceConfig"]["maxTokens"] == 50
+
+
+def test_bedrock_claude_5_has_no_temperature(monkeypatch):
+    calls = []
+
+    class FakeClient:
+        def converse(self, **kw):
+            calls.append(kw)
+            return {"output": {"message": {"content": [{"reasoningContent": {}}, {"text": "{}"}]}}, "usage": {}}
+
+    fake = types.ModuleType("boto3")
+    fake.client = lambda name, region_name=None: FakeClient()
+    monkeypatch.setitem(sys.modules, "boto3", fake)
+    for m in ("us.anthropic.claude-haiku-5-5", "us.anthropic.claude-haiku-4-5-20251001-v1:0"):
+        assert asyncio.run(Bedrock(m).complete("s", "u")).text == "{}"
+    assert "temperature" not in calls[0]["inferenceConfig"]
+    assert calls[0]["additionalModelRequestFields"] == {"thinking": {"type": "disabled"}}
+    assert calls[1]["inferenceConfig"]["temperature"] == 0 and "additionalModelRequestFields" not in calls[1]

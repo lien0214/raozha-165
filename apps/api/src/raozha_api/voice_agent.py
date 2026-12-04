@@ -68,15 +68,62 @@ CASE = {
     "解除分期": "case.shop",
 }
 AFFECT = {"fear", "irritated", "sad", "confused", "angry"}
-YES = re.compile(r"好|可以|同意|對|是|嗯|沒問題|OK|ok|行")
-NO = re.compile(r"不要|不行|不同意|不用|不好|不是|沒有")
+NO = re.compile(r"不要|不行|不同意|不用|不好|不是|沒有|不可以|不對|毋是|毋通|毋愛|無愛")
+YES = re.compile(r"好|可以|同意|對|是|嗯|沒問題|OK|ok|行|著")
+# 句子裡有「是／對／好／行」但不是在回答：先拿掉再判斷
+NOT_ANSWER = re.compile(r"銀行|行員|對方|不好意思|還是|就是|但是|可是|老是|是誰|是不是|好像|好煩")
+QUESTION = re.compile(r"嗎|[？?]|是誰|什麼|為什麼|怎麼|啥")
+INSIST = re.compile(r"還是要|就是要|一定要轉|我要(轉|匯|領)|要辦|愛轉|欲轉|繼續")
 ACKS = ["ack.noted.2", "ack.ok.3", "ack.noted.1", "ack.ok.4", "ack.noted.4", "ack.ok.5"]
 # 客戶自己說不辦了（不管問到哪裡，都先複述確認）
-WITHDRAW = re.compile(r"不要轉|不轉了|不匯了|不要匯|取消|先不要|不辦了|算了")
+# 要有「轉／匯／領／辦」這類動作：「叫我先不要跟他爸爸說」不是取消
+WITHDRAW = re.compile(
+    r"(不要|不想|不會|先不|先不要|暫時不|毋|莫|無欲)(再)?(今天)?(給他|予伊)?(轉|匯|領|辦|寄)|不(轉|匯|領|辦|寄)了|取消|算了"
+)
+# 轉述別人的話、或是反過來說（不要取消）
+REPORTED = re.compile(
+    r"(他|她|伊|對方|老師|檢察官|警察|專員|助理|客服)[^，。]{0,4}(說|講|叫|要我|教)|不(要|能|想|可以)取消|毋通取消"
+)
+IDENTITY = re.compile(r"真人|機器人|你是誰|你是哪|你哪位|是AI|AI嗎|電腦嗎|你們?(是不是|該不會是)?(詐騙|騙)")
+HUMAN = re.compile(r"(找|叫|換|轉|接|要)(給)?(一個|你們)?(行員|真人|專人|人工|經理)")
+# 只有「沒有」：是在回答問題，不是決定取消（LLM 偶爾會誤判）
+BARE_NO = re.compile(r"^(沒有|沒|無|無啦|不知道)[啊啦喔。，]*$")
+# 沒有內容的回答（聽不懂、敷衍、不願說）：不算回答
+EMPTY = re.compile(
+    r"^(嗯+|啊+|喔+|哦+|蛤+|欸+|呃+|嘿+|就|那個|我?(也)?不(知道|清楚|曉得)|毋知|我?聽不(懂|清楚)|"
+    r"不用你管|不關你的事|不想(說|講)|你管|要用的)(欸|耶|啦|啊|呢|喔|了)*$"
+)
+
+
+def meaningless(text: str) -> bool:
+    t = re.sub(r"[\s，。、！？!?…~～.．]", "", text)
+    for _ in range(3):  # 「嗯…我不知道欸」「就…要用的」
+        n = re.sub(r"^(嗯+|啊+|呃+|喔+|就|那個|我)(?=.)", "", t)
+        if EMPTY.match(t) or n == t:
+            break
+        t = n
+    return not t or bool(EMPTY.match(t))
+
+
+def wants_withdraw(text: str) -> bool:
+    return any(WITHDRAW.search(c) and not REPORTED.search(c) for c in re.split(r"[，。；！？,;!?\s]+", text))
+
+
+def cancel_answer(text: str) -> bool | None:
+    """「您要取消，對嗎？」的回答：取消是不可逆的決定，聽不清楚就再問，不猜。"""
+    t = text.strip()
+    if INSIST.search(t):
+        return False
+    if wants_withdraw(t) and not re.match(r"(不是|不對|毋是)", t):
+        return True
+    return yes_no(t)
 
 
 def yes_no(text: str) -> bool | None:
     t = text.strip()
+    if QUESTION.search(t):  # 反問不是回答（「你是誰？」不能當成同意錄音）
+        return None
+    t = NOT_ANSWER.sub("", t)
     if NO.search(t):
         return False
     if YES.search(t):
@@ -102,6 +149,12 @@ class Planner:
     case_told: bool = False
     awaiting: str | None = None  # consent／cancel_confirm
     acks: int = 0
+    last_slot: str | None = None  # 剛問的那一項
+    missing: set[str] = field(default_factory=set)  # 問了但沒有得到內容的
+    skipped: bool = False  # 有沒問完的項目（demo 模式）
+    decides: int = 0  # 請客戶決定過幾次
+    confirms: int = 0
+    last_signal: str | None = None
     max_slots: int = 0  # demo 模式：AI 問完幾項資訊就進到案例說明（0 = 照 SOP 全部問完）
 
     def _pick(self, prefix: str) -> str | None:
@@ -115,6 +168,9 @@ class Planner:
                 p.lines.append(i)
                 self.used.add(i)
 
+    def filler(self) -> str:
+        return self._pick("filler.think") or "filler.think.1"
+
     # ---- 開場（還沒同意錄音）
     def opening(self) -> Plan:
         p = Plan()
@@ -125,9 +181,13 @@ class Planner:
 
     def consent_reply(self, text: str) -> Plan:
         p = Plan()
+        if HUMAN.search(text):
+            self._say(p, "step.handoff.go.1")
+            p.hangup = True
+            return p
         yn = yes_no(text)
         if yn is None:
-            self._say(p, "repair.yesno.1")
+            self._say(p, "open.ai.1" if IDENTITY.search(text) else None, "repair.yesno.1")
             return p
         self.awaiting = None
         p.cmds.append(("teller", "verbal_consent", {"yes": yn}))
@@ -150,24 +210,83 @@ class Planner:
         p = Plan()
         if S.phase != "sop":
             return p
+        changed = S.decision_signal != self.last_signal  # 這一句（規則或 LLM）才聽出來的決定
+        self.last_signal = S.decision_signal
+        if HUMAN.search(last_text):
+            return self._handoff(p, "step.handoff.go.1")
         if self.awaiting == "cancel_confirm":
-            yn = yes_no(last_text)
+            yn = cancel_answer(last_text)
             if yn is None:
+                self.confirms += 1
+                if self.confirms >= 2:
+                    return self._handoff(p, "guard.ai.1", "step.handoff.busy.2", "close.thanks.4")
                 self._say(p, "repair.yesno.1")
                 return p
             self.awaiting = None
             if yn:
                 return self._withdraw(p)
+            if INSIST.search(last_text):  # 還是要辦：AI 不能放行，交給行員
+                return self._handoff(p, "obj.ok.2", "close.thanks.4")
             self._say(p, "ack.ok.7", "close.decide.3", "step.hold.1")
             p.cmds.append(("teller", "decide", {"decision": "hold"}))
             return self._close(p, "held", "客戶在 AI 電話中決定先不辦，回家與家人討論")
-        if WITHDRAW.search(last_text) and not S.decision:
+        if not S.decision and (
+            wants_withdraw(last_text)
+            or (changed and S.decision_signal == "withdraw" and not BARE_NO.match(last_text.strip()))
+        ):
             self._say(p, "ack.ok.1", "step.cancel.confirm.1")
             self.awaiting = "cancel_confirm"
             return p
+        if IDENTITY.search(last_text):  # 先回答，再把同一題問一次
+            self._say(p, "open.ai.1")
+            if self.last_slot:
+                return self._ask_again(S, p, self.last_slot)
+            self._advance(S, p)
+            return p
+        if self.last_slot and meaningless(last_text):
+            self.seen_patterns.update(S.pattern_order)
+            self._say(p, self._pick("repair.again"))
+            return self._ask_again(S, p, self.last_slot)
+        self.missing.discard(self.last_slot or "")
+        self.last_slot = None
         self._react(S, p)
         self._advance(S, p)
         return p
+
+    def _ask_again(self, S: SS.State, p: Plan, slot: str) -> Plan:
+        """沒有得到回答：那一項改回未知，再問一次；問過兩次就略過並記住「沒問到」。"""
+        n = self.asked.get(slot, 0)
+        self.missing.add(slot)
+        if n < 2:
+            self.asked[slot] = n + 1
+            p.cmds.append(("teller", "slot", {"slot": slot, "st": "todo"}))
+            self._say(p, f"{ASK.get(slot)}.{n + 1}")
+            return p
+        p.lines = [i for i in p.lines if not i.startswith("repair.again")]  # 不再請他說第三次
+        p.cmds.append(("teller", "slot", {"slot": slot, "st": "skip"}))
+        self.last_slot = None
+        s2 = SS.Session(copy.deepcopy(S))
+        try:
+            s2.command("teller", "slot", {"slot": slot, "st": "skip"})
+        except SS.CommandError:
+            return p
+        self._say(p, "ack.ok.3")
+        self._advance(s2.S, p)
+        return p
+
+    def _handoff(self, p: Plan, *ids: str) -> Plan:
+        """交給行員：交易維持暫停，AI 不放行。"""
+        self._say(p, *ids)
+        p.hangup = True
+        return p
+
+    def _decide(self, p: Plan) -> None:
+        """請客戶決定：每次換一句，問了三次還沒有決定就交給行員。"""
+        self.decides += 1
+        if self.decides > 3:
+            self._handoff(p, "guard.ai.1", "step.handoff.busy.2", "close.thanks.4")
+        else:
+            self._say(p, ("close.decide.2", "close.decide.1", "close.decide.3")[self.decides - 1])
 
     def _react(self, S: SS.State, p: Plan) -> None:
         """先回應客戶剛說的：語氣 → 新出現的疑點 → 一般回應（一次只回一句，長輩一次聽不了太多）。"""
@@ -189,16 +308,17 @@ class Planner:
     def _advance(self, S: SS.State, p: Plan) -> None:
         i = SS.instr(S)
         if i["stage"] == "gather" and self.max_slots and len(self.asked) >= self.max_slots:
+            self.skipped = True
             p.cmds.append(("teller", "skip_rest", {}))  # demo：其餘資訊記為不適用（行員畫面看得到）
             return self._advance_after_skip(S, p)
         if i["stage"] == "gather":
             slot = i["slot"]
             n = self.asked.get(slot, 0)
             if n >= 2:  # 問了兩次還是不知道：記為不適用，往下
-                p.cmds.append(("teller", "slot", {"slot": slot, "st": "skip"}))
-                self.asked[slot] = 0
+                self._ask_again(S, p, slot)
                 return
             self.asked[slot] = n + 1
+            self.last_slot = slot
             prefix = ASK.get(slot)
             self._say(p, f"{prefix}.{n + 1}" if prefix else None)
             return
@@ -226,7 +346,7 @@ class Planner:
                 return
             # 問家人、165：AI 不代撥。先記為略過，請客戶決定（客戶要的話轉行員處理）
             p.cmds.append(("teller", "step", {"step": step, "result": "skip"}))
-            self._say(p, "close.decide.2")
+            self._decide(p)
             return
         # decide
         if S.decision_signal == "withdraw":
@@ -236,12 +356,18 @@ class Planner:
             self._say(p, "close.keep.1")
             p.cmds.append(("teller", "decide", {"decision": "hold"}))
             self._close(p, "held", "客戶在 AI 電話中決定先不辦")
-        elif S.decision_signal == "insist" or not SS.doubts(S):
-            # AI 不能放行：交給行員
-            self._say(p, "normal.ok.1" if not SS.doubts(S) else "obj.ok.2", "normal.handoff.1", "close.thanks.4")
-            p.hangup = True
+        elif not SS.doubts(S):
+            # AI 不能放行：交給行員。沒問到、沒問完就不能說「資料都確認好了」
+            if self.missing:
+                self._handoff(p, "guard.ai.1", "step.handoff.busy.2", "close.thanks.4")
+            elif self.skipped:
+                self._handoff(p, "close.release.1", "close.thanks.4")
+            else:
+                self._handoff(p, "normal.ok.1", "normal.handoff.1", "close.thanks.4")
+        elif S.decision_signal == "insist":
+            self._handoff(p, "obj.ok.2", "close.thanks.4")
         else:
-            self._say(p, "close.decide.1")
+            self._decide(p)
 
     def _advance_after_skip(self, S: SS.State, p: Plan) -> None:
         """skip_rest 還沒套用到 S：先在副本上套用，再決定下一句。"""
@@ -300,6 +426,8 @@ class VoiceAgent:
         self.task: asyncio.Task | None = None
         self.nudge: asyncio.Task | None = None  # 客戶太久沒回應 → 請他再說一次
         self.nudges = 0
+        self.heard: list[str] = []  # 還沒回應的客戶的話（等 LLM 時客戶可能又說了一句）
+        self.turn_no = 0
         self.last_voice = 0.0  # 客戶最後一次有聲音（monotonic 秒）
 
     @property
@@ -327,12 +455,38 @@ class VoiceAgent:
             return
         self._cancel_nudge()
         self.nudges = 0
+        self.heard.append(text)
+        self.turn_no += 1
+        mine = self.turn_no
         await asyncio.sleep(0.3)  # 等同一輪的規則理解、自動打勾都做完
+        await self._wait_understood(mine)
         S = self.state()
-        if S is not None:
-            await self._run(self.plan.next(S, text))
+        if S is None or mine != self.turn_no or self.call.state != "connected":  # 客戶又說了一句：由那一輪一起回應
+            return
+        said, self.heard = "，".join(self.heard), []
+        await self._run(self.plan.next(S, said))
+
+    FILL_S = 1.8  # LLM 比這久：先說一句墊句，客戶才不會以為斷線
+
+    async def _wait_understood(self, mine: int) -> None:
+        """hybrid：等 LLM 聽懂這一句再選句（逾時由 Agent.timeout_s 控制，會退回規則並解除等待）。"""
+        c = self.hub.counters.get(self.code)
+        s = c.session if c else None
+        start, filled = time.monotonic(), False
+        while s is not None and s.awaiting and mine == self.turn_no and self.call.state == "connected":
+            waited = time.monotonic() - start
+            if waited > 9:  # 保險：理解一直沒回來就用目前的狀態
+                log.warning("understanding did not return in time")
+                return
+            if waited > self.FILL_S and not filled:
+                filled = True
+                await self._speak([self.plan.filler()])
+            await asyncio.sleep(0.05)
 
     async def _run(self, p: Plan) -> None:
+        c = self.hub.counters.get(self.code)
+        if c and c.session:
+            c.session.ai_teller = True
         async with self.lock:
             for role, name, args in p.cmds:
                 if name == "close":

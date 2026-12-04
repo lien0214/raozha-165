@@ -1,5 +1,6 @@
 """AI 語音 agent 的選句邏輯（不需要音訊、資料庫）：經典情境「假檢察官要轉到監管帳戶」整條跑完。"""
 
+import asyncio
 import itertools
 
 import pytest
@@ -7,7 +8,7 @@ from test_session import CUSTOMER, MULE, txn
 
 from raozha_api import rules as R
 from raozha_api.session import Session
-from raozha_api.voice_agent import LINES, Planner
+from raozha_api.voice_agent import LINES, Planner, VoiceAgent, cancel_answer, meaningless, wants_withdraw
 
 
 @pytest.fixture(autouse=True)
@@ -84,3 +85,119 @@ def test_demo_mode_asks_few_slots_then_tells_case():
         s.command("customer", "say", {"text": text, "source": "phone"})
         run(s, p.next(s.S, text), said)
     assert s.S.phase == "closed" and s.S.txn_status == "cancelled"
+
+
+# ---- 2026-12-04 新情境測試找到的問題
+
+
+def talk(customer, max_slots=3, payee=MULE):
+    clock = itertools.count(1000, 5)
+    s = Session.start("SES-AI-t", "AI1", "S0001", CUSTOMER, txn(payee), [], clock=lambda: next(clock), channel="phone")
+    p, said = Planner(max_slots=max_slots), []
+    run(s, p.opening(), said)
+    run(s, p.consent_reply("好"), said)
+    run(s, p.first_question(s.S), said)
+    for text in customer:
+        s.command("customer", "say", {"text": text, "source": "phone"})
+        plan = p.next(s.S, text)
+        run(s, plan, said)
+        if plan.hangup or s.S.phase == "closed":
+            break
+    return s, said
+
+
+@pytest.mark.parametrize(
+    "text,want",
+    [
+        ("他叫我先不要跟他爸爸說", False),
+        ("他說先不要轉給別人", False),
+        ("你不要取消", False),
+        ("那我先不要匯好了", True),
+        ("先不要今天轉", True),
+        ("按呢喔…好啦我毋轉矣", True),
+        ("取消好了", True),
+        ("我莫寄矣", True),
+    ],
+)
+def test_withdraw_needs_the_customers_own_action(text, want):
+    assert wants_withdraw(text) is want
+
+
+@pytest.mark.parametrize(
+    "text,want",
+    [("對", True), ("著", True), ("沒有", False), ("我就是要轉", False), ("我還是要轉", False), ("你們銀行很煩", None)],
+)
+def test_cancel_confirmation_does_not_guess(text, want):
+    assert cancel_answer(text) is want
+
+
+def test_question_is_not_consent():
+    p = Planner()
+    p.opening()
+    plan = p.consent_reply("你是誰？")
+    assert not plan.cmds and "open.ai.1" in plan.lines and p.awaiting == "consent"
+
+
+@pytest.mark.parametrize("text", ["嗯", "啊？", "我不知道欸", "不用你管", "嗯…我不知道"])
+def test_meaningless(text):
+    assert meaningless(text)
+
+
+@pytest.mark.parametrize("text", ["朋友啦", "沒有", "我兒子", "不知道他叫什麼名字，網路上認識的"])
+def test_short_but_meaningful(text):
+    assert not meaningless(text)
+
+
+def test_no_answers_never_says_all_confirmed():
+    s, said = talk(["嗯", "啊？", "不知道", "嗯", "不用你管", "我不知道欸", "嗯", "啊"])
+    assert "normal.ok.1" not in said and "repair.again.1" in said and "step.handoff.busy.2" in said
+    assert s.S.txn_status == "pending"  # AI 沒有放行
+
+
+def test_demo_mode_does_not_claim_everything_is_confirmed():
+    _, said = talk(["要付房租", "房東的帳戶", "我自己要付的"])
+    assert "normal.ok.1" not in said and "close.release.1" in said
+
+
+@pytest.mark.parametrize("q", ["你是真人嗎？", "你們是不是詐騙集團啊？"])
+def test_identity_question_is_answered_and_asked_again(q):
+    _, said = talk([q])
+    assert said[-2:] == ["open.ai.1", "ask.purpose.2"]
+
+
+def test_decide_prompts_do_not_repeat():
+    s, said = talk(
+        ["檢察官要我轉到監管帳戶", "檢察官給的帳號", "三點前", "像", "這樣喔", "沒有", "是喔", "沒有", "沒有"]
+    )
+    asks = [i for i in said if i.startswith("close.decide")]
+    assert len(asks) == len(set(asks)) and s.S.txn_status == "pending"
+
+
+def test_asking_for_a_human_hands_off():
+    _, said = talk(["我要找真人"])
+    assert said[-1] == "step.handoff.go.1"
+
+
+def test_agent_waits_for_understanding(monkeypatch):
+    """hybrid：LLM 還沒回來就不選句；客戶接著又說，兩句一起回應。"""
+    from types import SimpleNamespace as NS
+
+    class Hub:
+        counters = {"AI1": NS(session=NS(S=None, awaiting={"u1"}, ai_teller=False))}
+
+    async def go():
+        a = VoiceAgent(Hub(), None, NS(code="AI1", state="connected"), None)
+        s = Hub.counters["AI1"].session
+        s.S = NS()
+        got = []
+        a.plan = NS(next=lambda S, t: got.append(t) or NS(lines=[], cmds=[], hangup=False))
+        t1 = asyncio.create_task(a.customer_turn("他說"))
+        await asyncio.sleep(0.5)
+        assert got == []
+        t2 = asyncio.create_task(a.customer_turn("要今天轉"))
+        await asyncio.sleep(0.5)
+        s.awaiting.clear()
+        await asyncio.gather(t1, t2)
+        assert got == ["他說，要今天轉"]
+
+    asyncio.run(go())

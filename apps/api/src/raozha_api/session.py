@@ -434,6 +434,7 @@ class Session:
         self.deep: list[TurnContext] = []  # 要交給 LLM 的句子（hub 取走、非同步分析，結果用 system_observe 送回）
         # hybrid：還在等 LLM 的客戶句子；這些句子的規則結果先不觸發開案提議（不寫入 events）
         self.awaiting: set[str] = set()
+        self.ai_teller = False  # AI 語音代替行員說話：那一端的話是句庫原句，規則就認得，不必送 LLM（省額度、不排隊）
         self.phrase_jobs: list[tuple[TurnContext, str, list[str]]] = []  # 要請 LLM 改寫的提問（hub 取走）
 
     # ---- event 產生
@@ -596,7 +597,7 @@ class Session:
             return
         ctx = self.turn_context(turn_id)
         self._apply(self.agent.quick(ctx))
-        if self.agent.wants_deep:
+        if self.agent.wants_deep and not (sp == "T" and self.ai_teller):
             self.deep.append(ctx)
             if self.agent.mode == "hybrid" and sp == "C":
                 self.awaiting.add(turn_id)

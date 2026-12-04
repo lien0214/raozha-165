@@ -186,7 +186,7 @@ def verify(ctx: TurnContext, data: dict) -> Observation:
 class LLMAnalyzer:
     name = "llm"
 
-    def __init__(self, provider: Provider, sop: SOP, use_schema: bool = True, max_tokens: int = 500):
+    def __init__(self, provider: Provider, sop: SOP, use_schema: bool = True, max_tokens: int = 800):
         self.provider = provider
         self.sop = sop
         self.use_schema = use_schema

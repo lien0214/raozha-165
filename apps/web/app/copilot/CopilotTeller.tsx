@@ -13,6 +13,7 @@ import {
   useCounter,
   useCounterCode,
 } from "@/lib/api";
+import { DEMO, DemoBar } from "@/lib/demo";
 import { useMic } from "@/lib/mic";
 import type {
   CustomerDetail,
@@ -102,6 +103,7 @@ export default function CopilotTeller() {
         {body}
       </main>
       <footer>展示用模擬資料・雷神訊號為模擬，尚未串接華南銀行系統</footer>
+      {DEMO && <DemoBar who="teller" />}
     </div>
   );
 }

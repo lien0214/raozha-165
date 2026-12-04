@@ -8,15 +8,35 @@ import { apiBase, counterCode, type Role } from "./api";
 
 export type MicState = "off" | "starting" | "on" | "error";
 
-export function useMic(role: Exclude<Role, "supervisor">, onError?: (msg: string) => void) {
+const DEMO = process.env.NEXT_PUBLIC_DEMO === "1";
+
+/* 展示模式（GitHub Pages）沒有 api：收音按鈕不做事 */
+function useDemoMic() {
+  return { state: "idle" as const, level: 0, start: () => {}, stop: () => {} };
+}
+
+export const useMic: typeof realUseMic = DEMO
+  ? (useDemoMic as never)
+  : realUseMic;
+
+function realUseMic(
+  role: Exclude<Role, "supervisor">,
+  onError?: (msg: string) => void,
+) {
   const [state, setState] = useState<MicState>("off");
   const [level, setLevel] = useState(0);
-  const parts = useRef<{ ctx?: AudioContext; stream?: MediaStream; ws?: WebSocket; node?: AudioWorkletNode }>({});
+  const parts = useRef<{
+    ctx?: AudioContext;
+    stream?: MediaStream;
+    ws?: WebSocket;
+    node?: AudioWorkletNode;
+  }>({});
 
   const stop = useCallback(() => {
     const p = parts.current;
     try {
-      if (p.ws?.readyState === WebSocket.OPEN) p.ws.send(JSON.stringify({ type: "end" }));
+      if (p.ws?.readyState === WebSocket.OPEN)
+        p.ws.send(JSON.stringify({ type: "end" }));
     } catch {}
     p.node?.disconnect();
     p.stream?.getTracks().forEach((t) => t.stop());
@@ -32,13 +52,20 @@ export function useMic(role: Exclude<Role, "supervisor">, onError?: (msg: string
     setState("starting");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
       });
       const ctx = new AudioContext();
       await ctx.audioWorklet.addModule("/pcm-worklet.js");
       const src = ctx.createMediaStreamSource(stream);
       const node = new AudioWorkletNode(ctx, "pcm-16k");
-      const ws = new WebSocket(`${apiBase().replace(/^http/, "ws")}/api/counters/${counterCode()}/audio?role=${role}`);
+      const ws = new WebSocket(
+        `${apiBase().replace(/^http/, "ws")}/api/counters/${counterCode()}/audio?role=${role}`,
+      );
       ws.binaryType = "arraybuffer";
       parts.current = { ctx, stream, ws, node };
       ws.onmessage = (e) => {

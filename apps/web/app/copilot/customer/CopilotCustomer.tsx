@@ -4,6 +4,7 @@
    客戶看得到的字不出現「詐騙」「被騙」（SOP 規定，避免客戶覺得被指控）。 */
 
 import { useCounter } from "@/lib/api";
+import { DEMO, DemoBar } from "@/lib/demo";
 import type { CustomerView } from "@/lib/types";
 
 export default function CopilotCustomer() {
@@ -171,6 +172,7 @@ export default function CopilotCustomer() {
       </div>
       <main>{h}</main>
       <footer>展示用模擬資料</footer>
+      {DEMO && <DemoBar who="customer" />}
     </div>
   );
 }

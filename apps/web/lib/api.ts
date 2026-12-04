@@ -3,6 +3,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DEMO, demoGet, demoPost, useDemoCounter } from "./demo";
 import type { Offer } from "./types";
 
 declare global {
@@ -35,12 +36,14 @@ export function useCounterCode(): string {
 }
 
 export async function getJSON<T>(path: string): Promise<T> {
+  if (DEMO) return demoGet<T>(path);
   const r = await fetch(`${apiBase()}${path}`, { cache: "no-store" });
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return r.json();
 }
 
 export async function postJSON<T>(path: string, body: unknown): Promise<T> {
+  if (DEMO) return demoPost<T>();
   const r = await fetch(`${apiBase()}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -64,16 +67,29 @@ export interface Toast {
 export type Role = "teller" | "customer" | "supervisor";
 export type Presence = Record<Role, number>;
 
-/* 連上櫃台：收 state、送指令、斷線自動重連 */
-export function useCounter<V>(role: Role, code?: string) {
+/* 連上櫃台：收 state、送指令、斷線自動重連（展示模式改播錄好的步驟） */
+export const useCounter: <V>(
+  role: Role,
+  code?: string,
+) => ReturnType<typeof realUseCounter<V>> = DEMO
+  ? (useDemoCounter as never)
+  : realUseCounter;
+
+function realUseCounter<V>(role: Role, code?: string) {
   const [view, setView] = useState<V | null>(null);
-  const [presence, setPresence] = useState<Presence>({ teller: 0, customer: 0, supervisor: 0 });
+  const [presence, setPresence] = useState<Presence>({
+    teller: 0,
+    customer: 0,
+    supervisor: 0,
+  });
   const [connected, setConnected] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [live, setLive] = useState<Partial<Record<Role, string>>>({});
   const [levels, setLevels] = useState<Partial<Record<Role, number>>>({});
   const [offer, setOffer] = useState<Offer | null>(null);
-  const decay = useRef<Partial<Record<Role, ReturnType<typeof setTimeout>>>>({});
+  const decay = useRef<Partial<Record<Role, ReturnType<typeof setTimeout>>>>(
+    {},
+  );
   const ws = useRef<WebSocket | null>(null);
   const seq = useRef(0);
 
@@ -104,7 +120,10 @@ export function useCounter<V>(role: Role, code?: string) {
           const r = m.role as Role;
           setLevels((l) => ({ ...l, [r]: m.v }));
           clearTimeout(decay.current[r]);
-          decay.current[r] = setTimeout(() => setLevels((l) => ({ ...l, [r]: 0 })), 400);
+          decay.current[r] = setTimeout(
+            () => setLevels((l) => ({ ...l, [r]: 0 })),
+            400,
+          );
         } else if (m.type === "error") {
           pushToast(`無法執行：${m.msg}`);
         }
@@ -123,15 +142,29 @@ export function useCounter<V>(role: Role, code?: string) {
   }, [role, code, pushToast]);
 
   const send = useCallback((cmd: string, args?: Record<string, unknown>) => {
-    if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ cmd, args: args ?? {} }));
+    if (ws.current?.readyState === WebSocket.OPEN)
+      ws.current.send(JSON.stringify({ cmd, args: args ?? {} }));
   }, []);
 
-  return { view, presence, connected, toasts, send, pushToast, live, levels, offer };
+  return {
+    view,
+    presence,
+    connected,
+    toasts,
+    send,
+    pushToast,
+    live,
+    levels,
+    offer,
+  };
 }
 
 export function hhmmss(t: number): string {
   const d = new Date(t * 1000);
-  return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
+  return [d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
 }
 export const hhmm = (t: number) => hhmmss(t).slice(0, 5);
-export const money = (n: number) => `NT$ ${Math.round(n).toLocaleString("en-US")}`;
+export const money = (n: number) =>
+  `NT$ ${Math.round(n).toLocaleString("en-US")}`;

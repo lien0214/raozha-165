@@ -30,3 +30,6 @@ var/
 
 # 本機的 port 與連結（範本：config-example.yaml）
 /config.yaml
+
+# 圖表字型（從本機字型轉出，太大不進 git）
+eval/charts/fonts/

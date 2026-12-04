@@ -5,99 +5,202 @@
 <meta name="viewport" content="width=1600">
 <title>雷神副駕系統架構</title>
 <style>
-/* VOICE work: architecture slide, 1600×900 fixed canvas
-   IDEA the counter on the left, AWS in the middle, the bank's risk model on the right
-   PICTURE boxes on a fixed canvas, numbered red arrows in one SVG layer
-   COLOUR white, ink #141a26, bank red #cc2b25, soft red #fdf1f0, grey line #cfd4dc
-   TYPE system sans (PingFang TC / Noto Sans TC)
-   LAYOUT three columns; numbers follow the data flow ① to ⑤ */
-:root{color-scheme:light;--ink:#141a26;--red:#cc2b25;--soft:#fdf1f0;--line:#cfd4dc;--mute:#5b6475;--chip:#f1f3f6}
+/* Architecture slide, fixed 1600×900 canvas.
+   Layout: Counter (left) · AWS private boundary (middle) · Thunder risk model (right).
+   Rules: 4px grid; radii 16 (containers) / 10 (cards); strokes 1.5 (boxes) / 3 (flows);
+   one accent (bank red) for the numbered anti-fraud flow ①–⑤ only; grey for model links.
+   Every flow is a straight or elbow line that ends on a box edge; labels sit in open gutters. */
+:root{color-scheme:light;--ink:#141a26;--red:#cc2b25;--tint:#fff6f5;--line:#d5dae2;--mute:#5b6475;--soft:#f5f7fa;--grey:#7a8394}
 *{box-sizing:border-box}
 html,body{margin:0;background:#fff}
-.c{position:relative;width:1600px;height:900px;margin:0 auto;font-family:-apple-system,"PingFang TC","Noto Sans TC",system-ui,sans-serif;color:var(--ink)}
-.box{position:absolute;border:2px solid var(--ink);border-radius:20px;background:#fff}
-.box>h2{margin:0;font-size:26px;font-weight:800;display:flex;align-items:baseline;gap:10px}
-.box>h2 small{font-size:18px;font-weight:500;color:var(--mute)}
-.chip{position:absolute;background:var(--chip);border:1.5px solid var(--line);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:20px;font-weight:700;line-height:1.3}
-.chip small{font-size:16px;font-weight:500;color:var(--mute)}
-.lbl{position:absolute;color:var(--red);font-weight:800;font-size:20px;line-height:1.35;background:#fff;padding:0 4px}
-.lbl.plain{color:var(--ink);font-weight:600;font-size:17px}
-.dev{position:absolute;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-size:24px;font-weight:800;line-height:1.25}
-.dev small{display:block;font-size:17px;font-weight:500;color:var(--mute)}
-svg.arrows{position:absolute;inset:0;pointer-events:none}
+.c{position:relative;width:1600px;height:900px;margin:0 auto;overflow:hidden;font-family:-apple-system,"PingFang TC","Noto Sans TC",system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+.abs{position:absolute}
+/* containers */
+.zone{position:absolute;border:1.5px solid #b9c0cc;border-radius:16px;background:#fff;z-index:1}
+.zone.aws{border:2px dashed #8a93a3;background:#fbfcfd}
+.zone.grp{border-color:#c6ccd6;background:#fff}
+.zone.core{border:2px solid var(--red);background:var(--tint)}
+.zh{position:absolute;z-index:4;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.zh b{font-size:24px;font-weight:800;letter-spacing:.01em}
+.zh i{font-style:normal;font-size:17px;font-weight:500;color:var(--mute)}
+.zh.sm b{font-size:21px}
+.tag{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:13px;background:#eef1f5;color:#3b4456;font-size:16px;font-weight:600}
+/* cards */
+.card{position:absolute;z-index:3;background:#fff;border:1.5px solid var(--line);border-radius:10px;display:flex;align-items:center;gap:14px;padding:0 16px}
+.card .t{font-size:20px;font-weight:700;line-height:1.25;white-space:nowrap}
+.card .s{font-size:16px;font-weight:500;color:var(--mute);line-height:1.4;margin-top:2px}
+.card.focus{border:2px solid var(--ink)}
+.card.col{flex-direction:column;justify-content:center;text-align:center;gap:8px;padding:0 10px}
+.ic{flex:none;width:40px;height:40px;border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:center}
+.ic svg{width:24px;height:24px;fill:none;stroke:var(--ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dev .ic{width:48px;height:48px;border-radius:12px}
+.card.dev{gap:8px}
+.dev .ic svg{width:28px;height:28px}
+.card.dev .t{font-size:22px}
+/* flow labels */
+svg.flows{position:absolute;inset:0;z-index:2;pointer-events:none}
+.fl{position:absolute;z-index:4;display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:18px;font-weight:800;color:var(--red);line-height:24px}
+.n{flex:none;width:24px;height:24px;border-radius:12px;background:var(--red);color:#fff;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.fd{position:absolute;z-index:4;font-size:16px;font-weight:500;color:#3b4456;line-height:22px}
+.gl{position:absolute;z-index:4;font-size:16px;font-weight:700;color:#3b4456;line-height:22px;text-align:center}
+.gl span{display:block;font-weight:500;color:var(--mute)}
+/* footer */
+.foot{position:absolute;left:32px;right:32px;top:836px;height:40px;display:flex;align-items:center;justify-content:space-between}
+.lg{display:flex;align-items:center;gap:28px;font-size:16px;color:#3b4456;font-weight:500}
+.lg>div{display:flex;align-items:center;gap:8px}
 </style>
 </head>
 <body>
 <div class="c">
-  <div style="position:absolute;left:40px;top:22px;display:flex;align-items:baseline;gap:22px">
-    <div style="font-size:44px;font-weight:900;letter-spacing:-.01em">雷神副駕 Thor Copilot</div>
-    <div style="font-size:24px;font-weight:700">銀行臨櫃防詐助理系統架構 <span style="font-weight:500;color:var(--mute)">Bank-counter anti-fraud assistant</span></div>
+
+  <!-- ===== Header ===== -->
+  <div class="abs" style="left:32px;top:30px;width:6px;height:68px;border-radius:3px;background:var(--red)"></div>
+  <div class="abs" style="left:52px;top:22px;font-size:40px;font-weight:900;letter-spacing:-.01em;line-height:48px">雷神副駕 Thor Copilot</div>
+  <div class="abs" style="left:54px;top:72px;font-size:21px;font-weight:600;line-height:28px;color:#2a3140">銀行臨櫃防詐助理系統架構 <span style="font-weight:500;color:var(--mute)">· Bank-counter anti-fraud assistant</span></div>
+
+  <!-- ===== Containers ===== -->
+  <div class="zone" style="left:32px;top:124px;width:220px;height:688px"></div>
+  <div class="zone aws" style="left:420px;top:124px;width:860px;height:688px"></div>
+  <div class="zone grp" style="left:444px;top:184px;width:520px;height:200px"></div>
+  <div class="zone grp" style="left:988px;top:184px;width:268px;height:200px"></div>
+  <div class="zone core" style="left:444px;top:448px;width:812px;height:340px"></div>
+  <div class="zone" style="left:1380px;top:124px;width:188px;height:688px"></div>
+
+  <!-- container headers -->
+  <div class="zh" style="left:52px;top:140px"><b>臨櫃</b><i>Counter</i></div>
+
+  <div class="zh" style="left:444px;top:138px">
+    <svg width="30" height="22" viewBox="0 0 30 22" fill="none" stroke="#141a26" stroke-width="1.8" stroke-linejoin="round"><path d="M8 20h15a6 6 0 0 0 .6-12A8 8 0 0 0 8.3 6.5 6.8 6.8 0 0 0 8 20z"/></svg>
+    <b>AWS</b><span class="tag">us-west-2</span>
+  </div>
+  <div class="zh" style="right:344px;top:142px;font-size:16px;font-weight:600;color:#3b4456">
+    <svg width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="#3b4456" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="9" width="14" height="10" rx="2"/><path d="M5 9V6a4 4 0 0 1 8 0v3"/></svg>
+    不對外公開・只能經 SSM 連線
   </div>
 
-  <div class="box" style="left:30px;top:110px;width:250px;height:720px;padding:18px 20px"><h2>臨櫃 <small>Counter</small></h2></div>
-  <div class="dev" style="left:40px;top:175px;width:230px">
-    <svg width="44" height="60" viewBox="0 0 44 60"><rect x="12" y="2" width="20" height="34" rx="10" fill="#cc2b25"/><path d="M4 28a18 18 0 0 0 36 0M22 46v12" fill="none" stroke="#141a26" stroke-width="4" stroke-linecap="round"/></svg>
-    <div>收音<small>客戶同意後才錄音</small></div>
-  </div>
-  <div class="dev" style="left:40px;top:370px;width:230px">
-    <svg width="120" height="86" viewBox="0 0 120 86"><rect x="12" y="6" width="96" height="62" rx="6" fill="#fff" stroke="#141a26" stroke-width="4"/><rect x="2" y="70" width="116" height="10" rx="4" fill="#141a26"/><rect x="34" y="22" width="52" height="30" rx="4" fill="#cc2b25"/></svg>
-    <div>行員端<small>Teller copilot</small></div>
-  </div>
-  <div class="dev" style="left:40px;top:610px;width:230px">
-    <svg width="120" height="80" viewBox="0 0 120 80"><rect x="6" y="6" width="108" height="68" rx="8" fill="#fff" stroke="#141a26" stroke-width="4"/><path d="M38 52 52 26l14 26z" fill="none" stroke="#cc2b25" stroke-width="4" stroke-linejoin="round"/><path d="M74 32h28M74 42h28M74 52h20" stroke="#141a26" stroke-width="4" stroke-linecap="round"/></svg>
-    <div>客戶螢幕<small>Customer display</small></div>
+  <div class="zh sm" style="left:464px;top:196px"><b>模型服務</b><i>Model host · EC2</i></div>
+  <div class="zh sm" style="left:1008px;top:196px"><b>SageMaker</b><i>GPU</i></div>
+  <div class="zh" style="left:468px;top:460px"><b style="color:var(--red)">雷神副駕服務</b><i style="color:#9c2a24">Copilot API · EC2</i></div>
+
+  <div class="abs" style="left:1400px;top:140px;z-index:4;line-height:1.3">
+    <div style="font-size:24px;font-weight:800">雷神模型</div>
+    <div style="font-size:16px;color:var(--mute);font-weight:500">Thunder risk model</div>
+    <div class="tag" style="margin-top:10px">銀行既有模型</div>
   </div>
 
-  <div class="box" style="left:420px;top:110px;width:860px;height:720px;padding:18px 24px"><h2>AWS (us-west-2) <small>不對外公開，只能經 SSM 連線</small></h2></div>
-  <div class="box" style="left:450px;top:170px;width:490px;height:200px;padding:14px 18px;border-width:1.5px"><h2 style="font-size:22px">模型服務 <small>Model host (EC2)</small></h2></div>
-  <div class="chip" style="left:466px;top:222px;width:146px;height:128px">切句<small>VAD</small></div>
-  <div class="chip" style="left:622px;top:222px;width:146px;height:128px">bge-m3<small>RAG 向量</small></div>
-  <div class="chip" style="left:778px;top:222px;width:146px;height:128px;font-size:18px">emotion2vec+<small>聲音情緒（參考）</small></div>
-  <div class="box" style="left:970px;top:170px;width:285px;height:200px;padding:14px 18px;border-width:1.5px"><h2 style="font-size:22px">SageMaker GPU</h2></div>
-  <div class="chip" style="left:988px;top:222px;width:249px;height:128px;font-size:24px">Breeze-ASR-26<small style="font-size:18px">國台語語音辨識</small></div>
-
-  <div class="box" style="left:450px;top:430px;width:805px;height:375px;padding:14px 18px;background:var(--soft);border-color:var(--red)"><h2 style="font-size:24px;color:var(--red)">雷神副駕服務 <small style="color:var(--red)">Copilot API (EC2)</small></h2></div>
-  <div class="chip" style="left:470px;top:482px;width:290px;height:82px;background:#fff">防詐 SOP 引擎<small>問什麼、問到哪</small></div>
-  <div class="chip" style="left:470px;top:578px;width:290px;height:82px;background:#fff">Guardrails<small>引文核對・白名單・失敗退回規則</small></div>
-  <div class="chip" style="left:470px;top:674px;width:290px;height:110px;background:#fff">工具 Tools<small>交易習慣・給客戶看案例<br>打給家人・打 165（行員核准）</small></div>
-  <div class="chip" style="left:915px;top:482px;width:320px;height:130px;background:#fff;border:2px solid var(--red);font-size:22px;color:var(--red)">Amazon Bedrock<br>Claude Haiku 5.5<small>理解話術・改寫下一句</small></div>
-  <div class="chip" style="left:915px;top:660px;width:320px;height:124px;background:#fff">PostgreSQL＋pgvector<small>事件紀錄（只新增）・案例向量</small></div>
-
-  <div class="box" style="left:1350px;top:110px;width:220px;height:720px;padding:18px 16px">
-    <h2 style="font-size:24px">雷神模型</h2><div style="font-size:16px;color:var(--mute)">Thunder risk model</div>
+  <!-- ===== Counter devices ===== -->
+  <div class="card col dev" style="left:52px;top:198px;width:180px;height:128px">
+    <div class="ic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg></div>
+    <div><div class="t">收音</div><div class="s">客戶同意後才錄音</div></div>
   </div>
-  <div class="dev" style="left:1360px;top:330px;width:200px">
-    <svg width="110" height="90" viewBox="0 0 110 90"><rect x="5" y="5" width="100" height="64" rx="6" fill="#fff" stroke="#141a26" stroke-width="4"/><path d="M45 74h20M38 84h34" stroke="#141a26" stroke-width="4" stroke-linecap="round"/><rect x="20" y="42" width="12" height="18" fill="#cc2b25"/><rect x="38" y="32" width="12" height="28" fill="#cc2b25"/><rect x="56" y="22" width="12" height="38" fill="#cc2b25"/><path d="M84 14 74 36h10l-6 20" fill="none" stroke="#cc2b25" stroke-width="4" stroke-linejoin="round"/></svg>
-    <div>交易風險<small>看交易：誰需要關懷</small></div>
+  <div class="card col dev" style="left:52px;top:468px;width:180px;height:128px">
+    <div class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/><path d="M8 9.5h8M8 12.5h5"/></svg></div>
+    <div><div class="t">行員端</div><div class="s">Teller copilot</div></div>
+  </div>
+  <div class="card col dev" style="left:52px;top:660px;width:180px;height:128px">
+    <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M9 21h6M12 17v4"/><circle cx="9" cy="9.5" r="2"/><path d="M6 14a3 3 0 0 1 6 0M14 9h4M14 12h3"/></svg></div>
+    <div><div class="t">客戶螢幕</div><div class="s">Customer display</div></div>
   </div>
 
-  <svg class="arrows" viewBox="0 0 1600 900">
-    <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#cc2b25"/></marker></defs>
-    <g fill="none" stroke="#cc2b25" stroke-width="3.5" marker-end="url(#a)">
-      <path d="M200 225 H380 V286 H464"/>
-      <path d="M924 286 H986"/>
-      <path d="M1112 350 V428"/>
-      <path d="M762 538 H913"/>
-      <path d="M913 588 H764"/>
-      <path d="M762 712 H913"/>
-      <path d="M913 760 H764"/>
-      <path d="M468 520 H437 V430 H245"/>
-      <path d="M468 760 H437 V660 H245"/>
-      <path d="M1348 560 H1257"/>
-      <path d="M1257 700 H1348"/>
+  <!-- ===== Model host ===== -->
+  <div class="card focus" style="left:460px;top:232px;width:488px;height:60px">
+    <div class="ic" style="width:36px;height:36px"><svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2M21 12h0"/></svg></div>
+    <div class="t">切句 <span style="font-weight:500;color:var(--mute);font-size:17px">VAD</span></div>
+  </div>
+  <div class="card" style="left:460px;top:304px;width:236px;height:64px">
+    <div class="ic" style="width:36px;height:36px"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="8" cy="18" r="2"/><circle cx="17" cy="17" r="2"/><path d="M8 6.5l8 1.2M7.3 8l.5 8M10 17.8l5-.6M17.7 10l-.5 5"/></svg></div>
+    <div><div class="t" style="font-size:19px">bge-m3</div><div class="s" style="margin-top:0">RAG 向量</div></div>
+  </div>
+  <div class="card" style="left:712px;top:304px;width:236px;height:64px">
+    <div class="ic" style="width:36px;height:36px"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg></div>
+    <div><div class="t" style="font-size:19px">emotion2vec+</div><div class="s" style="margin-top:0">聲音情緒（參考）</div></div>
+  </div>
+
+  <!-- ===== SageMaker ===== -->
+  <div class="card focus" style="left:1004px;top:232px;width:236px;height:136px;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px">
+    <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></div>
+    <div><div class="t" style="font-size:22px">Breeze-ASR-26</div><div class="s">國台語語音辨識</div></div>
+  </div>
+
+  <!-- ===== Copilot API ===== -->
+  <div class="card" style="left:468px;top:500px;width:312px;height:64px">
+    <div class="ic"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.3 1.3L7 5M3.5 12l1.3 1.3L7 11M3.5 18l1.3 1.3L7 17"/></svg></div>
+    <div><div class="t">防詐 SOP 引擎</div><div class="s" style="margin-top:0">問什麼、問到哪</div></div>
+  </div>
+  <div class="card" style="left:468px;top:576px;width:312px;height:92px">
+    <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.4-4.6"/></svg></div>
+    <div><div class="t">Guardrails</div><div class="s">引文須出現在客戶原句<br>白名單・失敗退回規則</div></div>
+  </div>
+  <div class="card" style="left:468px;top:680px;width:312px;height:92px">
+    <div class="ic"><svg viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5.3 5L4 16.7 7.3 20l5.2-5.2a4 4 0 0 0 5-5.3l-2.4 2.4-2.4-.6-.6-2.4z"/></svg></div>
+    <div><div class="t">工具 Tools</div><div class="s">交易習慣・給客戶看案例<br>打給家人・打 165（行員核准）</div></div>
+  </div>
+  <div class="card focus" style="left:932px;top:500px;width:300px;height:124px">
+    <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg></div>
+    <div><div class="s" style="margin:0;font-weight:600;color:#3b4456">Amazon Bedrock</div><div class="t" style="font-size:22px">Claude Haiku 5.5</div><div class="s">理解話術・改寫下一句</div></div>
+  </div>
+  <div class="card" style="left:932px;top:672px;width:300px;height:100px">
+    <div class="ic"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg></div>
+    <div><div class="t" style="font-size:19px">PostgreSQL＋pgvector</div><div class="s">事件紀錄（只新增）<br>案例向量</div></div>
+  </div>
+
+  <!-- ===== Thunder ===== -->
+  <div class="card col" style="left:1396px;top:520px;width:156px;height:240px">
+    <div class="ic" style="width:56px;height:56px;border-radius:14px"><svg viewBox="0 0 24 24" style="width:32px;height:32px"><path d="M3 20h18"/><path d="M6 20v-5M10 20v-8M14 20v-6"/><path d="M19 3l-2.5 5h3L17 14"/></svg></div>
+    <div><div class="t" style="font-size:22px">交易風險</div><div class="s">看交易：<br>誰需要關懷</div></div>
+  </div>
+
+  <!-- ===== Flows (drawn above containers, below cards) ===== -->
+  <svg class="flows" viewBox="0 0 1600 900">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#cc2b25"/></marker>
+      <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6475"/></marker>
+    </defs>
+    <g fill="none" stroke="#cc2b25" stroke-width="3" marker-end="url(#ar)">
+      <path d="M232 262H458"/>            <!-- ① mic → VAD -->
+      <path d="M948 262H1002"/>           <!-- ① VAD → Breeze -->
+      <path d="M1122 368V446"/>           <!-- ① text → Copilot -->
+      <path d="M780 532H930"/>            <!-- ② → Bedrock -->
+      <path d="M932 604H782"/>            <!-- ② ← Bedrock -->
+      <path d="M780 700H930"/>            <!-- ③ → pgvector -->
+      <path d="M932 752H782"/>            <!-- ③ ← pgvector -->
+      <path d="M444 532H234"/>            <!-- ④ Copilot → teller -->
+      <path d="M444 724H234"/>            <!-- ⑤ Copilot → customer display -->
+    </g>
+    <g fill="none" stroke="#5b6475" stroke-width="3" marker-end="url(#ag)">
+      <path d="M1396 568H1258"/>          <!-- Thunder → Copilot -->
+      <path d="M1256 712H1394"/>          <!-- Copilot → Thunder -->
     </g>
   </svg>
-  <div class="lbl" style="left:292px;top:190px;font-size:18px">① 語音</div>
-  <div class="lbl" style="left:940px;top:384px;font-size:19px">① 轉成文字</div>
-  <div class="lbl" style="left:778px;top:500px;font-size:19px">② 理解話術</div>
-  <div class="lbl" style="left:778px;top:674px;font-size:19px">③ RAG 檢索</div>
-  <div class="lbl plain" style="left:772px;top:768px;font-size:15px">BM25＋向量・RRF</div>
-  <div class="lbl" style="left:282px;top:446px;font-size:17px;width:148px">④ 建議下一句<br><span style="font-weight:600;color:var(--ink);font-size:15px">可疑話術・相似案例</span></div>
-  <div class="lbl" style="left:282px;top:676px;font-size:17px;width:148px">⑤ 行員核准<br><span style="font-weight:600;color:var(--ink);font-size:15px">案例提醒・撥號</span></div>
-  <div class="lbl" style="left:1268px;top:510px;font-size:16px;width:80px;text-align:center">高風險<br>觸發</div>
-  <div class="lbl" style="left:1268px;top:708px;font-size:16px;width:80px;text-align:center">回寫<br>標籤</div>
 
-  <div style="position:absolute;left:0;right:0;top:850px;text-align:center;font-size:20px;font-weight:700">模擬資料・AI 只給建議，不放行交易 <span style="font-weight:500;color:var(--mute)">AI suggests, teller decides</span></div>
+  <!-- flow labels -->
+  <div class="fl" style="left:268px;top:230px"><span class="n">1</span>語音</div>
+  <div class="fl" style="left:1004px;top:396px"><span class="n">1</span>轉成文字</div>
+  <div class="fl" style="left:804px;top:500px"><span class="n">2</span>理解話術</div>
+  <div class="fl" style="left:804px;top:668px"><span class="n">3</span>RAG 檢索</div>
+  <div class="fd" style="left:780px;top:715px;width:152px;text-align:center">BM25+向量・RRF</div>
+
+  <div class="fl" style="left:268px;top:500px"><span class="n">4</span>建議下一句</div>
+  <div class="fd" style="left:268px;top:542px">下一題・可疑話術<br>相似案例</div>
+  <div class="fl" style="left:268px;top:692px"><span class="n">5</span>行員核准後</div>
+  <div class="fd" style="left:268px;top:734px">案例提醒<br>撥給家人／165</div>
+
+  <div class="gl" style="left:1284px;top:540px;width:92px">高風險觸發</div>
+  <div class="gl" style="left:1284px;top:684px;width:92px">回寫標籤</div>
+  <div class="gl" style="left:1284px;top:722px;width:92px"><span>攔阻／誤警</span></div>
+
+  <!-- ===== Footer ===== -->
+  <div class="foot">
+    <div style="display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700">
+      <svg width="22" height="24" viewBox="0 0 24 24" fill="none" stroke="#141a26" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.4-4.6"/></svg>
+      模擬資料・AI 只給建議，不放行交易 <span style="font-weight:500;color:var(--mute)">AI suggests, teller decides</span>
+    </div>
+    <div class="lg">
+      <div><svg width="40" height="12"><path d="M2 6H32" stroke="#cc2b25" stroke-width="3"/><path d="M30 1L39 6L30 11z" fill="#cc2b25"/></svg>防詐資料流 <span class="n" style="width:20px;height:20px;font-size:13px">1</span>–<span class="n" style="width:20px;height:20px;font-size:13px">5</span></div>
+      <div><svg width="40" height="12"><path d="M2 6H32" stroke="#5b6475" stroke-width="3"/><path d="M30 1L39 6L30 11z" fill="#5b6475"/></svg>雷神模型連動</div>
+      <div><svg width="32" height="20"><rect x="1" y="1" width="30" height="18" rx="5" fill="#fbfcfd" stroke="#8a93a3" stroke-width="2" stroke-dasharray="5 4"/></svg>不對外公開區</div>
+    </div>
+  </div>
 </div>
 </body>
 </html>

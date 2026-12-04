@@ -143,7 +143,7 @@ related: [40-scenarios/demo-script.md, 50-architecture/rag.md, 50-architecture/v
 
 ## 效能圖（簡報可直接用）
 
-1920×1080 PNG，沒有標題（簡報上自己下）。產生腳本：`eval/charts/make_charts.py`；每張圖底部有資料來源。
+1280×1080 PNG（投影片左側 2/3），沒有標題（簡報上自己下）。產生腳本：`eval/charts/make_charts.py`；每張圖底部有資料來源。
 
 ### 亮點 1：語音辨識後，LLM 仍抓到 95% 以上的話術
 ![語音辨識後 LLM 判斷話術](../assets/charts/09-asr-to-llm.png)
@@ -152,7 +152,8 @@ related: [40-scenarios/demo-script.md, 50-architecture/rag.md, 50-architecture/v
 ![正常對話誤跳案例卡](../assets/charts/10-false-card.png)
 
 ### 相似案例 RAG：300 段對話（BM25 vs 向量 vs 混合）
-![相似案例 RAG](../assets/charts/07-case-rag.png)
+![第一名手法類型正確](../assets/charts/07a-case-rag-top1.png)
+![前三名有正確類型](../assets/charts/07b-case-rag-top3.png)
 
 ### 話術特徵抓得準，案例卡才會出現
 ![話術特徵的影響](../assets/charts/08-features-matter.png)
@@ -161,7 +162,8 @@ related: [40-scenarios/demo-script.md, 50-architecture/rag.md, 50-architecture/v
 ![聽懂話術](../assets/charts/03-understanding.png)
 
 ### 對話 RAG（類似對話，983 句）
-![對話 RAG](../assets/charts/05-rag.png)
+![判對詐騙／正常](../assets/charts/05a-conv-rag-judge.png)
+![話術特徵有重疊](../assets/charts/05b-conv-rag-features.png)
 
 ### 修正 agent 流程前後（AI 電話，備用頁）
 ![修正 agent 流程後](../assets/charts/04-agent-fix.png)

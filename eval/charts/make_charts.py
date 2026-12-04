@@ -42,8 +42,8 @@ def load_fonts() -> str:
 
 
 plt.rcParams.update({
-    "font.family": load_fonts(), "font.size": 22,
-    "axes.labelsize": 24, "xtick.labelsize": 21, "ytick.labelsize": 20, "legend.fontsize": 20,
+    "font.family": load_fonts(), "font.size": 30,
+    "axes.labelsize": 32, "xtick.labelsize": 30, "ytick.labelsize": 26, "legend.fontsize": 26,
     "axes.spines.top": False, "axes.spines.right": False,
     "axes.grid": True, "axes.grid.axis": "y", "grid.color": "#e3e6eb", "grid.linewidth": 1, "axes.axisbelow": True,
     "axes.edgecolor": "#8a909b", "axes.linewidth": 1.2,
@@ -51,7 +51,7 @@ plt.rcParams.update({
 RED, SOFT, GREY, LIGHT, INK, MUTE = "#cc2b25", "#eba5a2", "#8a909b", "#cfd3da", "#141a26", "#5b6475"
 
 
-def lines(note: str, width: int = 40) -> list[str]:
+def lines(note: str, width: int = 30) -> list[str]:
     """照「，；。」斷句再組成每行 ≤ width 字（中文不能照空格斷）。"""
     import re
 
@@ -67,16 +67,16 @@ def lines(note: str, width: int = 40) -> list[str]:
 def new(note: str):
     """投影片左側 2/3（16:9 的 2/3 寬 → 約 1280×1080）。註解自動換行。"""
     f, ax = plt.subplots(figsize=(10.667, 9), dpi=120)
-    f.subplots_adjust(left=0.15, right=0.97, top=0.93, bottom=0.24)
-    f.text(0.04, 0.025, "\n".join(lines(note)), fontsize=15, color=MUTE, va="bottom")
+    f.subplots_adjust(left=0.17, right=0.97, top=0.92, bottom=0.3)
+    f.text(0.04, 0.025, "\n".join(lines(note)), fontsize=20, color=MUTE, va="bottom")
     return f, ax
 
 
-def bars(ax, labels, vals, ns, colors, ylabel, ymax=110):
+def bars(ax, labels, vals, ns, colors, ylabel, ymax=128):
     """單一數列：x 軸標籤附上 n，柱子上標數值。"""
     x = np.arange(len(labels))
     b = ax.bar(x, vals, width=0.55, color=colors)
-    ax.bar_label(b, labels=[f"{v:.1f}%\n({n})" for v, n in zip(vals, ns)], padding=6, fontsize=20, color=INK)
+    ax.bar_label(b, labels=[f"{v:.1f}%\n{n}" for v, n in zip(vals, ns)], padding=8, fontsize=30, color=INK)
     ax.set_xticks(x, labels)
     ax.set_ylim(0, ymax)
     ax.yaxis.set_major_formatter(PercentFormatter(decimals=0))
@@ -103,33 +103,38 @@ def grouped(ax, labels, series, n, ylabel):
 
 # 09 語音辨識後 LLM 還抓得到話術嗎
 f, ax = new("華語客戶句 60 句（詐騙 40、正常 20），聲音為 TTS 合成；Breeze-ASR-26 → Claude Haiku 5.5。正常句誤標三種條件都是 2/20。")
-bars(ax, ["原文直接給 LLM", "語音辨識後\n（標準聲音）", "語音辨識後\n（長輩聲音）"], [100.0, 97.5, 95.0],
+bars(ax, ["原文\n直接給 LLM", "語音辨識後\n標準聲音", "語音辨識後\n長輩聲音"], [100.0, 97.5, 95.0],
      ["40/40", "39/40", "38/40"], [LIGHT, RED, RED], "詐騙句抓到正確話術")
 f.savefig(OUT / "09-asr-to-llm.png"); plt.close(f)
 
 # 08 話術特徵抓得準，案例卡才會出現
 f, ax = new("216 段詐騙對話，混合檢索；案例卡要偵測到 ≥ 2 個對話特徵才顯示。「特徵正確」用資料標註代替（理想情況，非 Haiku 實測）。")
-bars(ax, ["只用關鍵字規則", "話術特徵正確\n（理想）"], [35.6, 72.2], ["77/216", "156/216"], [GREY, RED], "案例卡顯示率")
+bars(ax, ["只用\n關鍵字規則", "話術特徵正確\n（理想）"], [35.6, 72.2], ["77/216", "156/216"], [GREY, RED], "案例卡顯示率")
 f.savefig(OUT / "08-features-matter.png"); plt.close(f)
 
-# 07 相似案例 RAG
-f, ax = new("216 段詐騙對話，案例庫 467 篇，同一案例不算；話術特徵用資料標註。三種方法差距在誤差內（約 ±6 個百分點）。")
-grouped(ax, ["BM25\n（關鍵字）", "向量\n（語意）", "混合\n（採用）"],
-        [("第一名手法類型正確", [62.5, 65.7, 65.3], [GREY, GREY, RED]), ("前三名有正確類型", [74.5, 71.8, 73.1], [LIGHT, LIGHT, SOFT])],
-        216, "比對正確率")
-f.savefig(OUT / "07-case-rag.png"); plt.close(f)
+# 07 相似案例 RAG（兩個指標各一張）
+M3 = ["BM25\n關鍵字", "向量\n語意", "混合\n採用"]
+NOTE07 = "216 段詐騙對話，案例庫 467 篇，同一案例不算；話術特徵用資料標註。三種方法差距在誤差內（約 ±6 個百分點）。"
+f, ax = new(NOTE07)
+bars(ax, M3, [62.5, 65.7, 65.3], ["135/216", "142/216", "141/216"], [GREY, GREY, RED], "第一名手法類型正確")
+f.savefig(OUT / "07a-case-rag-top1.png"); plt.close(f)
+f, ax = new(NOTE07)
+bars(ax, M3, [74.5, 71.8, 73.1], ["161/216", "155/216", "158/216"], [GREY, GREY, RED], "前三名有正確類型")
+f.savefig(OUT / "07b-case-rag-top3.png"); plt.close(f)
 
 # 10 正常對話誤跳案例卡（跟詐騙對話的顯示率並排，才看得出差別）
 f, ax = new("同一份評測：詐騙 216 段、正常 84 段，話術特徵用資料標註；正常對話只有 2 段，不能當成誤報率。")
 bars(ax, ["詐騙對話", "正常對話"], [72.2, 2.4], ["156/216", "2/84"], [RED, GREY], "跳出案例卡的比例")
 f.savefig(OUT / "10-false-card.png"); plt.close(f)
 
-# 05 對話 RAG（類似對話）
-f, ax = new("983 句測試查詢中的 400 句詐騙句，資料庫 1,280 筆（不含同一案例）。差距接近誤差（約 ±2.5 個百分點）；權重依測試集挑選，偏樂觀。")
-grouped(ax, ["BM25\n（關鍵字）", "向量\n（語意）", "混合\n（採用）"],
-        [("判對詐騙／正常", [94.0, 93.5, 95.5], [LIGHT, LIGHT, SOFT]), ("話術特徵有重疊", [44.5, 45.0, 48.8], [GREY, GREY, RED])],
-        400, "第一名結果")
-f.savefig(OUT / "05-rag.png"); plt.close(f)
+# 05 對話 RAG（類似對話，兩個指標各一張）
+NOTE05 = "983 句測試查詢中的 400 句詐騙句，資料庫 1,280 筆（不含同一案例）。差距接近誤差（約 ±2.5 個百分點）；權重依測試集挑選，偏樂觀。"
+f, ax = new(NOTE05)
+bars(ax, M3, [94.0, 93.5, 95.5], ["376/400", "374/400", "382/400"], [GREY, GREY, RED], "判對詐騙／正常")
+f.savefig(OUT / "05a-conv-rag-judge.png"); plt.close(f)
+f, ax = new(NOTE05)
+bars(ax, M3, [44.5, 45.0, 48.8], ["178/400", "180/400", "195/400"], [GREY, GREY, RED], "話術特徵有重疊")
+f.savefig(OUT / "05b-conv-rag-features.png"); plt.close(f)
 
 # 03 聽懂話術：規則 vs LLM（AI 電話 10 題）
 f, ax = new("AI 電話 10 題新情境（含辨識錯字、台語用字），同一套流程只換理解方式；每題 1 通、人工判定，不能當成準確率。")
@@ -138,7 +143,7 @@ f.savefig(OUT / "03-understanding.png"); plt.close(f)
 
 # 04 修正 agent 流程前後（AI 電話，備用）
 f, ax = new("AI 電話、Haiku 5.5；舊 10 題是修正依據，新 10 題第一次跑（之後才補兩個漏洞）。每題 1 通、人工判定。")
-bars(ax, ["修正前\n（舊 10 題）", "修正後\n（舊 10 題）", "修正後\n（新 10 題）"], [50.0, 100.0, 70.0],
+bars(ax, ["修正前\n舊 10 題", "修正後\n舊 10 題", "修正後\n新 10 題"], [50.0, 100.0, 70.0],
      ["5/10", "10/10", "7/10"], [GREY, INK, RED], "整通走對的題數比例")
 f.savefig(OUT / "04-agent-fix.png"); plt.close(f)
 

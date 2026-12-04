@@ -172,7 +172,10 @@ def test_llm_evidence_is_highlighted_and_negation_not():
     say_and_think(s, "customer", TAIGI)
     say_and_think(s, "customer", "我知道警察不會叫人匯錢啦")
     turns = {t["id"]: t for t in teller_view(s.S)["turns"]}
-    assert '<mark class="risk ai" data-tag="案例庫 2 筆">先囥佇監控帳號</mark>' in turns["u1"]["html"] and turns["u1"]["ai"]
+    assert (
+        '<mark class="risk ai" data-tag="案例庫 2 筆">先囥佇監控帳號</mark>' in turns["u1"]["html"]
+        and turns["u1"]["ai"]
+    )
     assert "risk" not in turns["u2"]["html"]  # LLM 看過、沒有特徵：不再用規則標「警察」
 
 

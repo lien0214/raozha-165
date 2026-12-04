@@ -33,6 +33,7 @@ class TurnContext(BaseModel):
     purposes: list[str] = Field(default_factory=list)  # 已知用途（標籤）
     relations: list[str] = Field(default_factory=list)
     txn: str = ""  # 交易摘要，例如「臨櫃匯出 80 萬，從定存解約，收款人首次往來」
+    voice: str = ""  # 這句的聲音情緒（emotion2vec+），例如「害怕（0.82）」；只當參考
     goal: str | None = None  # 目前 SOP 節點（purpose / payee / verify / decision）
 
 

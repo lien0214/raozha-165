@@ -37,6 +37,7 @@ def user_prompt(ctx: TurnContext, goal: str, standard: list[str]) -> str:
     return (
         f"【交易】{ctx.txn}\n【已知特徵】{'、'.join(ctx.known_patterns) or '（沒有）'}\n"
         f"【這一步要確認】{goal}\n【標準問法】{'；'.join(standard)}\n【最近的對話】\n{recent}"
+        + (f"\n【客戶最後一句的聲音】聽起來{ctx.voice}：語氣放慢、先安撫" if ctx.voice else "")
     )
 
 

@@ -606,3 +606,12 @@ def test_cancel_165_when_not_connected():
     s.command("teller", "cancel_165")
     v = teller_view(s.S)
     assert s.S.call is None and s.S.steps["call165"]["st"] == "skipped" and v["stage"] == "decide"
+
+
+def test_voice_emotion_is_passed_to_the_agent_only_when_confident():
+    from raozha_api.session import _voice
+
+    assert _voice({"sp": "C", "emotion": {"label": "fearful", "score": 0.9}}) == "害怕（0.90）"
+    assert _voice({"sp": "C", "emotion": {"label": "fearful", "score": 0.5}}) == ""
+    assert _voice({"sp": "C", "emotion": {"label": "happy", "score": 0.9}}) == ""
+    assert _voice({"sp": "T", "emotion": {"label": "angry", "score": 0.9}}) == ""

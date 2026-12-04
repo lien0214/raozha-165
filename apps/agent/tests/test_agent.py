@@ -150,3 +150,11 @@ def test_phrase_validation_and_fallback():
 def test_deep_never_raises_on_garbage():
     for bad in ['{"findings": "x", "relation": ["a"]}', "[1, 2]", '{"findings": [null]}']:
         assert run(Agent("hybrid", Scripted(replies=[bad])).deep(ctx("錢放監管帳戶"))) is not False  # 不會丟例外
+
+
+def test_voice_emotion_goes_into_the_prompt():
+    from raozha_agent.llm import user_prompt
+
+    ctx = TurnContext(turn=Turn(turn_id="u1", sp="C", text="我要匯款"), voice="害怕（0.85）")
+    assert "【這句的聲音】聽起來害怕（0.85）" in user_prompt(ctx)
+    assert "聲音" not in user_prompt(TurnContext(turn=Turn(turn_id="u1", sp="C", text="我要匯款")))

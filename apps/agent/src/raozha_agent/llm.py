@@ -20,7 +20,7 @@ from raozha_common.sop import SOP
 
 from .providers import LLMError, Provider
 
-PROMPT_VERSION = "extract-v5"  # v5：加 affect（客戶情緒）
+PROMPT_VERSION = "extract-v6"  # v6：加聲音情緒（參考）
 
 # 執行期的決定性檢查（prompt 寫了但 LLM 仍會違反的，用程式擋；見 eval/agent/ITERATIONS.md 第 4 輪）
 REQUIRES = {"PRE_WARNED": r"銀行|行員|櫃台|櫃檯|郵局|你們|行裡"}  # 定義要求跟銀行有關
@@ -89,7 +89,7 @@ def system_prompt(sop: SOP) -> str:
   - hold：沒說不辦，只說「考慮一下／回家問家人／明天再來」
   - insist：說「還是要匯」「今天就匯」「要辦」
   轉述別人的催促（「他說三點前一定要轉」）不是客戶的決定，填 none；說明用途、回答問題也填 none。
-- affect：客戶這句話透露的情緒（給行員調整說話方式用），從這些選：{"、".join(f"{k}（{v}）" for k, v in AFFECTS.items())}；沒有明顯情緒就填 none。只看客戶自己的感受，轉述別人的情緒不算。
+- affect：客戶這句話透露的情緒（給行員調整說話方式用），從這些選：{"、".join(f"{k}（{v}）" for k, v in AFFECTS.items())}；沒有明顯情緒就填 none。只看客戶自己的感受，轉述別人的情緒不算。有【這句的聲音】時可以參考，但文字跟聲音矛盾時以文字為準；聲音不能拿來標話術特徵。
 - teller_did：只有行員說的話才填，行員做到了哪些動作：{actions}。
 
 只輸出一個 JSON 物件，欄位：findings、purpose、relation、denial、wants_165、decision、affect、teller_did。
@@ -106,6 +106,7 @@ def user_prompt(ctx: TurnContext) -> str:
         f"【已知用途】{'、'.join(ctx.purposes) or '（沒有）'}\n"
         f"【前面的對話】\n{recent}\n"
         f"【新的一句】{who[ctx.turn.sp]}：{ctx.turn.text}"
+        + (f"\n【這句的聲音】聽起來{ctx.voice}（聲音模型估計，只供判斷 affect）" if ctx.voice else "")
     )
 
 

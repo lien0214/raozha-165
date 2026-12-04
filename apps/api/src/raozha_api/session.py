@@ -384,6 +384,18 @@ def _clean_emotion(e: dict | None) -> dict | None:
     return {"label": e["label"][:20], "score": score}
 
 
+VOICE_LABEL = {"fear": "害怕", "irritated": "不耐煩或生氣", "sad": "難過"}
+
+
+def _voice(t: dict) -> str:
+    """給 LLM 的聲音情緒：只送夠有把握的負面情緒（組員標註：負面二分精確約 86%，細分 7 類只有約 27%）。"""
+    e = t.get("emotion") if t.get("sp") == "C" else None
+    state = AUDIO_AFFECT.get((e or {}).get("label", ""))
+    if not state or e["score"] < AUDIO_MIN_SCORE:
+        return ""
+    return f"{VOICE_LABEL.get(state, state)}（{e['score']:.2f}）"
+
+
 def current_affect(S: State) -> dict | None:
     """最近的客戶情緒（之後客戶又講了 AFFECT_TTL 句以上都沒有情緒就不算）。"""
     if not S.affects:
@@ -630,6 +642,7 @@ class Session:
             purposes=[p["label"] for p in S.purposes],
             relations=list(S.relations),
             txn="，".join(parts),
+            voice=_voice(t),
             goal=instr(S)["goal"] if S.phase == "sop" else None,
         )
 

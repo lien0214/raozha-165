@@ -1,5 +1,5 @@
 # GPU 映像：模型不放進映像，執行時掛載到 /models（RAOZHA_ASR_MODEL_PATH=/models/breeze-26）
-FROM nvidia/cuda:12.8.1-cudnn-runtime-ubuntu24.04
+FROM nvidia/cuda:13.5.0-cudnn-runtime-ubuntu24.04
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 ENV UV_PYTHON=3.12 UV_PYTHON_INSTALL_DIR=/opt/python
 WORKDIR /app

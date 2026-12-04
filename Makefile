@@ -1,13 +1,14 @@
 # 饒炸165 常用指令（在 repo 根目錄執行）
-COMPOSE = docker compose -f infra/compose.yml
+CFG = python3 scripts/config.py
+COMPOSE = env $$($(CFG) env) docker compose -f infra/compose.yml   # port 與連結讀 config.yaml
 
-.PHONY: up up-lan up-gpu down reset seed psql test test-seed test-db test-common test-agent test-api test-asr test-web test-bank-app e2e lint safety contracts ci dev-api dev-web
+.PHONY: up up-lan up-gpu down reset seed psql test test-seed test-db test-common test-agent test-api test-asr test-web test-bank-app e2e lint safety contracts ci dev-api dev-web tunnel
 
 up:            ## 起 db + migrate + api + web
 	$(COMPOSE) up -d --build
 up-lan:        ## demo 用：api 開放給同一個區網的手機（手機銀行 app）；只放模擬資料
 	$(COMPOSE) -f infra/compose.lan.yml up -d --build
-	@echo "手機 app 的 API 位址：http://$$(ipconfig getifaddr en0):8000"
+	@echo "手機 app 的 API 位址：http://$$(ipconfig getifaddr en0):$$($(CFG) get ports.api 8000)"
 up-gpu:        ## 連 asr 一起起（需要 NVIDIA GPU）
 	$(COMPOSE) --profile gpu up -d --build
 down:
@@ -43,7 +44,7 @@ test-bank-app: ## 手機銀行 app（模擬）：型別檢查
 
 e2e:           ## 起整套、灌資料、跑 Playwright
 	$(MAKE) up seed
-	cd e2e && npm ci --silent && npx playwright install chromium >/dev/null && npx playwright test
+	cd e2e && npm ci --silent && npx playwright install chromium >/dev/null && env $$(python3 ../scripts/config.py env) npx playwright test
 
 lint:
 	for a in common agent; do (cd apps/$$a && uv run ruff check . && uv run ruff format --check .) || exit 1; done
@@ -66,6 +67,8 @@ contracts:     ## 從 api/asr 匯出 OpenAPI（Postman 與前端型別的來源�
 ci: lint test safety e2e   ## 本機跑一次跟 CI 一樣的檢查
 
 dev-api:
-	cd apps/api && uv run uvicorn raozha_api.main:app --reload --port 8000
+	cd apps/api && uv run uvicorn raozha_api.main:app --reload --port $$(python3 ../../scripts/config.py get ports.api 8000)
 dev-web:
-	cd apps/web && npm run dev
+	cd apps/web && PORT=$$(python3 ../../scripts/config.py get ports.web 3000) npm run dev
+tunnel:        ## GPU 機器的 asr、embed 轉到本機（斷線自動重連）
+	bash scripts/tunnel.sh

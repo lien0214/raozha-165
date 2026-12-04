@@ -1,0 +1,36 @@
+# 饒炸165 的 port 與服務連結。複製成 config.yaml 再改（config.yaml 不進 git）：
+#   cp config-example.yaml config.yaml
+# 各服務啟動時讀取；改完要重啟（docker 用 make up）。
+# 優先順序：環境變數（RAOZHA_…）＞ config.yaml ＞ config-example.yaml ＞ 程式內建預設值。
+# 格式固定兩層（區塊 → 鍵: 值）。不要放金鑰與 token，那些放 .env。
+
+ports: # 這台電腦上的 port
+  web: 3000
+  api: 8000
+  db: 5432
+  asr: 8100 # 語音辨識
+  embed: 8102 # 向量服務
+  llm: 8200 # 開發用 LLM（vLLM）
+  bank_app: 8081 # 網銀網頁（expo）
+
+links: # 直接在這台電腦上跑服務時（make dev-api）
+  database: postgresql://raozha:raozha-dev@localhost:5432/raozha
+  rag_database: postgresql://raozha:raozha-dev@localhost:5432/raozha
+  asr: ws://localhost:8100
+  embed: http://localhost:8102
+  llm: http://localhost:8200/v1
+
+links_docker: # 在 docker 容器裡跑時（make up）：db 是容器名，其他走主機的 port
+  database: postgresql://raozha:raozha-dev@db:5432/raozha
+  rag_database: postgresql://raozha:raozha-dev@db:5432/raozha
+  asr: ws://host.docker.internal:8100
+  embed: http://host.docker.internal:8102
+  llm: http://host.docker.internal:8200/v1
+
+web: # 瀏覽器連 api 的網址；空白＝跟網頁同一個主機＋ports.api
+  api_url: ""
+
+tunnel: # make tunnel：把 GPU 機器的 asr、embed 轉到上面的 ports
+  ssh_host: ryan5080
+  remote_asr: 8100
+  remote_embed: 8102

@@ -16,6 +16,7 @@ from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from raozha_common.config import link
 from raozha_common.observation import Finding, Observation, TurnContext
 from raozha_common.sop import SOP
 from raozha_common.sop import load as load_sop
@@ -37,7 +38,7 @@ class AgentSettings(BaseSettings):
 
     mode: Mode = "rules"
     provider: Literal["none", "openai", "anthropic", "bedrock"] = "none"
-    base_url: str = "http://localhost:8200/v1"  # openai 相容（開發：ryan5080 vLLM 經 SSH tunnel）
+    base_url: str = link("llm", "http://localhost:8200/v1")  # openai 相容（開發：ryan5080 vLLM 經 SSH tunnel）
     model: str = "qwen3-8b"
     api_key: SecretStr = SecretStr("")
     region: str = "us-west-2"  # 黑客松環境只開 us-east-1／us-west-2
@@ -47,8 +48,10 @@ class AgentSettings(BaseSettings):
     extra_body: str = '{"chat_template_kwargs": {"enable_thinking": false}}'  # Qwen3 關閉思考；其他模型設成 {}
     sop_version: int = 3  # 要跟 api（rules.SOP）同一版，改寫提問才找得到目前的 slot／step
     news_path: str = ""  # 相似案例檢索的新聞語料（data/news/articles.jsonl）；RAG 資料庫沒資料時才用
-    rag_db_url: str = ""  # RAG 資料庫（Postgres＋pgvector 的 case_docs／case_chunks）；空字串＝不用
-    embed_url: str = ""  # 向量服務（apps/embed）；連不上就只用 BM25
+    rag_db_url: str = link(
+        "rag_database", ""
+    )  # RAG 資料庫（Postgres＋pgvector 的 case_docs／case_chunks）；空字串＝不用
+    embed_url: str = link("embed", "")  # 向量服務（apps/embed）；連不上就只用 BM25
     rag_kinds: str = "official,news,fictional"  # 要檢索的種類；錄影片、上雲端時用 fictional
 
 

@@ -27,3 +27,6 @@ next-env.d.ts
 
 # 錄音與逐字稿（本機封存；含聲音，不進 git）
 var/
+
+# 本機的 port 與連結（範本：config-example.yaml）
+/config.yaml

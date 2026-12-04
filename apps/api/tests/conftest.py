@@ -1,6 +1,8 @@
 """整合測試：在本機 Postgres（make up）開一個臨時資料庫，套 migration 與模擬資料。沒有 Postgres 時跳過整合測試。"""
 
 import os
+
+os.environ["RAOZHA_CONFIG"] = ""  # 測試不讀本機的 config.yaml（要在匯入 raozha_api 之前）
 import subprocess
 import sys
 import uuid

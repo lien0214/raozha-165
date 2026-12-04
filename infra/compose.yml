@@ -8,7 +8,7 @@ services:
       POSTGRES_DB: raozha
       POSTGRES_USER: raozha
       POSTGRES_PASSWORD: raozha-dev   # 本機開發用，只放模擬資料
-    ports: ["127.0.0.1:5432:5432"]
+    ports: ["127.0.0.1:${RAOZHA_PORT_DB:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U raozha"]
@@ -26,13 +26,16 @@ services:
   api:
     build: { context: .., dockerfile: apps/api/Dockerfile }   # 要一起打包 apps/common、apps/agent
     environment:
-      RAOZHA_DATABASE_URL: postgresql://raozha:raozha-dev@db:5432/raozha
+      # port 與連結讀 config.yaml（links_docker）；下面留空的變數：shell 有設才帶進來、並蓋過設定檔
+      RAOZHA_CONFIG: /config.yaml
+      RAOZHA_IN_DOCKER: "1"
+      RAOZHA_DATABASE_URL:
       # ASR：預設連主機的 8100（本機 ssh -L 到 GPU 機器，或本機跑 fake 模式）；有 GPU 時改 ws://asr:8100
-      RAOZHA_ASR_URL: ${RAOZHA_ASR_URL:-ws://host.docker.internal:8100}
+      RAOZHA_ASR_URL:
       # Agent：預設只用規則；開發時用 ryan5080 的 vLLM（ssh -L 8200）：RAOZHA_AGENT_MODE=hybrid RAOZHA_AGENT_PROVIDER=openai make up
       RAOZHA_AGENT_MODE: ${RAOZHA_AGENT_MODE:-rules}
       RAOZHA_AGENT_PROVIDER: ${RAOZHA_AGENT_PROVIDER:-none}
-      RAOZHA_AGENT_BASE_URL: ${RAOZHA_AGENT_BASE_URL:-http://host.docker.internal:8200/v1}
+      RAOZHA_AGENT_BASE_URL:
       RAOZHA_AGENT_MODEL: ${RAOZHA_AGENT_MODEL:-qwen3-8b}
       RAOZHA_AGENT_API_KEY: ${RAOZHA_AGENT_API_KEY:-}
       # Bedrock（RAOZHA_AGENT_PROVIDER=bedrock）：臨時憑證只從環境變數帶進來，不寫進任何檔案
@@ -46,8 +49,8 @@ services:
       # 相似案例的 RAG 資料庫（pgvector）＋向量服務（apps/embed，ryan5080 經 tunnel 在主機 8102）。
       # 匯入：cd apps/api && uv run python -m raozha_agent.rag ingest ../../data/news/articles.jsonl（＋ --fictional）
       # 錄 demo 影片時只用虛構案例：RAOZHA_AGENT_RAG_KINDS=fictional
-      RAOZHA_AGENT_RAG_DB_URL: ${RAOZHA_AGENT_RAG_DB_URL:-postgresql://raozha:raozha-dev@db:5432/raozha}
-      RAOZHA_AGENT_EMBED_URL: ${RAOZHA_AGENT_EMBED_URL:-http://host.docker.internal:8102}
+      RAOZHA_AGENT_RAG_DB_URL:
+      RAOZHA_AGENT_EMBED_URL:
       RAOZHA_AGENT_RAG_KINDS: ${RAOZHA_AGENT_RAG_KINDS:-official,news,fictional}
       # 錄音與逐字稿（同意錄音後才存）：本機 volume；設 bucket 才上傳 S3，音檔另外要 RAOZHA_RECORDINGS_S3_AUDIO=true
       RAOZHA_RECORDINGS_DIR: /recordings
@@ -55,14 +58,16 @@ services:
       RAOZHA_RECORDINGS_S3_AUDIO: ${RAOZHA_RECORDINGS_S3_AUDIO:-false}
       # AI 語音 agent 的句庫音檔（data/voicebank/v1/*.wav，不進 git）
       RAOZHA_VOICEBANK_DIR: ${RAOZHA_VOICEBANK_DIR:-/data/voicebank/v1}
-    volumes: ["../data/news:/data/news:ro", "../data/voicebank:/data/voicebank:ro", "recordings:/recordings"]
+    volumes: ["${RAOZHA_CONFIG_FILE:-../config-example.yaml}:/config.yaml:ro", "../data/news:/data/news:ro", "../data/voicebank:/data/voicebank:ro", "recordings:/recordings"]
     extra_hosts: ["host.docker.internal:host-gateway"]
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:${RAOZHA_PORT_API:-8000}:8000"]
     depends_on: { migrate: { condition: service_completed_successfully } }
 
   web:
     build: ../apps/web
-    ports: ["127.0.0.1:3000:3000"]
+    environment: { RAOZHA_CONFIG: /config.yaml }
+    volumes: ["${RAOZHA_CONFIG_FILE:-../config-example.yaml}:/config.yaml:ro"]
+    ports: ["127.0.0.1:${RAOZHA_PORT_WEB:-3000}:3000"]
     depends_on: [api]
 
   asr:
@@ -72,7 +77,7 @@ services:
       RAOZHA_ASR_MODEL_PATH: /models/breeze-26
     volumes:
       - "${RAOZHA_MODELS_DIR:-../models}:/models:ro"
-    ports: ["127.0.0.1:8100:8100"]
+    ports: ["127.0.0.1:${RAOZHA_PORT_ASR:-8100}:8100"]
     deploy:
       resources:
         reservations:

@@ -123,7 +123,9 @@ class Anthropic:
         )
 
 
-_NO_TEMPERATURE = re.compile(r"claude-(haiku|sonnet|opus|fable)-5")  # 這一代不收 temperature（送了就 ValidationException）
+_NO_TEMPERATURE = re.compile(
+    r"claude-(haiku|sonnet|opus|fable)-5"
+)  # 這一代不收 temperature（送了就 ValidationException）
 _THINKS = re.compile(r"claude-haiku-5-5")  # 預設會先思考；實測（2026-12-04）關掉後單句 4–5 秒 → 1–2 秒
 
 

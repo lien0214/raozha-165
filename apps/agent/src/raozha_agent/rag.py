@@ -22,6 +22,7 @@ from collections.abc import Sequence
 from functools import lru_cache
 
 import httpx
+from raozha_common.config import link
 
 from .retrieval import FICTIONAL, CaseIndex, Doc, read_docs, tokens
 
@@ -240,9 +241,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m raozha_agent.rag")
     ap.add_argument(
         "--db",
-        default=os.environ.get("RAOZHA_AGENT_RAG_DB_URL", "postgresql://raozha:raozha-dev@localhost:5432/raozha"),
+        default=os.environ.get(
+            "RAOZHA_AGENT_RAG_DB_URL", link("rag_database", "postgresql://raozha:raozha-dev@localhost:5432/raozha")
+        ),
     )
-    ap.add_argument("--embed", default=os.environ.get("RAOZHA_AGENT_EMBED_URL", "http://localhost:8102"))
+    ap.add_argument("--embed", default=os.environ.get("RAOZHA_AGENT_EMBED_URL", link("embed", "http://localhost:8102")))
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("ingest", help="匯入語料（jsonl）到 RAG 資料庫")
     a.add_argument("path", nargs="?", default="")

@@ -3,4 +3,4 @@
 # 注意：只放模擬資料；不要在公共 Wi-Fi 上開。
 services:
   api:
-    ports: !override ["0.0.0.0:8000:8000"]
+    ports: !override ["0.0.0.0:${RAOZHA_PORT_API:-8000}:8000"]

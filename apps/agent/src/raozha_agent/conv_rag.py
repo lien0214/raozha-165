@@ -28,6 +28,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 
+from raozha_common.config import link
+
 from .rag import Embedder, _vec
 from .retrieval import tokens
 
@@ -305,9 +307,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m raozha_agent.conv_rag")
     ap.add_argument(
         "--db",
-        default=os.environ.get("RAOZHA_AGENT_RAG_DB_URL", "postgresql://raozha:raozha-dev@localhost:5432/raozha"),
+        default=os.environ.get(
+            "RAOZHA_AGENT_RAG_DB_URL", link("rag_database", "postgresql://raozha:raozha-dev@localhost:5432/raozha")
+        ),
     )
-    ap.add_argument("--embed", default=os.environ.get("RAOZHA_AGENT_EMBED_URL", "http://localhost:8102"))
+    ap.add_argument("--embed", default=os.environ.get("RAOZHA_AGENT_EMBED_URL", link("embed", "http://localhost:8102")))
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("ingest")
     a.add_argument("paths", nargs="+")

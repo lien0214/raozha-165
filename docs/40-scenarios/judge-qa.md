@@ -148,7 +148,7 @@ related: [40-scenarios/demo-script.md, 50-architecture/rag.md, 50-architecture/v
 ### 亮點 1：語音辨識後，LLM 仍抓到 95% 以上的話術
 ![語音辨識後 LLM 判斷話術](../assets/charts/09-asr-to-llm.png)
 
-### 亮點 4：正常客戶被誤跳案例卡 2.4%
+### 亮點 4：正常客戶被誤跳案例卡 2.4%（跟詐騙對話 72.2% 並排）
 ![正常對話誤跳案例卡](../assets/charts/10-false-card.png)
 
 ### 相似案例 RAG：300 段對話（BM25 vs 向量 vs 混合）

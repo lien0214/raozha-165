@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # 把目前 commit 的雷神副駕更新到 AWS（同一台 EC2；資料庫保留）。只帶 /copilot，不帶其他頁面、data/、.env。
-set -euo pipefail
-cd "$(dirname "$0")/../../.."
-set -a; eval "$(grep -E '^(export )?AWS_' .env)"; set +a
-export AWS_REGION=us-west-2 AWS_PAGER=""
-ID=$(aws ec2 describe-instances --filters Name=tag:Name,Values=raozha165-copilot Name=instance-state-name,Values=running \
-  --query 'Reservations[0].Instances[0].InstanceId' --output text)
-B=raozha165-recordings-$(aws sts get-caller-identity --query Account --output text)
+source "$(dirname "$0")/../lib.sh"
+cd "$ROOT"
+ID=$(instance raozha165-copilot)
+B=$BUCKET
 V=$(git rev-parse --short HEAD)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 git archive HEAD apps/api apps/agent apps/common apps/web db scripts/config.py config-example.yaml | tar x -C "$W"

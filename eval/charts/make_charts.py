@@ -119,4 +119,16 @@ f.savefig(OUT / "07-case-rag.png"); plt.close(f)
 f, ax = fig("", "混合檢索，216 段詐騙對話：案例卡要偵測到 ≥ 2 個對話特徵才顯示（eval/rag/case_eval.md）")
 hbars(ax, ["只用關鍵字規則", "話術特徵正確\n（LLM 理想情況）"], [35.6, 72.2], [GREY, RED], lambda v: f"{v:.1f}%", 100)
 f.savefig(OUT / "08-features-matter.png"); plt.close(f)
+# 9. 語音辨識後 LLM 還抓得到話術嗎（eval/asr/2026-12-04-asr-to-llm）
+f, ax = fig("", "華語 60 句（詐騙 40、正常 20），TTS 合成聲音（上限）；Breeze-ASR-26 → Claude Haiku 5.5（eval/asr/2026-12-04-asr-to-llm）")
+hbars(ax, ["原文直接給 LLM", "語音辨識後\n（標準聲音）", "語音辨識後\n（長輩聲音）"], [100, 97.5, 95.0], [LIGHT, RED, RED], lambda v: f"{v:.1f}%", 118)
+f.savefig(OUT / "09-asr-to-llm.png"); plt.close(f)
+
+# 10. 大數字：正常對話誤跳案例卡
+f = plt.figure(figsize=(19.2, 10.8), dpi=100)
+f.text(0.5, 0.58, "2.4%", ha="center", va="center", fontsize=220, color=RED, fontweight="bold")
+f.text(0.5, 0.30, "正常客戶被誤跳出案例卡的比例", ha="center", fontsize=48, color=INK)
+f.text(0.5, 0.20, "84 段正常對話中 2 段", ha="center", fontsize=34, color="#5b6475")
+f.text(0.04, 0.035, "相似案例 RAG 評測，案例卡需偵測到 ≥ 2 個對話特徵才顯示；樣本小，不能當成誤報率（eval/rag/case_eval.md）", fontsize=18, color="#5b6475")
+f.savefig(OUT / "10-false-card.png"); plt.close(f)
 print("saved", sorted(p.name for p in OUT.glob("*.png")))

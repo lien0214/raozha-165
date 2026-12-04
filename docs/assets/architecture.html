@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雷神副駕架構</title>
+<style>
+/* VOICE work: one slide, read in three seconds
+   IDEA a single signal line from the counter mic to the teller's next sentence
+   PICTURE five stations on one red line, the AI ones grouped inside a quiet AWS band
+   COLOUR white, ink #141a26, bank red #cc2b25, grey #6b7280
+   TYPE system sans (PingFang TC / Noto Sans TC)
+   LAYOUT one row of stations, trigger above, feedback below; stacks on phones */
+:root{color-scheme:light;--ink:#141a26;--red:#cc2b25;--mute:#6b7280;--line:#e5e7eb;--band:#f6f7f9}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#fff;color:var(--ink);font:18px/1.45 -apple-system,"PingFang TC","Noto Sans TC",system-ui,sans-serif}
+body{display:flex;align-items:center}
+.slide{width:100%;max-width:1600px;margin:0 auto;padding:40px max(4vw,16px)}
+.top,.bottom{display:flex;justify-content:center;align-items:center;gap:12px;color:var(--mute);font-size:20px}
+.top b,.bottom b{color:var(--ink)}
+.v{width:2px;height:34px;background:var(--line);margin:0 auto}
+.row{display:grid;grid-template-columns:1fr auto 3.4fr auto 1fr;align-items:stretch;gap:0}
+.end{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:26px 10px}
+.end .ic{font-size:44px;line-height:1}
+.end h3{margin:0 0 4px;font-size:30px}
+.end p{margin:0;color:var(--mute);font-size:18px}
+.arrow{display:flex;align-items:center;color:var(--red);font-size:34px;padding:0 10px}
+.aws{background:var(--band);border-radius:22px;padding:18px 20px 22px}
+.aws .tag{font-size:16px;color:var(--mute);margin:0 0 12px 4px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;position:relative}
+.step{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:20px 18px}
+.step .n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-weight:800;font-size:16px}
+.step h3{margin:10px 0 6px;font-size:28px;letter-spacing:-.01em}
+.step .tech{font-weight:700;font-size:19px}
+.step p{margin:6px 0 0;color:var(--mute);font-size:17px}
+.foot{margin-top:30px;text-align:center;color:var(--mute);font-size:16px}
+@media(max-width:900px){
+  .row{grid-template-columns:1fr}
+  .arrow{justify-content:center;transform:rotate(90deg);padding:4px}
+  .steps{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="slide">
+  <div class="top"><b>雷神模型</b> 偵測高風險交易，觸發關懷</div>
+  <div class="v"></div>
+  <div class="row">
+    <div class="end">
+      <h3>櫃台對話</h3>
+      <p>客戶同意後收音</p>
+    </div>
+    <div class="arrow">→</div>
+    <div class="aws">
+      <div class="tag">AWS（不對外公開）</div>
+      <div class="steps">
+        <div class="step">
+          <span class="n">1</span>
+          <h3>聽</h3>
+          <div class="tech">Breeze-ASR-26</div>
+          <p>國台語轉文字<br>SageMaker GPU</p>
+        </div>
+        <div class="step">
+          <span class="n">2</span>
+          <h3>懂</h3>
+          <div class="tech">Claude Haiku 5.5</div>
+          <p>找出詐騙話術・Bedrock<br>引文核對，出錯退回規則</p>
+        </div>
+        <div class="step">
+          <span class="n">3</span>
+          <h3>比對</h3>
+          <div class="tech">RAG（pgvector）</div>
+          <p>關鍵字＋語意混合搜尋<br>相似案例・bge-m3 向量</p>
+        </div>
+      </div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="end">
+      <h3>行員下一句</h3>
+      <p>依防詐 SOP 建議怎麼問<br>行員決定</p>
+    </div>
+  </div>
+  <div class="v"></div>
+  <div class="bottom">結果回寫雷神：<b>攔阻／誤警</b></div>
+  <div class="foot">AI 只給建議，不放行交易・展示用模擬資料</div>
+</div>
+</body>
+</html>

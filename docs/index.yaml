@@ -44,6 +44,7 @@ documents:
   - { id: scenarios.demo,              path: 40-scenarios/demo-script.md,               title: Demo 行為劇本與反例 }
   - { id: scenarios.fixtures,          path: 40-scenarios/fixtures.md,                  title: 測試資料 Fixture }
   - { id: scenarios.data-sources,      path: 40-scenarios/data-sources.md,              title: 資料來源登錄表 }
+  - { id: scenarios.judge-qa,          path: 40-scenarios/judge-qa.md,                  title: 決賽評審 QA 準備（雷神副駕 MVP） }
   - { id: arch.overview,               path: 50-architecture/system-overview.md,        title: 系統架構與技術選型, nature: reference-draft }
   - { id: arch.domain-model,           path: 50-architecture/domain-model.md,           title: 資料模型：users + events, nature: draft, impl: db/migrations/0001_init.sql }
   - { id: arch.api,                    path: 50-architecture/api-contract.md,           title: API Contract 初稿, nature: reference-draft }

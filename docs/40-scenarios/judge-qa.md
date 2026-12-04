@@ -129,3 +129,25 @@ related: [40-scenarios/demo-script.md, 50-architecture/rag.md, 50-architecture/v
 | 台語意圖正確（長輩 30 句） | 86.7% |
 | 聲音情緒：判成負面時的精確率 | 86%（7 類一致只有約 27%） |
 | 案例庫（AWS 展示） | 虛構案例 46 篇；示範對話 2,105 句 |
+
+## 效能圖（簡報可直接用）
+
+1920×1080 PNG，產生腳本：`eval/charts/make_charts.py`。每張圖底部有資料來源與限制。
+
+### 語音辨識：CPU vs GPU
+![語音辨識改用 GPU](../assets/charts/01-asr-latency.png)
+
+### LLM 理解一句話的時間
+![LLM 理解一句話](../assets/charts/02-llm-latency.png)
+
+### 聽懂話術：規則 vs Haiku 4.5 vs Haiku 5.5
+![聽懂話術](../assets/charts/03-understanding.png)
+
+### 修正 agent 流程前後（AI 電話，備用頁）
+![修正 agent 流程後](../assets/charts/04-agent-fix.png)
+
+### 對話 RAG：BM25 vs 向量 vs 混合
+![對話 RAG](../assets/charts/05-rag.png)
+
+### 客戶說完到行員看到新建議
+![整條延遲](../assets/charts/06-pipeline.png)

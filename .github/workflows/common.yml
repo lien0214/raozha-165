@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 10
     defaults: { run: { working-directory: apps/common } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
       - name: lint

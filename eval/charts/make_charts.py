@@ -25,8 +25,8 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 def fig(title, note):
     f, ax = plt.subplots(figsize=(19.2, 10.8), dpi=100)
-    f.subplots_adjust(left=0.25, right=0.93, top=0.84, bottom=0.14)
-    f.suptitle(title, x=0.04, y=0.95, ha="left", fontsize=40, color=INK)
+    f.subplots_adjust(left=0.25, right=0.93, top=0.92, bottom=0.14)
+    # 不放標題（簡報上自己下標）
     f.text(0.04, 0.035, note, fontsize=18, color="#5b6475")
     return f, ax
 
@@ -98,4 +98,25 @@ ax.set_xlim(0, left + 0.8); ax.set_ylim(-0.9, 0.9); ax.set_yticks([]); ax.set_xt
 ax.spines["bottom"].set_visible(False)
 f.subplots_adjust(left=0.05)
 f.savefig(OUT / "06-pipeline.png"); plt.close(f)
+# 7. 相似案例 RAG：300 段對話（eval/rag/case_eval.md）
+f, ax = fig("", "216 段詐騙對話＋84 段正常對話；語料 467 篇；同一案例不算。話術特徵用標註（上限）（eval/rag/case_eval.md）")
+methods = ["BM25", "向量", "混合（採用）"]
+t1, t3 = [62.5, 65.7, 65.3], [74.5, 71.8, 73.1]
+x = np.arange(3)
+ax.spines["left"].set_visible(False)
+b1 = ax.bar(x - w / 2, t1, w, color=[GREY, GREY, RED], label="第一名類型對")
+b2 = ax.bar(x + w / 2, t3, w, color=[LIGHT, LIGHT, "#e8a09d"], label="前三名有對")
+for bars in (b1, b2):
+    for b in bars:
+        ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 1.5, f"{b.get_height():.1f}%", ha="center", fontsize=28, color=INK, fontweight="bold")
+ax.set_xticks(x, methods, fontsize=30)
+ax.set_yticks([]); ax.set_ylim(0, 100); ax.tick_params(axis="x", length=0)
+ax.legend(loc="upper center", ncol=2, frameon=False, fontsize=26, bbox_to_anchor=(0.5, 1.06))
+f.subplots_adjust(left=0.06)
+f.savefig(OUT / "07-case-rag.png"); plt.close(f)
+
+# 8. 話術特徵抓得準不準的影響（同一份 300 段，混合檢索）
+f, ax = fig("", "混合檢索，216 段詐騙對話：案例卡要偵測到 ≥ 2 個對話特徵才顯示（eval/rag/case_eval.md）")
+hbars(ax, ["只用關鍵字規則", "話術特徵正確\n（LLM 理想情況）"], [35.6, 72.2], [GREY, RED], lambda v: f"{v:.1f}%", 100)
+f.savefig(OUT / "08-features-matter.png"); plt.close(f)
 print("saved", sorted(p.name for p in OUT.glob("*.png")))

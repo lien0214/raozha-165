@@ -1,0 +1,86 @@
+[
+ [
+  "gold",
+  "BM25",
+  {
+   "scam": 216,
+   "top1": 135,
+   "top3": 161,
+   "shown": 156,
+   "shown_top1": 112,
+   "empty": 0,
+   "legit": 84,
+   "legit_shown": 2
+  }
+ ],
+ [
+  "gold",
+  "向量",
+  {
+   "scam": 216,
+   "top1": 142,
+   "top3": 155,
+   "shown": 156,
+   "shown_top1": 122,
+   "empty": 0,
+   "legit": 84,
+   "legit_shown": 2
+  }
+ ],
+ [
+  "gold",
+  "混合",
+  {
+   "scam": 216,
+   "top1": 141,
+   "top3": 158,
+   "shown": 156,
+   "shown_top1": 120,
+   "empty": 0,
+   "legit": 84,
+   "legit_shown": 2
+  }
+ ],
+ [
+  "rules",
+  "BM25",
+  {
+   "scam": 216,
+   "top1": 118,
+   "top3": 147,
+   "shown": 77,
+   "shown_top1": 54,
+   "empty": 0,
+   "legit": 84,
+   "legit_shown": 2
+  }
+ ],
+ [
+  "rules",
+  "向量",
+  {
+   "scam": 216,
+   "top1": 131,
+   "top3": 152,
+   "shown": 77,
+   "shown_top1": 65,
+   "empty": 0,
+   "legit": 84,
+   "legit_shown": 2
+  }
+ ],
+ [
+  "rules",
+  "混合",
+  {
+   "scam": 216,
+   "top1": 126,
+   "top3": 150,
+   "shown": 77,
+   "shown_top1": 61,
+   "empty": 0,
+   "legit": 84,
+   "legit_shown": 2
+  }
+ ]
+]

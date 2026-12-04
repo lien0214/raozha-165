@@ -12,7 +12,7 @@
                               embed：bge-m3（RAG 向量）  emotion：emotion2vec+（只給 asr 呼叫）
                                 │ 有設 ASR_ENDPOINT 時，辨識交給 GPU
                                 ▼
-                              SageMaker endpoint raozha165-asr（ml.g6.xlarge）   sagemaker-asr/
+                              SageMaker endpoint raozha165-asr（ml.g5.xlarge）   sagemaker-asr/
 ```
 
 | 資料夾 | 內容 | 更新指令 |
@@ -33,7 +33,7 @@
 
 | 資源 | 每小時 |
 |---|---|
-| SageMaker ml.g6.xlarge | US$1.13 |
+| SageMaker ml.g5.xlarge（g6 沒有空機器） | US$1.41 |
 | EC2 c7i.4xlarge | US$0.71 |
 | EC2 t4g.medium | US$0.034 |
 | Bedrock Haiku 5.5 | 用多少算多少；客戶每句約兩次呼叫 |

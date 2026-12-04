@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 建 GPU 辨識容器並開 SageMaker endpoint（ml.g6.xlarge，約 US$1.13／小時）。映像在模型機上建（x86、已有轉好的模型）。
+# 建 GPU 辨識容器並開 SageMaker endpoint（ml.g5.xlarge（g6 沒有空機器），約 US$1.41／小時）。映像在模型機上建（x86、已有轉好的模型）。
 # 用法：deploy.sh v3   （新版本號；endpoint 已存在就換成新版，不中斷服務）
 source "$(dirname "$0")/../lib.sh"
 V=${1:?版本號，例如 v3}
@@ -13,7 +13,7 @@ N=raozha165-asr-$V
 aws sagemaker create-model --model-name "$N" --execution-role-arn "arn:aws:iam::$ACCOUNT:role/raozha165-sagemaker" \
   --primary-container "Image=$ECR:$V" --tags Key=Project,Value=raozha165 >/dev/null
 aws sagemaker create-endpoint-config --endpoint-config-name "$N" --tags Key=Project,Value=raozha165 \
-  --production-variants "VariantName=main,ModelName=$N,InstanceType=ml.g6.xlarge,InitialInstanceCount=1,ContainerStartupHealthCheckTimeoutInSeconds=600" >/dev/null
+  --production-variants "VariantName=main,ModelName=$N,InstanceType=ml.g5.xlarge,InitialInstanceCount=1,ContainerStartupHealthCheckTimeoutInSeconds=600" >/dev/null
 if aws sagemaker describe-endpoint --endpoint-name raozha165-asr >/dev/null 2>&1; then
   aws sagemaker update-endpoint --endpoint-name raozha165-asr --endpoint-config-name "$N" >/dev/null
 else

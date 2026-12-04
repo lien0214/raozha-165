@@ -1,6 +1,6 @@
 # infra/aws 的共用設定（被其他腳本 source）。憑證從 repo 根目錄的 .env 讀（不進 git）。
 set -euo pipefail
-ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../.." && pwd)
 set -a; eval "$(grep -E '^(export )?AWS_' "$ROOT/.env")"; set +a
 export AWS_REGION=us-west-2 AWS_PAGER="" AWS_MAX_ATTEMPTS=10 AWS_RETRY_MODE=adaptive
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)

@@ -43,7 +43,7 @@ def load_fonts() -> str:
 
 plt.rcParams.update({
     "font.family": load_fonts(), "font.size": 22,
-    "axes.labelsize": 24, "xtick.labelsize": 22, "ytick.labelsize": 20, "legend.fontsize": 20,
+    "axes.labelsize": 24, "xtick.labelsize": 21, "ytick.labelsize": 20, "legend.fontsize": 20,
     "axes.spines.top": False, "axes.spines.right": False,
     "axes.grid": True, "axes.grid.axis": "y", "grid.color": "#e3e6eb", "grid.linewidth": 1, "axes.axisbelow": True,
     "axes.edgecolor": "#8a909b", "axes.linewidth": 1.2,
@@ -51,10 +51,24 @@ plt.rcParams.update({
 RED, SOFT, GREY, LIGHT, INK, MUTE = "#cc2b25", "#eba5a2", "#8a909b", "#cfd3da", "#141a26", "#5b6475"
 
 
+def lines(note: str, width: int = 40) -> list[str]:
+    """照「，；。」斷句再組成每行 ≤ width 字（中文不能照空格斷）。"""
+    import re
+
+    out, cur = [], ""
+    for part in re.findall(r"[^，；。]+[，；。]?", note):
+        if cur and len(cur) + len(part) > width:
+            out.append(cur)
+            cur = ""
+        cur += part
+    return out + ([cur] if cur else [])
+
+
 def new(note: str):
-    f, ax = plt.subplots(figsize=(16, 9), dpi=120)
-    f.subplots_adjust(left=0.1, right=0.97, top=0.9, bottom=0.2)
-    f.text(0.1, 0.03, note, fontsize=15, color=MUTE)
+    """投影片左側 2/3（16:9 的 2/3 寬 → 約 1280×1080）。註解自動換行。"""
+    f, ax = plt.subplots(figsize=(10.667, 9), dpi=120)
+    f.subplots_adjust(left=0.15, right=0.97, top=0.93, bottom=0.24)
+    f.text(0.04, 0.025, "\n".join(lines(note)), fontsize=15, color=MUTE, va="bottom")
     return f, ax
 
 
@@ -76,13 +90,13 @@ def grouped(ax, labels, series, n, ylabel):
     w = 0.36
     for k, (name, vals, cols) in enumerate(series):
         b = ax.bar(x + (k - 0.5) * w, vals, w, color=cols, label=name)
-        ax.bar_label(b, labels=[f"{v:.1f}%\n({round(v * n / 100)}/{n})" for v in vals], padding=5, fontsize=17, color=INK)
+        ax.bar_label(b, labels=[f"{v:.1f}%\n{round(v * n / 100)}/{n}" for v in vals], padding=5, fontsize=15, color=INK)
     ax.set_xticks(x, labels)
     ax.set_ylim(0, 115)
     ax.yaxis.set_major_formatter(PercentFormatter(decimals=0))
     ax.set_yticks(range(0, 101, 20))
     ax.set_ylabel(ylabel)
-    leg = ax.legend(loc="upper left", ncol=2, frameon=False)
+    leg = ax.legend(loc="upper left", ncol=1, frameon=False)
     for h, (_, _, cols) in zip(leg.legend_handles, series):
         h.set_color(cols[-1])
 
@@ -95,12 +109,12 @@ f.savefig(OUT / "09-asr-to-llm.png"); plt.close(f)
 
 # 08 話術特徵抓得準，案例卡才會出現
 f, ax = new("216 段詐騙對話，混合檢索；案例卡要偵測到 ≥ 2 個對話特徵才顯示。「特徵正確」用資料標註代替（理想情況，非 Haiku 實測）。")
-bars(ax, ["只用關鍵字規則", "話術特徵正確（理想）"], [35.6, 72.2], ["77/216", "156/216"], [GREY, RED], "案例卡顯示率")
+bars(ax, ["只用關鍵字規則", "話術特徵正確\n（理想）"], [35.6, 72.2], ["77/216", "156/216"], [GREY, RED], "案例卡顯示率")
 f.savefig(OUT / "08-features-matter.png"); plt.close(f)
 
 # 07 相似案例 RAG
 f, ax = new("216 段詐騙對話，案例庫 467 篇，同一案例不算；話術特徵用資料標註。三種方法差距在誤差內（約 ±6 個百分點）。")
-grouped(ax, ["BM25（關鍵字）", "向量（語意）", "混合（採用）"],
+grouped(ax, ["BM25\n（關鍵字）", "向量\n（語意）", "混合\n（採用）"],
         [("第一名手法類型正確", [62.5, 65.7, 65.3], [GREY, GREY, RED]), ("前三名有正確類型", [74.5, 71.8, 73.1], [LIGHT, LIGHT, SOFT])],
         216, "比對正確率")
 f.savefig(OUT / "07-case-rag.png"); plt.close(f)
@@ -112,7 +126,7 @@ f.savefig(OUT / "10-false-card.png"); plt.close(f)
 
 # 05 對話 RAG（類似對話）
 f, ax = new("983 句測試查詢中的 400 句詐騙句，資料庫 1,280 筆（不含同一案例）。差距接近誤差（約 ±2.5 個百分點）；權重依測試集挑選，偏樂觀。")
-grouped(ax, ["BM25（關鍵字）", "向量（語意）", "混合（採用）"],
+grouped(ax, ["BM25\n（關鍵字）", "向量\n（語意）", "混合\n（採用）"],
         [("判對詐騙／正常", [94.0, 93.5, 95.5], [LIGHT, LIGHT, SOFT]), ("話術特徵有重疊", [44.5, 45.0, 48.8], [GREY, GREY, RED])],
         400, "第一名結果")
 f.savefig(OUT / "05-rag.png"); plt.close(f)

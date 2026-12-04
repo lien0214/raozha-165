@@ -15,7 +15,7 @@ import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from .config import settings
-from .stream import SR, Stream
+from .stream import SR, Stream, VadConfig
 
 log = logging.getLogger("raozha.asr")
 state: dict = {"transcribe": None, "model": None, "emotion": None}
@@ -113,7 +113,8 @@ async def stream(ws: WebSocket) -> None:
         await ws.send_json({"type": "error", "msg": "no model loaded"})
         await ws.close(code=1011)
         return
-    s = Stream(state["transcribe"], ws.send_json, lock, emotion=state["emotion"])
+    cfg = VadConfig(partial_every_s=settings.partial_every_s)
+    s = Stream(state["transcribe"], ws.send_json, lock, cfg, emotion=state["emotion"])
     try:
         while True:
             m = await ws.receive()

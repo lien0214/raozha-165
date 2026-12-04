@@ -19,8 +19,9 @@ services:
       RAOZHA_DATABASE_URL: "postgresql://raozha:${DB_PW}@db:5432/raozha"
       RAOZHA_CONFIG: /config.yaml   # port 與連結；帶密碼或雲端沒有的服務用環境變數蓋過
       RAOZHA_IN_DOCKER: "1"
-      RAOZHA_AGENT_RAG_DB_URL: ""
-      RAOZHA_AGENT_EMBED_URL: ""
+      RAOZHA_AGENT_RAG_DB_URL: "postgresql://raozha:${DB_PW}@db:5432/raozha"
+      RAOZHA_AGENT_EMBED_URL: "${EMBED_URL:-}"   # 模型機的內網位址（infra/aws/models），寫在機器上的 .env
+      RAOZHA_ASR_URL: "${ASR_URL:-ws://localhost:8100}"
       RAOZHA_AGENT_MODE: "${AGENT_MODE:-hybrid}"
       RAOZHA_AGENT_PROVIDER: "${AGENT_PROVIDER:-bedrock}"
       RAOZHA_AGENT_MODEL: us.anthropic.claude-haiku-5-5

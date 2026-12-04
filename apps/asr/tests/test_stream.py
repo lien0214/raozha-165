@@ -35,6 +35,11 @@ def test_one_utterance_gives_partials_then_one_final():
     assert 2.5 <= len(final_audio) / SR <= 3.6  # 說話＋前導＋停頓
 
 
+def test_partials_can_be_turned_off():
+    ev = feed_all(Segmenter(VadConfig(partial_every_s=0)), [pcm(1, 0.002), pcm(2.5, 0.2), pcm(1.2, 0.002)])
+    assert [k for k, _ in ev] == ["final"]
+
+
 def test_two_utterances_split_on_pause():
     ev = feed_all(Segmenter(), [pcm(0.5, 0.002), pcm(1.0, 0.2), pcm(1.0, 0.002), pcm(1.5, 0.2), pcm(1.0, 0.002)])
     assert [k for k, _ in ev if k == "final"] == ["final", "final"]

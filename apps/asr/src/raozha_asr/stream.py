@@ -81,7 +81,7 @@ class Segmenter:
                 if self.voiced_ms >= c.min_segment_s * 1000 or seg >= c.max_segment_s:
                     out.append(("final", self.audio()))
                 self.speaking, self.buf, self.pre, self.loud_run = False, [], [], 0
-            elif self.since_partial >= c.partial_every_s:
+            elif c.partial_every_s > 0 and self.since_partial >= c.partial_every_s:
                 self.since_partial = 0.0
                 out.append(("partial", self.audio()))
         return out

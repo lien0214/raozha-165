@@ -91,13 +91,13 @@ def grouped(ax, labels, series, n, ylabel):
     w = 0.36
     for k, (name, vals, cols) in enumerate(series):
         b = ax.bar(x + (k - 0.5) * w, vals, w, color=cols, label=name)
-        ax.bar_label(b, labels=[f"{v:.1f}%\n{round(v * n / 100)}/{n}" for v in vals], padding=5, fontsize=15, color=INK)
+        ax.bar_label(b, labels=[f"{v:.1f}%" for v in vals], padding=6, fontsize=24, color=INK)
     ax.set_xticks(x, labels)
-    ax.set_ylim(0, 115)
+    ax.set_ylim(0, 110)
     ax.yaxis.set_major_formatter(PercentFormatter(decimals=0))
     ax.set_yticks(range(0, 101, 20))
     ax.set_ylabel(ylabel)
-    leg = ax.legend(loc="upper left", ncol=1, frameon=False)
+    leg = ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=24, handlelength=1.2, columnspacing=1.5)
     for h, (_, _, cols) in zip(leg.legend_handles, series):
         h.set_color(cols[-1])
 
@@ -108,34 +108,27 @@ bars(ax, ["原文\n直接給 LLM", "語音辨識後\n標準聲音", "語音辨�
      ["40/40", "39/40", "38/40"], [LIGHT, RED, RED], "詐騙句抓到正確話術")
 f.savefig(OUT / "09-asr-to-llm.png"); plt.close(f)
 
-# 08 話術特徵抓得準，案例卡才會出現
-f, ax = new(sub="話術特徵抓得準，案例卡顯示率可以翻倍", note="216 段詐騙對話，混合檢索；案例卡要偵測到 ≥ 2 個對話特徵才顯示。「特徵正確」用資料標註代替（理想情況，非 Haiku 實測）。")
-bars(ax, ["只用\n關鍵字規則", "話術特徵正確\n（理想）"], [35.6, 72.2], ["77/216", "156/216"], [GREY, RED], "案例卡顯示率")
-f.savefig(OUT / "08-features-matter.png"); plt.close(f)
-
-# 07 相似案例 RAG（兩個指標各一張）
+# 07 相似案例 RAG（第一名、前三名合在一張）
 M3 = ["BM25\n關鍵字", "向量\n語意", "混合\n採用"]
-NOTE07 = "216 段詐騙對話，案例庫 467 篇，同一案例不算；話術特徵用資料標註。三種方法差距在誤差內（約 ±6 個百分點）。"
-f, ax = new(sub="相似案例比對：第一名就是正確手法", note=NOTE07)
-bars(ax, M3, [62.5, 65.7, 65.3], ["135/216", "142/216", "141/216"], [GREY, GREY, RED], "第一名手法類型正確")
-f.savefig(OUT / "07a-case-rag-top1.png"); plt.close(f)
-f, ax = new(sub="相似案例比對：前三名內有正確手法", note=NOTE07)
-bars(ax, M3, [74.5, 71.8, 73.1], ["161/216", "155/216", "158/216"], [GREY, GREY, RED], "前三名有正確類型")
-f.savefig(OUT / "07b-case-rag-top3.png"); plt.close(f)
+f, ax = new(sub="相似案例比對：約 2/3 第一名就是正確手法",
+            note="216 段詐騙對話，案例庫 467 篇，同一案例不算；話術特徵用資料標註。三種方法差距在誤差內（約 ±6 個百分點）。")
+grouped(ax, M3, [("第一名正確（n=216）", [62.5, 65.7, 65.3], [GREY, GREY, RED]), ("前三名有正確", [74.5, 71.8, 73.1], [LIGHT, LIGHT, SOFT])],
+        216, "比對正確率")
+f.savefig(OUT / "07-case-rag.png"); plt.close(f)
 
-# 10 正常對話誤跳案例卡（跟詐騙對話的顯示率並排，才看得出差別）
-f, ax = new(sub="詐騙對話跳出案例卡，正常對話幾乎不會", note="同一份評測：詐騙 216 段、正常 84 段，話術特徵用資料標註；正常對話只有 2 段，不能當成誤報率。")
-bars(ax, ["詐騙對話", "正常對話"], [72.2, 2.4], ["156/216", "2/84"], [RED, GREY], "跳出案例卡的比例")
-f.savefig(OUT / "10-false-card.png"); plt.close(f)
+# 08 案例卡顯示率（規則 vs 特徵正確、詐騙 vs 正常合在一張）
+f, ax = new(sub="詐騙對話才跳案例卡，正常對話幾乎不會",
+            note="同一份評測：詐騙 216 段、正常 84 段，混合檢索；案例卡要偵測到 ≥ 2 個對話特徵才顯示。「特徵正確」用資料標註代替（理想情況，非 Haiku 實測）；正常對話只有 2 段，不能當成誤報率。")
+bars(ax, ["詐騙對話\n只用關鍵字規則", "詐騙對話\n話術特徵正確", "正常對話\n話術特徵正確"], [35.6, 72.2, 2.4],
+     ["77/216", "156/216", "2/84"], [GREY, RED, LIGHT], "跳出案例卡的比例")
+f.savefig(OUT / "08-case-card.png"); plt.close(f)
 
-# 05 對話 RAG（類似對話，兩個指標各一張）
-NOTE05 = "983 句測試查詢中的 400 句詐騙句，資料庫 1,280 筆（不含同一案例）。差距接近誤差（約 ±2.5 個百分點）；權重依測試集挑選，偏樂觀。"
-f, ax = new(sub="類似對話檢索：判對詐騙或正常", note=NOTE05)
-bars(ax, M3, [94.0, 93.5, 95.5], ["376/400", "374/400", "382/400"], [GREY, GREY, RED], "判對詐騙／正常")
-f.savefig(OUT / "05a-conv-rag-judge.png"); plt.close(f)
-f, ax = new(sub="類似對話檢索：找到話術相同的對話", note=NOTE05)
-bars(ax, M3, [44.5, 45.0, 48.8], ["178/400", "180/400", "195/400"], [GREY, GREY, RED], "話術特徵有重疊")
-f.savefig(OUT / "05b-conv-rag-features.png"); plt.close(f)
+# 05 對話 RAG（兩個指標合在一張）
+f, ax = new(sub="類似對話檢索：混合方法略好，差距在誤差內",
+            note="983 句測試查詢中的 400 句詐騙句，資料庫 1,280 筆（不含同一案例）。權重依測試集挑選，數字偏樂觀。")
+grouped(ax, M3, [("判對詐騙／正常（n=400）", [94.0, 93.5, 95.5], [LIGHT, LIGHT, SOFT]), ("話術特徵有重疊", [44.5, 45.0, 48.8], [GREY, GREY, RED])],
+        400, "第一名結果")
+f.savefig(OUT / "05-conv-rag.png"); plt.close(f)
 
 # 03 聽懂話術：規則 vs LLM（AI 電話 10 題）
 f, ax = new(sub="換成 LLM 理解，AI 電話走對的題數變多", note="AI 電話 10 題新情境（含辨識錯字、台語用字），同一套流程只換理解方式；每題 1 通、人工判定，不能當成準確率。")

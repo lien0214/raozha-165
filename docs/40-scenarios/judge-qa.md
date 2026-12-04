@@ -143,29 +143,13 @@ related: [40-scenarios/demo-script.md, 50-architecture/rag.md, 50-architecture/v
 
 ## 效能圖（簡報可直接用）
 
-1280×1080 PNG（投影片左側 2/3），沒有標題（簡報上自己下）。產生腳本：`eval/charts/make_charts.py`；每張圖底部有資料來源。
+1280×1080 PNG（投影片左側 2/3），每張有一句副標題。產生腳本：`eval/charts/make_charts.py`；每張圖底部有資料條件。
 
-### 亮點 1：語音辨識後，LLM 仍抓到 95% 以上的話術
 ![語音辨識後 LLM 判斷話術](../assets/charts/09-asr-to-llm.png)
+![案例卡顯示率](../assets/charts/08-case-card.png)
+![相似案例比對](../assets/charts/07-case-rag.png)
+![類似對話檢索](../assets/charts/05-conv-rag.png)
+![聽懂話術：規則 vs LLM](../assets/charts/03-understanding.png)
+![修正 agent 流程（AI 電話，備用）](../assets/charts/04-agent-fix.png)
 
-### 亮點 4：正常客戶被誤跳案例卡 2.4%（跟詐騙對話 72.2% 並排）
-![正常對話誤跳案例卡](../assets/charts/10-false-card.png)
-
-### 相似案例 RAG：300 段對話（BM25 vs 向量 vs 混合）
-![第一名手法類型正確](../assets/charts/07a-case-rag-top1.png)
-![前三名有正確類型](../assets/charts/07b-case-rag-top3.png)
-
-### 話術特徵抓得準，案例卡才會出現
-![話術特徵的影響](../assets/charts/08-features-matter.png)
-
-### 聽懂話術：規則 vs Haiku 4.5 vs Haiku 5.5（10 題情境）
-![聽懂話術](../assets/charts/03-understanding.png)
-
-### 對話 RAG（類似對話，983 句）
-![判對詐騙／正常](../assets/charts/05a-conv-rag-judge.png)
-![話術特徵有重疊](../assets/charts/05b-conv-rag-features.png)
-
-### 修正 agent 流程前後（AI 電話，備用頁）
-![修正 agent 流程後](../assets/charts/04-agent-fix.png)
-
-詳細設定：`eval/rag/case_eval.md`（相似案例）、`docs/50-architecture/rag.md`（類似對話）。
+詳細設定：`eval/rag/case_eval.md`（相似案例）、`eval/asr/2026-12-04-asr-to-llm/README.md`（語音→LLM）、`docs/50-architecture/rag.md`（類似對話）。

@@ -65,6 +65,7 @@ export interface Turn {
   did: string | null;
   ban: boolean;
   ai?: boolean; // LLM 已經理解過這句
+  source?: "typed" | "mic" | "phone"; // 這句怎麼來的（打字補記／麥克風／電話）
   emotion?: { label: string; score: number } | null; // 聲音情緒（ASR 旁路，只有客戶的話）
 }
 /** 前半段要問清楚的一項資訊（SOP v3 slots） */

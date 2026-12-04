@@ -271,7 +271,7 @@
   width: 100%;
 }
 .thorapp .log {
-  height: calc(100vh - 560px);
+  height: calc(100vh - 610px);
   min-height: 180px;
   overflow: auto;
   margin-top: 8px;
@@ -569,4 +569,110 @@
 body:has(.thorapp) {
   margin: 0;
   background: #f3f4f7;
+}
+
+/* Annie 1204 版新增：標記旁的標籤、分析流程、案例庫比對（資料來自我們的系統） */
+.thorapp mark[data-tag]::after {
+  content: "🔥 " attr(data-tag);
+  display: inline-block;
+  margin: 0 1px 0 5px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+.thorapp .ln.new mark[data-tag]::after {
+  animation: pop 0.45s 0.75s backwards;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+.thorapp .ai {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.thorapp .ai span {
+  flex: 1;
+  min-width: 0;
+  background: #f6f7fa;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px 9px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.thorapp .ai span b {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+}
+.thorapp .ai span em {
+  font-style: normal;
+  font-weight: 800;
+  color: var(--ink);
+}
+.thorapp .ai span.hot {
+  border-color: #f3b7b4;
+  background: #fdecea;
+}
+.thorapp .ai span.hot em {
+  color: var(--red);
+}
+.thorapp .ai.run span {
+  animation: step 0.5s backwards;
+}
+@keyframes step {
+  from {
+    opacity: 0.25;
+    transform: translateY(4px);
+  }
+}
+.thorapp .db {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.thorapp .case-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.thorapp .case-row b {
+  white-space: nowrap;
+  font-weight: 700;
+}
+.thorapp .case-row.hit {
+  background: #fdecea;
+  color: var(--ink);
+  font-weight: 800;
+}
+.thorapp .case-row.hit b {
+  color: var(--red);
+}
+.thorapp .db.run .case-row {
+  animation: scan 0.5s backwards;
+}
+@keyframes scan {
+  0% {
+    background: #efedff;
+  }
+  100% {
+  }
 }

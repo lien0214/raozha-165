@@ -547,6 +547,7 @@ function Talk({
           </p>
         )}
       </div>
+      <Pipeline V={V} />
       <div className="muted">{partial}</div>
       {!done && (
         <div className="row" style={{ marginTop: 6, flexWrap: "nowrap" }}>
@@ -671,6 +672,113 @@ function SimilarCard({ V }: { V: TellerView }) {
   );
 }
 
+/* Annie 介面的「分析流程」：每一格都是這一句實際的結果（不是示意動畫） */
+const strip = (h: string) =>
+  h
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">");
+
+function lastCustomer(V: TellerView) {
+  return [...V.turns].reverse().find((t) => t.sp === "C");
+}
+
+/** 最新一句客戶的話讓第一名案例多比中了特徵 */
+function justHit(V: TellerView) {
+  const last = lastCustomer(V);
+  return (
+    !!last &&
+    !!V.matches[0] &&
+    V.patterns.length > 0 &&
+    /class="risk/.test(last.html)
+  );
+}
+
+function Pipeline({ V }: { V: TellerView }) {
+  const last = lastCustomer(V);
+  const [t0, setT0] = useState(0);
+  useEffect(() => setT0(performance.now()), [last?.id, last?.html]);
+  if (!last) return null;
+  const words = [
+    ...last.html.matchAll(/<mark class="risk[^"]*"[^>]*>(.*?)<\/mark>/g),
+  ].map((m) => strip(m[1]));
+  const top = V.matches[0];
+  const steps: [string, string, boolean][] = [
+    [
+      "① 語音辨識",
+      last.source === "mic"
+        ? "語音轉文字"
+        : last.source === "phone"
+          ? "電話語音轉文字"
+          : "手動補記",
+      false,
+    ],
+    ["② 擷取關鍵詞", [...new Set(words)].join("、") || "—", words.length > 0],
+    [
+      "③ 比對案例庫",
+      top
+        ? `命中：${top.type}`
+        : V.doubts.length
+          ? "部分相符，續聽"
+          : "尚無相符",
+      !!top,
+    ],
+    [
+      "④ 下一句",
+      last.html.includes('class="good"')
+        ? "改為肯定客戶"
+        : V.instr?.suggested
+          ? "AI 已改寫"
+          : "建議已更新",
+      false,
+    ],
+  ];
+  const run = t0 > 0 && performance.now() - t0 < 2500;
+  return (
+    <div className={`ai ${run ? "run" : ""}`}>
+      {steps.map(([k, v, hot], i) => (
+        <span
+          key={k}
+          className={hot ? "hot" : ""}
+          style={{ animationDelay: `${i * 0.35}s` }}
+        >
+          <b>{k}</b>
+          <em>{v}</em>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Annie 介面的「案例庫比對」：RAG 檢索出的前幾筆，第一名標出來 */
+function CaseList({ V }: { V: TellerView }) {
+  const rows = V.matches.slice(0, 4);
+  const id = rows[0]?.id ?? "";
+  const [at, setAt] = useState(0);
+  useEffect(() => setAt(performance.now()), [id]);
+  if (!rows.length) return null;
+  const run = id && performance.now() - at < 2500;
+  return (
+    <div className={`db ${run ? "run" : ""}`}>
+      <div className="muted">案例庫比對</div>
+      {rows.map((c, i) => (
+        <div
+          key={c.id}
+          className={`case-row ${i === 0 ? "hit" : ""}`}
+          style={{ animationDelay: `${i * 0.18}s` }}
+        >
+          <span>{c.title}</span>
+          <b>
+            {i === 0 ? "✓ " : ""}
+            {c.date || c.type}
+          </b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function MatchCard({
   V,
   send,
@@ -689,6 +797,7 @@ function MatchCard({
           聆聽中・
           {V.doubts.length ? `已有 ${V.doubts.length} 個疑點` : "還沒有疑點"}
         </p>
+        <CaseList V={V} />
       </div>
     );
   const tool =
@@ -708,6 +817,12 @@ function MatchCard({
   return (
     <div className="card match">
       <span className="chip amber">疑似手法</span>
+      {justHit(V) && (
+        <>
+          {" "}
+          <span className="chip red">🔥 剛比中</span>
+        </>
+      )}
       <h2>{m.type}</h2>
       <div className="row">
         {(m.hit_labels.length ? m.hit_labels : V.doubts)
@@ -718,6 +833,7 @@ function MatchCard({
             </span>
           ))}
       </div>
+      <CaseList V={V} />
       <details>
         <summary>手法說明・相似案例（{m.src ?? "虛構示範案例"}）</summary>
         <p>
@@ -1058,6 +1174,14 @@ function Intel({ V }: { V: TellerView | null }) {
           <div key={m.id} className="card">
             <span className="chip">使用中</span>
             <h3 style={{ marginTop: 8 }}>{m.type}</h3>
+            {(m.date || m.src) && (
+              <div style={{ marginTop: 6 }}>
+                <span className="chip red">
+                  🔥{" "}
+                  {[m.date, m.src?.split("・")[0]].filter(Boolean).join("・")}
+                </span>
+              </div>
+            )}
             <div className="quote">{m.title}</div>
             <div className="row">
               {m.hit_labels.map((h) => (

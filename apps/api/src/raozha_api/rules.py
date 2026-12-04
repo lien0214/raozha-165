@@ -149,6 +149,26 @@ CASE_INDEX = None  # raozha_agent.retrieval.CaseIndex；由 hub 啟動時設定
 CONV_INDEX = None  # raozha_agent.conv_rag.ConvIndex（對話 RAG）；由 hub 啟動時設定
 
 
+_COUNTS: dict = {}
+
+
+def case_count(code: str) -> int:
+    """案例庫裡有這個話術特徵的案例數（RAG 語料，沒有就用內建示範案例）。"""
+    key = id(CASE_INDEX)
+    if key not in _COUNTS:
+        c: dict[str, int] = {}
+        for d in CASE_INDEX.docs if CASE_INDEX else []:
+            for p in d.patterns:
+                c[p] = c.get(p, 0) + 1
+        if not CASE_INDEX:
+            for x in CASES:
+                for p in x.p:
+                    c[p] = c.get(p, 0) + 1
+        _COUNTS.clear()
+        _COUNTS[key] = c
+    return _COUNTS[key].get(code, 0)
+
+
 def case_for_customer(case_id: str) -> dict | None:
     if case_id in CASE_BY_ID:
         c = CASE_BY_ID[case_id]
@@ -200,17 +220,20 @@ DECLINE_REASONS = ["客戶已提供合理說明", "已知的固定往來對象",
 # ---------------------------------------------------------------- 偵測
 
 
-def mark(text: str, speaker: str, quotes: list[str] | None = None, analyzed: bool = False) -> str:
+def mark(
+    text: str, speaker: str, quotes: list[str] | None = None, analyzed: bool = False, tags: dict[str, str] | None = None
+) -> str:
     """逐字稿標色。quotes：LLM 找到的證據原句（優先標）；analyzed：LLM 已經看過這句，就不再用規則標風險字（避免標到否定句）。"""
     out = html.escape(text)
     if speaker == "T":
         return re.sub(f"({BANNED})", r'<mark class="ban">\1</mark>', out)
     spans: list[tuple[int, int, str]] = []
-    for q in quotes or []:
-        q = html.escape(q)
+    for raw in quotes or []:
+        q = html.escape(raw)
         i = out.find(q)
         if q and i >= 0 and not any(s < i + len(q) and i < e for s, e, _ in spans):
-            spans.append((i, i + len(q), "risk ai"))
+            tag = (tags or {}).get(raw)
+            spans.append((i, i + len(q), "risk ai" + (f'" data-tag="{html.escape(tag)}' if tag else "")))
     for cls, rx in (("good", _GOOD_RX),) if analyzed else (("risk", _RISK_RX), ("good", _GOOD_RX)):
         for m in re.finditer(rx, out):
             if m.end() > m.start() and not any(s < m.end() and m.start() < e for s, e, _ in spans):

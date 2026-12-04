@@ -86,6 +86,7 @@ class State:
     done_follows: list[str] = field(default_factory=list)
     txn_status: str = "pending"  # pending | posted | cancelled | held（真的寫進帳上）
     evidence: dict[str, list[str]] = field(default_factory=dict)  # turn_id → LLM 找到的證據原句（逐字稿標色）
+    evidence_code: dict[str, str] = field(default_factory=dict)  # "turn_id|quote" → 話術特徵代碼（標記旁的標籤）
     analyzed: set[str] = field(default_factory=set)  # LLM 已經理解過的句子
     suggestion: dict | None = None  # LLM 改寫的下一句提問 {goal, text, turn_id}
     level: int = 0  # v2 以前的提問強度（舊的 events 重播用；v3 不再分級）
@@ -150,6 +151,7 @@ def apply(S: State, e: dict) -> None:
     elif k == "pattern.detected":
         if p.get("by") in ("llm", "merged") and p.get("quote") and p.get("turn_id"):
             S.evidence.setdefault(p["turn_id"], []).append(p["quote"])
+            S.evidence_code[f"{p['turn_id']}|{p['quote']}"] = p["code"]
         if p["code"] not in S.patterns:
             S.pattern_order.append(p["code"])
         S.patterns.setdefault(p["code"], []).append(p.get("turn_id"))
@@ -188,6 +190,8 @@ def apply(S: State, e: dict) -> None:
         S.suggestion = {"goal": p["goal"], "text": p["text"], "turn_id": p["turn_id"]}
     elif k == "pattern.confirmed":
         S.evidence.setdefault(p["turn_id"], []).append(p["quote"])
+        if p.get("code"):
+            S.evidence_code[f"{p['turn_id']}|{p['quote']}"] = p["code"]
     elif k == "pattern.retracted":  # LLM 判斷規則的結果不成立（例如否定句）
         turns = [x for x in S.patterns.get(p["code"], []) if x != p.get("turn_id")]
         if turns:
@@ -394,6 +398,17 @@ def _voice(t: dict) -> str:
     if not state or e["score"] < AUDIO_MIN_SCORE:
         return ""
     return f"{VOICE_LABEL.get(state, state)}（{e['score']:.2f}）"
+
+
+def _tags(S: State, turn_id: str) -> dict[str, str]:
+    """逐字稿標記旁的標籤（Annie 介面的「新鮮度標籤」位置）：這個話術在案例庫裡有幾筆。"""
+    out = {}
+    for q in S.evidence.get(turn_id, []):
+        code = S.evidence_code.get(f"{turn_id}|{q}")
+        n = R.case_count(code) if code else 0
+        if n:
+            out[q] = f"案例庫 {n} 筆"
+    return out
 
 
 def current_affect(S: State) -> dict | None:
@@ -1769,7 +1784,7 @@ def teller_view(S: State) -> dict:
                 "id": t["id"],
                 "sp": t["sp"],
                 "who": SPK[t["sp"]],
-                "html": R.mark(t["text"], t["sp"], S.evidence.get(t["id"]), t["id"] in S.analyzed),
+                "html": R.mark(t["text"], t["sp"], S.evidence.get(t["id"]), t["id"] in S.analyzed, _tags(S, t["id"])),
                 "ai": t["id"] in S.analyzed,
                 "text": t["text"],
                 "t": t["t"],

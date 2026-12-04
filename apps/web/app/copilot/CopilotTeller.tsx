@@ -811,6 +811,8 @@ function Dock({
   const go = (step: "family" | "call165") => {
     const name = step === "family" ? "dial_family_speaker" : "dial_165_speaker";
     if (pt?.name === name) return send("approve_tool", { tool_id: pt.id });
+    // 資料還沒問完也能直接打：剩下的先記為不適用，系統才會提議撥號
+    if (V.instr?.stage === "gather") send("skip_rest", {});
     for (const s of V.steps) {
       if (s.id === step) break;
       if (s.st === "todo") send("step", { step: s.id, result: "skip" });

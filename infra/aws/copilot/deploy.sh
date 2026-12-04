@@ -14,7 +14,7 @@ git show HEAD:infra/aws/copilot/compose.yml > "$W/compose.yml"
 cp config.yaml "$W/config.yaml" 2>/dev/null || cp config-example.yaml "$W/config.yaml"
 rm -rf "$W"/apps/web/app/{admin,desk165,family,teller,customer} "$W"/apps/*/tests "$W"/db/tests "$W"/db/seed
 printf 'import { redirect } from "next/navigation";\n\nexport default function Home() {\n  redirect("/copilot");\n}\n' > "$W/apps/web/app/page.tsx"
-tar czf "$W.tgz" -C "$W" .
+COPYFILE_DISABLE=1 tar czf "$W.tgz" --no-xattrs -C "$W" .
 aws s3 cp --only-show-errors "$W.tgz" "s3://$B/deploy/app-$V.tgz"; rm -f "$W.tgz"
 CMD="set -e; cd /opt/raozha; aws s3 cp --only-show-errors s3://$B/deploy/app-$V.tgz new.tgz --region us-west-2; rm -rf apps scripts db/migrations; tar xzf new.tgz; echo $V > VERSION; python3 scripts/config.py env | grep ^RAOZHA_PORT > ports.env; docker compose --env-file .env --env-file ports.env up -d --build --remove-orphans > deploy.log 2>&1 || { tail -20 deploy.log; exit 1; }; docker compose ps --format '{{.Service}} {{.Status}}'; docker image prune -f >/dev/null"
 C=$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript \

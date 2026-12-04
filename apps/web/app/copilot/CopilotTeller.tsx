@@ -310,6 +310,7 @@ function Service({
         <div className="col">
           <Progress V={V} pass={pass} />
           <MatchCard V={V} send={send} done={done} />
+          {!done && <SimilarCard V={V} />}
           {done ? <Feedback V={V} /> : <Habit V={V} />}
         </div>
       </div>
@@ -624,6 +625,48 @@ function Progress({ V, pass }: { V: TellerView; pass: boolean }) {
         </div>
         <span>{conv >= 2 ? "高" : conv ? "留意" : "—"}</span>
       </div>
+    </div>
+  );
+}
+
+const OUTCOME_LABEL: Record<string, string> = {
+  withdraw: "最後撤回交易",
+  hold: "最後暫緩交易",
+  insist: "最後照常辦理",
+};
+
+/** 對話 RAG：客戶剛說的話，在過去的示範對話裡最像哪一刻、那時行員接著怎麼問。 */
+function SimilarCard({ V }: { V: TellerView }) {
+  const hits = V.similar_turns ?? [];
+  if (!hits.length) return null;
+  return (
+    <div className="card">
+      <b>類似對話</b>
+      <p className="muted" style={{ margin: "2px 0 8px" }}>
+        依客戶剛說的話，從示範對話庫找到最像的時刻（模擬對話，僅供參考）
+      </p>
+      {hits.map((h) => (
+        <div
+          key={h.id}
+          style={{ borderTop: "1px solid #e5e7eb", padding: "8px 0" }}
+        >
+          <div className="row" style={{ gap: 6, alignItems: "center" }}>
+            <span className={`chip${h.group === "正常" ? "" : " amber"}`}>
+              {h.group === "正常" ? "正常交易" : h.group}
+            </span>
+            <span className="muted" style={{ fontSize: 13 }}>
+              {OUTCOME_LABEL[h.outcome] ?? ""}
+              {h.cos != null ? `・相似度 ${Math.round(h.cos * 100)}%` : ""}
+            </span>
+          </div>
+          <p style={{ margin: "6px 0 2px" }}>客戶：「{h.customer}」</p>
+          {h.next_q && (
+            <p style={{ margin: 0 }}>
+              <b>行員接著問：</b>「{h.next_q}」
+            </p>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

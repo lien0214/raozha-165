@@ -23,6 +23,7 @@ from raozha_common.sop import load as load_sop
 from .llm import LLMAnalyzer
 from .phrasing import Phraser
 from .providers import Anthropic, Bedrock, LLMError, OpenAICompatible, Provider, RateLimited
+from .conv_rag import ConvIndex
 from .rag import load_index
 from .retrieval import CaseIndex
 from .rules import RuleAnalyzer
@@ -106,12 +107,15 @@ class Agent:
             log.warning("agent mode %s needs an LLM provider; using rules", mode)
         self.timeout_s = timeout_s
         self.cases: CaseIndex | None = None  # 相似案例檢索（有語料才有）
+        self.convs: ConvIndex | None = None  # 對話 RAG：每句話找過去示範對話裡最像的一刻
 
     @classmethod
     def from_settings(cls, s: AgentSettings | None = None) -> Agent:
         s = s or AgentSettings()
         a = cls(s.mode, make_provider(s), load_sop(version=s.sop_version), s.timeout_s)
         a.cases = load_index(s.rag_db_url, s.embed_url, s.news_path, [k for k in s.rag_kinds.split(",") if k])
+        a.convs = ConvIndex.from_db(s.rag_db_url, s.embed_url) if s.rag_db_url else None
+        log.info("conv index: %s turns", len(a.convs.turns) if a.convs else 0)
         log.info(
             "case index: %s",
             f"{len(a.cases.docs)} docs ({a.cases.docs[0].source if a.cases else ''})" if a.cases else "none",

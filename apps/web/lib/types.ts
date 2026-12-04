@@ -95,6 +95,19 @@ export interface Tool {
   case_id?: string;
   t: number;
 }
+export interface SimilarTurn {
+  id: string;
+  group: string;
+  title: string;
+  teller_q: string;
+  customer: string;
+  codes: string[];
+  next_q: string;
+  outcome: string;
+  cos: number | null;
+  score: number;
+}
+
 export interface Match {
   id: string;
   type: string;
@@ -139,17 +152,38 @@ export interface TellerView {
     why?: string[]; // 為什麼要處置（疑點）
     note?: string; // 客戶想直接辦：先這樣說明
   } | null;
-  pending_tool: (Tool & { title: string; btn: string; why?: string; script?: string }) | null;
+  pending_tool:
+    | (Tool & { title: string; btn: string; why?: string; script?: string })
+    | null;
   tools: Tool[];
-  cues: { key: string; cls: string; tag: string; text: string; say?: string[]; src?: string }[];
+  cues: {
+    key: string;
+    cls: string;
+    tag: string;
+    text: string;
+    say?: string[];
+    src?: string;
+  }[];
   status: [string, string];
   summary: string;
   facts: [string, string, string][];
   matches: Match[];
+  similar_turns?: SimilarTurn[]; // 對話 RAG：過去示範對話裡最像的一刻（只給行員看）
   patterns: { code: string; label: string; src: string }[];
-  proposal: { open: boolean; n: number; quotes?: { text: string; t: number }[]; reason?: string; signals: string[] };
+  proposal: {
+    open: boolean;
+    n: number;
+    quotes?: { text: string; t: number }[];
+    reason?: string;
+    signals: string[];
+  };
   declines: string[];
-  push: { kind: string; label: string; case_id: string | null; state: "sent" | "read" } | null;
+  push: {
+    kind: string;
+    label: string;
+    case_id: string | null;
+    state: "sent" | "read";
+  } | null;
   call: "calling" | "done" | null;
   call_result: string | null;
   decision_signal: "withdraw" | "hold" | "insist" | null;
@@ -175,11 +209,28 @@ export interface Meta {
   news_src: string;
 }
 export interface CustomerView {
-  screen: "standby" | "consent" | "serving" | "safety" | "case" | "compare" | "calling" | "family_call" | "withdrawn" | "held";
+  screen:
+    | "standby"
+    | "consent"
+    | "serving"
+    | "safety"
+    | "case"
+    | "compare"
+    | "calling"
+    | "family_call"
+    | "withdrawn"
+    | "held";
   relation?: string;
   can_speak: boolean;
   customer_name?: string;
-  case?: { id: string; type: string; title: string; body: string[]; src: string; image?: string };
+  case?: {
+    id: string;
+    type: string;
+    title: string;
+    body: string[];
+    src: string;
+    image?: string;
+  };
   rows?: [string, string][];
 }
 export interface SupervisorView {
@@ -233,7 +284,12 @@ export interface Report {
 }
 export interface Insights {
   patterns: { code: string; outcome: string; cases: number }[];
-  proposals: { tool: string; proposed: number; approved: number; rejected: number }[];
+  proposals: {
+    tool: string;
+    proposed: number;
+    approved: number;
+    rejected: number;
+  }[];
   cases: { proposed: number; opened: number; declined: number };
   transactions: { status: string; n: number; amount: number }[];
 }
@@ -245,7 +301,13 @@ export interface PhoneTask {
   customer_name: string;
   phone: string | null;
   transfer_id: string;
-  rules: { code: string; label: string; detail: string; basis: string; source: string }[];
+  rules: {
+    code: string;
+    label: string;
+    detail: string;
+    basis: string;
+    source: string;
+  }[];
   context: string;
   created_at: string;
   phone_session_id: string | null;

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 import re
 import time
 from dataclasses import dataclass, field
@@ -20,6 +21,8 @@ from raozha_common.catalog import AFFECTS, AUDIO_AFFECT, CHANNELS, FAMILY, PURPO
 from raozha_common.observation import Observation, Turn, TurnContext
 
 from . import rules as R
+
+log = logging.getLogger("raozha.session")
 
 GOALS = [("purpose", "用途"), ("payee", "收款人"), ("verify", "官方查證"), ("decision", "客戶決定")]
 GST = {"todo": "未確認", "doubt": "有疑點", "ok": "已確認"}
@@ -340,6 +343,24 @@ def matches(S: State) -> list[dict]:
             )
     out.sort(key=lambda m: (-len(m["hit"]), -m["score"]))
     return out[:3]
+
+
+def similar_turns(S: State) -> list[dict]:
+    """對話 RAG：客戶最近一句（太短的回話不算）＋行員前一句，找過去示範對話裡最像的一刻。只給行員看。"""
+    if R.CONV_INDEX is None:
+        return []
+    from raozha_agent.conv_rag import is_backchannel
+
+    ts = S.turns
+    for i in range(len(ts) - 1, -1, -1):
+        if ts[i]["sp"] == "C" and not is_backchannel(ts[i]["text"]):
+            teller = next((t["text"] for t in reversed(ts[:i]) if t["sp"] == "T"), "")
+            try:
+                return R.CONV_INDEX.search(teller, ts[i]["text"], list(S.pattern_order), k=2)
+            except Exception:  # noqa: BLE001 — 參考資訊，壞了不影響服務
+                log.exception("similar_turns failed")
+                return []
+    return []
 
 
 def payee_relatives(S: State) -> list[dict]:
@@ -1787,6 +1808,7 @@ def teller_view(S: State) -> dict:
         "summary": summary(S),
         "facts": facts(S),
         "matches": matches(S),
+        "similar_turns": similar_turns(S),
         "patterns": [{"code": c, "label": R.PATTERNS[c][0], "src": R.PATTERNS[c][1]} for c in S.pattern_order],
         "proposal": {**S.proposal, "signals": [s["label"] for s in S.txn.get("signals", [])]},
         "declines": S.declines,

@@ -146,6 +146,7 @@ CASE_BY_ID = {c.id: c for c in CASES}
 
 # 有爬到的真實案例語料時（RAOZHA_AGENT_NEWS_PATH），相似案例改用檢索；沒有就用上面 7 則示範案例
 CASE_INDEX = None  # raozha_agent.retrieval.CaseIndex；由 hub 啟動時設定
+CONV_INDEX = None  # raozha_agent.conv_rag.ConvIndex（對話 RAG）；由 hub 啟動時設定
 
 
 def case_for_customer(case_id: str) -> dict | None:

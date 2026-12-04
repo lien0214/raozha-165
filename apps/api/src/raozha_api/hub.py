@@ -47,6 +47,7 @@ class Hub:
         self.on_turn = None  # 客戶說完一句時呼叫（calls.py：交給 AI 語音 agent）
         log.info("agent mode: %s", self.agent.mode)
         rules.CASE_INDEX = self.agent.cases  # 相似案例：有語料就用真實案例檢索
+        rules.CONV_INDEX = self.agent.convs  # 對話 RAG：有 conv_turns 才有
 
     async def counter(self, code: str) -> Counter:
         c = self.counters.setdefault(code, Counter(code))

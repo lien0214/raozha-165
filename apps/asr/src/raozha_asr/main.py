@@ -67,9 +67,33 @@ def make_transcribe(model):
     return run
 
 
+def make_remote(endpoint: str, region: str):
+    """SageMaker GPU 辨識：送一句 16 kHz PCM16，拿回文字。失敗就 raise（跟本機模型一樣，由 Stream 處理）。"""
+    import boto3  # noqa: PLC0415 — 只有用 SageMaker 時才需要
+
+    client = boto3.client("sagemaker-runtime", region_name=region)
+
+    def run(audio: np.ndarray, final: bool) -> str:
+        pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+        r = client.invoke_endpoint(
+            EndpointName=endpoint,
+            ContentType="application/octet-stream",
+            CustomAttributes=f"final={int(final)}",
+            Body=pcm,
+        )
+        return json.loads(r["Body"].read())["text"]
+
+    return run
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if settings.model_path:
+    if settings.sagemaker_endpoint:
+        run = make_remote(settings.sagemaker_endpoint, settings.sagemaker_region)
+        await asyncio.to_thread(run, np.zeros(SR, dtype=np.float32), True)  # 確認連得到
+        state.update(model="sagemaker:" + settings.sagemaker_endpoint, transcribe=run)
+        log.info("using SageMaker endpoint %s", settings.sagemaker_endpoint)
+    elif settings.model_path:
         from faster_whisper import WhisperModel  # 延後 import：沒有模型時不需要 CUDA
 
         model = WhisperModel(

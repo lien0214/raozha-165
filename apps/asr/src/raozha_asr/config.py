@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     emotion_url: str | None = None  # 聲音情緒服務（apps/emotion，例如 http://127.0.0.1:8101）；沒設就不算情緒
     emotion_timeout_s: float = 1.5  # 情緒服務太慢就放棄，不拖慢定稿
     partial_every_s: float = 1.0  # 暫定字幕多久更新一次；0 = 關掉（CPU 跟不上，會拖慢定稿）
+    sagemaker_endpoint: str = ""  # 設了就把「辨識」交給 SageMaker GPU（infra/aws/sagemaker-asr）；切句仍在這裡
+    sagemaker_region: str = "us-west-2"
     fake: bool = False  # 沒有 GPU 時測試整條管線：回傳「（測試語音 N 秒）」
 
 

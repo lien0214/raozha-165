@@ -798,19 +798,23 @@ function Dock({
   const [want, setWant] = useState<"family" | "call165" | null>(null);
   const famStep = V.steps.find((s) => s.id === "family");
   const s165 = V.steps.find((s) => s.id === "call165");
-  const pt = V.pending_tool;
   // 想直接打給家人／165：前面的步驟先記為略過，等系統提議撥號後自動核准
+  // （不能只看 pending_tool：同時有別的提議時，它不一定排第一）
+  const dialName = (step: "family" | "call165") =>
+    step === "family" ? "dial_family_speaker" : "dial_165_speaker";
+  const pendingDial = (step: "family" | "call165") =>
+    V.tools.find((t) => t.name === dialName(step) && t.status === "pending");
   useEffect(() => {
-    if (!want || !pt) return;
-    const name = want === "family" ? "dial_family_speaker" : "dial_165_speaker";
-    if (pt.name === name) {
-      send("approve_tool", { tool_id: pt.id });
+    if (!want) return;
+    const t = pendingDial(want);
+    if (t) {
+      send("approve_tool", { tool_id: t.id });
       setWant(null);
     }
-  }, [want, pt, send]);
+  });
   const go = (step: "family" | "call165") => {
-    const name = step === "family" ? "dial_family_speaker" : "dial_165_speaker";
-    if (pt?.name === name) return send("approve_tool", { tool_id: pt.id });
+    const t = pendingDial(step);
+    if (t) return send("approve_tool", { tool_id: t.id });
     // 資料還沒問完也能直接打：剩下的先記為不適用，系統才會提議撥號
     if (V.instr?.stage === "gather") send("skip_rest", {});
     for (const s of V.steps) {

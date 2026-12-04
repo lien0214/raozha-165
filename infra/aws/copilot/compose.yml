@@ -1,0 +1,36 @@
+name: raozha
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment: { POSTGRES_DB: raozha, POSTGRES_USER: raozha, POSTGRES_PASSWORD: "${DB_PW}" }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U raozha"], interval: 2s, retries: 60 }
+  migrate:
+    image: ghcr.io/amacneil/dbmate:2
+    environment: { DATABASE_URL: "postgres://raozha:${DB_PW}@db:5432/raozha?sslmode=disable" }
+    command: ["--migrations-dir", "/db/migrations", "--no-dump-schema", "up"]
+    volumes: ["./db:/db:ro"]
+    depends_on: { db: { condition: service_healthy } }
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    restart: unless-stopped
+    environment:
+      RAOZHA_DATABASE_URL: "postgresql://raozha:${DB_PW}@db:5432/raozha"
+      RAOZHA_AGENT_MODE: "${AGENT_MODE:-hybrid}"
+      RAOZHA_AGENT_PROVIDER: "${AGENT_PROVIDER:-bedrock}"
+      RAOZHA_AGENT_MODEL: us.anthropic.claude-haiku-5-5
+      RAOZHA_AGENT_REGION: us-west-2
+      RAOZHA_AGENT_MIN_INTERVAL_S: "1.2"
+      RAOZHA_AGENT_NEWS_PATH: ""
+      RAOZHA_AGENT_RAG_KINDS: fictional
+      RAOZHA_RECORDINGS_DIR: /recordings
+    volumes: ["recordings:/recordings"]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  web:
+    build: apps/web
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [api]
+volumes: { pgdata: {}, recordings: {} }

@@ -17,6 +17,10 @@ services:
     restart: unless-stopped
     environment:
       RAOZHA_DATABASE_URL: "postgresql://raozha:${DB_PW}@db:5432/raozha"
+      RAOZHA_CONFIG: /config.yaml   # port 與連結；帶密碼或雲端沒有的服務用環境變數蓋過
+      RAOZHA_IN_DOCKER: "1"
+      RAOZHA_AGENT_RAG_DB_URL: ""
+      RAOZHA_AGENT_EMBED_URL: ""
       RAOZHA_AGENT_MODE: "${AGENT_MODE:-hybrid}"
       RAOZHA_AGENT_PROVIDER: "${AGENT_PROVIDER:-bedrock}"
       RAOZHA_AGENT_MODEL: us.anthropic.claude-haiku-5-5
@@ -25,12 +29,14 @@ services:
       RAOZHA_AGENT_NEWS_PATH: ""
       RAOZHA_AGENT_RAG_KINDS: fictional
       RAOZHA_RECORDINGS_DIR: /recordings
-    volumes: ["recordings:/recordings"]
-    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["./config.yaml:/config.yaml:ro", "recordings:/recordings"]
+    ports: ["127.0.0.1:${RAOZHA_PORT_API:-8000}:8000"]
     depends_on: { migrate: { condition: service_completed_successfully } }
   web:
     build: apps/web
+    environment: { RAOZHA_CONFIG: /config.yaml }
+    volumes: ["./config.yaml:/config.yaml:ro"]
     restart: unless-stopped
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ["127.0.0.1:${RAOZHA_PORT_WEB:-3000}:3000"]
     depends_on: [api]
 volumes: { pgdata: {}, recordings: {} }

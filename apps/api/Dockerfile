@@ -1,5 +1,5 @@
 # build context = repo 根目錄（docker build -f apps/api/Dockerfile .），因為要一起打包 apps/common 與 apps/agent
-FROM python:3.12-slim
+FROM python:3.13-slim
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 WORKDIR /repo/apps/api
 COPY apps/common /repo/apps/common
